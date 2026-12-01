@@ -268,23 +268,28 @@ of a static page he has to answer in chat. Three controls, all for one pair of t
 Every question has an optional note box. Offsets everywhere are **B's image origin in A's image frame, full-res px,
 `[dy, dx]`** (crosscheck_pairs' convention; mosaic versions use `expected_offset`, so Grid tiles are right).
 
-1. Write a spec (format in the docstring of `scripts/review_kit/build_questions.py`): `out` is a **new** folder under
-   `/storage4/MosaicRecovery/<vol>/<N>/questions/<date or topic>` (`Y:\Volumes\...` on the workstation; it must be
-   under `MosaicRecovery/` or `_nornir_work/` for answers to be accepted), `tile_image` a Leveled pyramid level such
-   as `.../Leveled/TilePyramid/004/{tile:03d}.png` with `image_ds: 4`, `mosaics` the layouts you compare by label,
-   and one entry per question (`id` unique, e.g. `"115-116"`).
-2. `python scripts/review_kit/build_questions.py <spec.json>`: writes `index.html`, `review.js`, `review.css`,
-   `questions.json` and one JPEG per tile. It refuses a folder that already has `answers.json`.
-3. Send the URL `http://rogue1.codepharm.net/MosaicRecovery/<vol>/<N>/questions/<name>/` (check it returns 200)
-   to the dispatcher, with one line per question.
-4. Read the answers from `answers.json` in the same folder (or the same URL + `answers.json`):
-   `{"set", "saved", "answers": {<id>: {"type", "answer", "offset"?, "note"?, "at"}}}`. `answer` is `placed`
-   (with `offset`), `no overlap`, `skip`, or the chosen version label / `neither`. `answers.log.jsonl` keeps every
-   save. To move tile B as James placed it, apply `offset` exactly as you would a crosscheck_pairs offset.
+Sets are hosted by the internal-only **review-kit container** on the workstation (James, 2026-12-01: "I want it
+internal only"): http://192.168.0.6:8097/ (LAN and VPN only; stack `review-kit`, data in `D:\Docker\Data\review-kit`).
+A question-service API (projects, typed questions, a "next" queue, a relay for build2) is being built on top; until it
+lands, use these steps.
 
-Answers reach the folder through `scripts/review_kit/answer_server.py`, which runs on the workstation; the rogue1 proxy
-forwards `/_review/` to it. The page saves on every answer. If the endpoint is unreachable, the page says so, keeps
-the answers in that browser and resends them on the next visit; James can also use "Download answers".
+1. Write a spec (format in the docstring of `scripts/review_kit/build_questions.py`): `out` is a **new** local
+   scratch folder, `tile_image` a Leveled pyramid level such as `.../Leveled/TilePyramid/004/{tile:03d}.png` with
+   `image_ds: 4`, `mosaics` the layouts you compare by label, and one entry per question (`id` unique, e.g.
+   `"115-116"`).
+2. `python scripts/review_kit/build_questions.py <spec.json>`: writes `index.html`, `review.js`, `review.css`,
+   `questions.json` and one JPEG per tile.
+3. `python scripts/review_kit/publish_set.py <out> <vol path>/<N>/<name>` (e.g. `MosaicRecovery/RC2/11/2026-12-01-placement`)
+   uploads it and prints the URL; send that to the dispatcher with one line per question. Works from the workstation
+   and from the RC2 dev container; build2 cannot reach the container yet (relay coming), so hand the built folder to a
+   workstation session.
+4. Read the answers: `curl "http://192.168.0.6:8097/_review/answers?set=<set path>"` returns
+   `{"set", "saved", "answers": {<id>: {"type", "answer", "offset"?, "note"?, "at"}}}`. `answer` is `placed`
+   (with `offset`), `no overlap`, `skip`, or the chosen version label / `neither`. To move tile B as James placed it,
+   apply `offset` exactly as you would a crosscheck_pairs offset.
+
+The page saves on every answer. If the container is unreachable, the page says so, keeps the answers in that browser
+and resends them on the next visit; James can also use "Download answers".
 
 ## Re-registering a repaired section to its neighbours (RC2-mirror, 2026-11-21: 1034, 510)
 

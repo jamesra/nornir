@@ -1,6 +1,6 @@
 // Mosaic review question set: two-tile placement, flicker and pair views. Built by build_questions.py.
 // Offsets are tile b's image origin in tile a's image frame, full-resolution px, [dy, dx].
-// Answers autosave to the answer endpoint (answer_server.py behind the rogue1 proxy) and to localStorage;
+// Answers autosave to the review-kit container (review_server.py, same origin) and to localStorage;
 // "Download answers" is the fallback when the endpoint is unreachable.
 (function () {
   "use strict";

@@ -2,14 +2,13 @@
 
 usage: build_questions.py <spec.json>
 
-The set is a folder under the web-served volumes root (Y:\\Volumes = /storage4 on Build2 =
-http://rogue1.codepharm.net/). It holds index.html + review.js + review.css (copied from this folder),
-questions.json, and one JPEG per tile. Answers come back as answers.json in the same folder (see answer_server.py
-and the rescue-damaged-section skill).
+The set is a local folder holding index.html + review.js + review.css (copied from this folder), questions.json and
+one JPEG per tile. Upload it to the internal review-kit container with publish_set.py, which prints the URL James
+opens; answers are read back from the container (rescue-damaged-section skill, "Asking James about tile pairs").
 
 spec:
 {
-  "out": "/storage4/MosaicRecovery/RC2/11/questions/2026-12-01",     # created; must not hold another set's files
+  "out": "/tmp/review/rc2_11_placement",     # a new local folder (scratch); created
   "title": "RC2 11: seams", "intro": "optional HTML",
   "tile_image": "/storage4/RC2/TEM/0011/Leveled/TilePyramid/004/{tile:03d}.png",  # {tile} = tile id
   "image_ds": 4,                       # downsample of those images (full-res px per image px)
