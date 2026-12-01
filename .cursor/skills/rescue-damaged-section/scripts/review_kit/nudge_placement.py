@@ -106,7 +106,11 @@ def nudge(q: dict, translate: list[float], rotate: float, radius: float) -> dict
             "ncc_placed": round(placed_score, 4) if np.isfinite(placed_score) else None,
             "ncc_nudged": round(best, 4) if np.isfinite(best) else None,
             "radius_px": r * ds, "image_ds": ds, "rotate": rotate,
-            "best_at_search_edge": at_edge}
+            "best_at_search_edge": at_edge,
+            # The true peak may lie outside the window: James's placement is then not "a few pixels" off, so keep it
+            # and ask again (or rerun with a larger --radius only to report how far the peak is).
+            "advice": ("keep James's placement; the best score is at the search edge, so it is not a small nudge"
+                       if at_edge and best > placed_score else "use nudged")}
 
 
 def main() -> None:
