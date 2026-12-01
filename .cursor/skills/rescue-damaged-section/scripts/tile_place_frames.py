@@ -34,6 +34,10 @@ def main() -> None:
     ap.add_argument("--candidate", nargs=3, action="append", metavar=("LABEL", "DY", "DX"), required=True)
     ap.add_argument("--ds", type=int, default=4)
     ap.add_argument("--margin", type=float, default=2500)
+    ap.add_argument("--place", action="store_true",
+                    help="also write <tile>_neigh.jpg (the window without the tile), <tile>_tile.jpg and place.json "
+                         "for the payload `place` {a, b}; a placed answer's translate is the tile's image origin in "
+                         "the window frame, so its mosaic move = window origin + translate - tile_origin")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     name = "%03d.png" % args.tile
@@ -51,6 +55,15 @@ def main() -> None:
     others.SaveToMosaicFile(others_path)
     neigh, origin = rc.render(os.path.basename(others_path), centre[0], centre[1], half, args.ds)
     neigh = np.asarray(neigh)[..., 0].astype(np.float32)
+    if args.place:
+        Image.fromarray(neigh.astype(np.uint8)).save(os.path.join(args.out, f"{args.tile}_neigh.jpg"), quality=90)
+        tile_png = os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % args.ds, name)
+        Image.open(tile_png).convert("L").save(os.path.join(args.out, f"{args.tile}_tile.jpg"), quality=90)
+        tile_origin = np.asarray(base.ImageToTransform[name].Transform(np.array([[0.0, 0.0]])))[0]
+        json.dump({"window_origin_yx": origin.tolist(), "ds": args.ds, "tile_origin_yx": tile_origin.tolist(),
+                   "a": f"{args.tile}_neigh.jpg", "b": f"{args.tile}_tile.jpg",
+                   "current_translate": (tile_origin - origin).tolist()},
+                  open(os.path.join(args.out, "place.json"), "w"), indent=1)
     frames, metrics = [], {}
     for (label, shift), bx in zip(cands, boxes):
         m = Mosaic.LoadFromMosaicFile(os.path.join(SECTION, args.layout))
