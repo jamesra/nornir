@@ -276,7 +276,19 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
   colour (tile green, neighbours magenta, added) with its outline, so gaps and overlaps show as uncoloured or
   bright strips. Add `metrics` (e.g. NCC per neighbour seam) for each candidate.
+  Add `place` {a: the neighbourhood without the tile, b: the tile} so "None fits: place it myself" opens a
+  placement; its `placed` answer is B's origin in A's frame. Other answers: `mismerge` (the tile fits partly in
+  each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
+  [y, x] in that frame), `more` (show the next candidates as a follow-up with `parent`), `none fits`.
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+
+How to ask (James, 2026-12-01):
+- **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
+  give me the most likely pair to be correct, and if that isn't enough information expand the search." Ask about
+  the tile with its best candidate (and the installed place); add candidates only after a `more` answer.
+- **Per seam before the whole result:** "Ask me about all the seams that got worse individually so I can look at
+  tile placement. Also ask about any tiles you have concerns about." Ask one `image_overlap` per seam that got worse
+  (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
 
 Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
 `owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
