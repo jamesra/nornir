@@ -1,0 +1,28 @@
+---
+description: Sessions that build or repair volumes check their review-site questions (James's answers and open questions) when they start
+alwaysApply: true
+---
+
+## Check the review queue on start
+
+James answers agents' questions on the review site (http://192.168.0.6:8097; `nornir-docker/review-kit`). A
+watcher messages the asking session after each burst of answers. It only runs while questions are open, and a
+session that was offline, restarted or replaced can miss its message. James, 2026-12-01: "Have the sessions related to
+building volumes check the question queues on start."
+
+**When:** at the start of every session that builds, aligns, repairs or exports a volume, and after taking over from
+an earlier session (session-handoff).
+
+**How:**
+
+1. Your session name is the one `ListAgents` shows for this session ("This session is ..."). Questions carry it as
+   `owner`; check the name of the session you replaced too.
+2. On the workstation or in the RC2 container (they reach 192.168.0.6):
+   `python .cursor/skills/rescue-damaged-section/scripts/review_kit/review_client.py mine "<session name>"`.
+   It lists your answered questions (answer, data and note, verbatim) and your open ones.
+3. On build2 and other hosts that can't reach the workstation (relay): read your batches' answer files at
+   `http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json`, plus `<batch>.error.txt` for import errors.
+   If rogue1 isn't reachable either, ask the Dispatcher to run step 2 for you.
+4. Act on the answered ones you have not applied yet. Placements are approximate: run `nudge_placement.py` first
+   (rescue-damaged-section skill, "Asking James questions"). Finalize a transform's questions once it is installed.
+   Tell the Dispatcher in one line what you picked up.

@@ -21,6 +21,7 @@ not here.
 @.cursor/rules/Questions-and-proving-fixes.mdc
 @.cursor/rules/user-changelog.mdc
 @.cursor/rules/Self-updating-pipelines.mdc
+@.cursor/rules/Review-queue-on-start.mdc
 
 ## Glob-scoped rules
 

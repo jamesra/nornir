@@ -23,6 +23,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 SERVER = os.environ.get("REVIEW_KIT_URL", "http://192.168.0.6:8097").rstrip("/")
@@ -101,6 +102,24 @@ def status(batch: str) -> None:
     print(by)
 
 
+def mine(owner: str) -> None:
+    """A session's queue: its answered questions still on the site (to act on), then its open ones.
+
+    Run at session start (rule Review-queue-on-start). Answered questions stay listed until finalize or 7 days.
+    """
+    qs = call(f"/api/questions?owner={urllib.parse.quote(owner)}")["questions"]
+    answered = [q for q in qs if q["status"] == "answered"]
+    open_qs = [q for q in qs if q["status"] == "open"]
+    print(f"{owner}: {len(answered)} answered, {len(open_qs)} open ({sum(q['held'] for q in open_qs)} held)")
+    for q in answered:
+        a = q["latest"] or {}
+        data = f" {json.dumps(a['data'])}" if a.get("data") else ""
+        note = f"\n    note (verbatim): {a['note']}" if a.get("note") else ""
+        print(f"  answered {q['id']} [{q['batch']}] {q['prompt'][:70]}: {a.get('answer')}{data} at {a.get('at')}{note}")
+    for q in open_qs:
+        print(f"  {'held' if q['held'] else 'open'}     {q['id']} [{q['batch']}] {q['prompt'][:70]}")
+
+
 def main() -> None:
     """Command line entry point."""
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -112,6 +131,7 @@ def main() -> None:
         a.add_argument("--" + k)
     a.add_argument("--wait", action="store_true")
     sub.add_parser("status").add_argument("batch")
+    sub.add_parser("mine").add_argument("owner", help="this session's name, as ListAgents shows it")
     sub.add_parser("withdraw").add_argument("ids", nargs="+")
     f = sub.add_parser("finalize")
     for k in ("volume", "kind", "name"):
@@ -133,6 +153,8 @@ def main() -> None:
         answers(args)
     elif args.cmd == "status":
         status(args.batch)
+    elif args.cmd == "mine":
+        mine(args.owner)
     elif args.cmd == "withdraw":
         for qid in args.ids:
             print(call(f"/api/questions/{qid}/withdraw", {}))

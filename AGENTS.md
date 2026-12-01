@@ -31,6 +31,7 @@ Default virtual environment: `D:\src\git\nornir\venv\pyre314` (see **Virtual-Env
 | [Questions-and-proving-fixes.mdc](.cursor/rules/Questions-and-proving-fixes.mdc) | Answer questions without editing; evidence before "fixed"; stop circling after two failed attempts; remove debug instrumentation |
 | [user-changelog.mdc](.cursor/rules/user-changelog.mdc) | Pyre `CHANGELOG.user.md`: bold skim lead + detail; dated version headings; append history |
 | [Self-updating-pipelines.mdc](.cursor/rules/Self-updating-pipelines.mdc) | Volumes self-update: change inputs and re-run pipelines; never clean up derived data by hand; keep volumes in normal form |
+| [Review-queue-on-start.mdc](.cursor/rules/Review-queue-on-start.mdc) | Volume-building sessions check their review-site answers and open questions at start (`review_client.py mine`) |
 
 ### Glob-scoped
 
