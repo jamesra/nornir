@@ -168,6 +168,17 @@ def main() -> None:
                     "Refusing to install: the anchored mosaic extends below zero, and Assemble would keep only the part at "
                     "non-negative coordinates. Either pass --allow-negative-origin (accepting cropped assembled images), "
                     "install with --no-anchor, or translate the annotations from the old mosaic coordinates to the new.")
+        if args.no_anchor:
+            # Unanchored installs keep the new coordinates; a tile moved above or left of the old origin still gets
+            # cropped by Assemble (section 11 v7, 2026-12-01: tile 50 at y -348).
+            lowest = []
+            for label, path in (("translated", install_translated), ("grid", install_grid)):
+                _, (min_y, min_x) = tile_centres(path, image_dir)
+                print(f"{label}: origin (MinY, MinX) = ({min_y:.0f}, {min_x:.0f})")
+                lowest.append(min(min_y, min_x))
+            if min(lowest) < -NEGATIVE_ORIGIN_LIMIT_PX and not args.allow_negative_origin:
+                raise SystemExit("Refusing to install: the mosaic extends below zero and Assemble would crop it. Shift "
+                                 "the new Translated and Grid rigidly by the same vector so they start at (0, 0).")
         if args.dry_run:
             return
 
