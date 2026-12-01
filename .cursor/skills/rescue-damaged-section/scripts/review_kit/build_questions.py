@@ -18,6 +18,8 @@ spec:
   "tile_image": "/storage4/RC2/TEM/0011/Leveled/TilePyramid/004/{tile:03d}.png",  # {tile} = tile id
   "image_ds": 4,                       # downsample of those images (full-res px per image px)
   "max_px": 1024,                      # optional: shrink exported tiles to at most this many px per side
+                                       # (a pyramid level's half-downsample level, if present, is exported too at 2x
+                                       #  as the "hires" copy the view switches to when there is room)
   "mosaics": {"2015": "/path/Translated_2015.mosaic", "v8": "/path/Translated.mosaic"},  # optional
   "questions": [
     {"a": 115, "b": 116, "start": "v8", "description": "Why this pair is asked"},
@@ -47,6 +49,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 Image.MAX_IMAGE_PIXELS = None
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}$")
+LEVEL_RE = re.compile(r"(TilePyramid[/\\])(\d{3})([/\\])")
 
 
 class Builder:
@@ -62,22 +65,41 @@ class Builder:
         self.tiles = {}
         self._mosaic_tiles = {}
 
+    def _export(self, path: str, ds: float, max_px: int, name: str) -> float:
+        """Save the image at path as out/name (8-bit JPEG, at most max_px a side); return its ds (full-res px per px)."""
+        im = Image.open(path)
+        if im.mode not in ("L", "RGB"):
+            arr = np.asarray(im).astype(np.float32)
+            im = Image.fromarray(np.clip(arr * (255.0 / max(1.0, float(arr.max()))), 0, 255).astype(np.uint8))
+        if max(im.size) > max_px:
+            k = max_px / max(im.size)
+            im = im.resize((round(im.size[0] * k), round(im.size[1] * k)), Image.LANCZOS)
+            ds = ds / k
+        im.save(os.path.join(self.out, name), quality=88)
+        return ds
+
     def tile(self, tid: int) -> dict:
-        """Export tile tid as a JPEG; return {"key", "file", "ds"} (ds = full-res px per exported image px)."""
+        """Export tile tid as a JPEG; return {"key", "file", "ds", "hires"?} (ds = full-res px per exported px).
+
+        When tile_image is a pyramid level (.../TilePyramid/004/...) and the level at half that downsample exists,
+        that level is exported too, at twice max_px, as the frame's "hires" copy (James, 2026-12-01: double-resolution
+        tiles when there is room).
+        """
         if tid not in self.tiles:
-            im = Image.open(self.spec["tile_image"].format(tile=tid))
-            if im.mode not in ("L", "RGB"):
-                arr = np.asarray(im).astype(np.float32)
-                im = Image.fromarray(np.clip(arr * (255.0 / max(1.0, float(arr.max()))), 0, 255).astype(np.uint8))
             ds = float(self.spec.get("image_ds", 1))
             max_px = int(self.spec.get("max_px", 1024))
-            if max(im.size) > max_px:
-                k = max_px / max(im.size)
-                im = im.resize((round(im.size[0] * k), round(im.size[1] * k)), Image.LANCZOS)
-                ds = ds / k
+            pattern = self.spec["tile_image"]
             name = f"tile_{tid}.jpg"
-            im.save(os.path.join(self.out, name), quality=88)
-            self.tiles[tid] = {"key": f"tile{tid}", "file": name, "ds": ds}
+            info = {"key": f"tile{tid}", "file": name, "ds": self._export(pattern.format(tile=tid), ds, max_px, name)}
+            m = LEVEL_RE.search(pattern)
+            if m and int(m.group(2)) == ds and ds >= 2:
+                fine = m.group(1) + f"{int(ds) // 2:03d}" + m.group(3)
+                fine_path = (pattern[:m.start()] + fine + pattern[m.end():]).format(tile=tid)
+                if os.path.exists(fine_path):
+                    hi_name = f"tile_{tid}_2x.jpg"
+                    info["hires"] = {"key": f"tile{tid}_2x", "file": hi_name,
+                                     "ds": self._export(fine_path, ds / 2, 2 * max_px, hi_name)}
+            self.tiles[tid] = info
         return self.tiles[tid]
 
     def _tileset(self, label: str) -> dict:
@@ -141,15 +163,22 @@ class Builder:
                     "prompt": q.get("prompt", "Approve this result?"), "images": images, "payload": payload}
         a, b = int(q["a"]), int(q["b"])
         ta, tb = self.tile(a), self.tile(b)
-        payload: dict = {"a": {"image": ta["key"], "ds": ta["ds"], "label": f"tile {a}"},
-                         "b": {"image": tb["key"], "ds": tb["ds"], "label": f"tile {b}"}, "allow": ["translate"]}
+        images = {}
+        frames = {}
+        for side, t, tid in (("a", ta, a), ("b", tb, b)):
+            images[t["key"]] = {"file": t["file"]}
+            frames[side] = {"image": t["key"], "ds": t["ds"], "label": f"tile {tid}"}
+            if "hires" in t:
+                images[t["hires"]["key"]] = {"file": t["hires"]["file"]}
+                frames[side]["hires"] = {"image": t["hires"]["key"], "ds": t["hires"]["ds"]}
+        payload: dict = {**frames, "allow": ["translate"]}
         if q.get("start") is not None:
             payload["start"] = self.version(q["start"], a, b)["transform"]
         if q.get("versions"):
             payload["versions"] = [self.version(v, a, b) for v in q["versions"]]
         return {**self.common(q, [f"tile {a}", f"tile {b}"]), "type": "image_overlap",
                 "prompt": q.get("prompt", f"How do tiles {a} (blue) and {b} (orange) overlap?"),
-                "images": {ta["key"]: {"file": ta["file"]}, tb["key"]: {"file": tb["file"]}}, "payload": payload}
+                "images": images, "payload": payload}
 
 
 def build(spec: dict) -> str:
