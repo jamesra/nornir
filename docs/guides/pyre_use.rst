@@ -5,6 +5,11 @@ Pyre is the interactive registration tool. Install it with :doc:`../packages/pyr
 
 Open a registration with **File → Open STOS File** (Ctrl+O). To register a new pair, open the images with **File → Open Source Image** and **File → Open Target Image**. **File → Open STOS Folder Browser** lists every ``.stos`` file in a folder. Save with **File → Save STOS File** (Ctrl+S).
 
+The Windows installer also opens ``.stos`` files from outside Pyre, each in a new Pyre window:
+
+* **Double-click** a ``.stos`` file in Explorer (or right-click → **Open with → Pyre**). Pyre is the default only if no other program had claimed ``.stos``. From a command prompt: ``pyre.exe <path>.stos``.
+* **Links** of the form ``pyre://open?stos=<path>``, for example the **Open in Pyre** link on the review site. ``<path>`` is the full drive path (``Y:\Volumes\...``) or network path (``\\server\share\...``) of an existing ``.stos`` file, percent-encoded as one value (JavaScript ``encodeURIComponent(path)``, Python ``urllib.parse.quote(path, safe='')``). The browser asks before it starts Pyre. Pyre refuses any other link (web addresses, other file types, missing files, extra parameters) and says why.
+
 The same mouse and keyboard reference is built into Pyre: **Help → Mouse and Keyboard Controls** (F1).
 
 Menus
