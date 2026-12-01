@@ -292,6 +292,9 @@ Every question belongs to a **project** whose `goal` says what answering achieve
      verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
    - For `placed`, move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset
      (B's image origin in A's image frame, full-res px `[dy, dx]`).
+     James's placement is approximate (2026-12-01): first run `review_kit/nudge_placement.py <id>`. It moves the
+     placement to the best masked-NCC score within 3 x `data.precision` px. Use the nudged value, and report the
+     move with both scores.
    - `version` names the right version.
    - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
      question with `parent` set to the question id.
