@@ -253,43 +253,52 @@ be registered by correlation**; plan on a manual merge in Pyre.
    page with `review_page.py <spec.json>` under `/storage4/MosaicRecovery/RC2/<N>/` (served as
    http://rogue1.codepharm.net/MosaicRecovery/RC2/<N>/...), then report: sha, backup path, review URL.
 
-## Asking James about tile pairs: review question sets (2026-12-01)
+## Asking James questions: the review service (2026-12-01)
 
 James: "If you want me to consider only specific tiles instead of the entire mini-mosaic, just have a version with
-only those two tiles." Use a question set from `scripts/review_kit/` for any question about specific tiles, instead
-of a static page he has to answer in chat. Three controls, all for one pair of tiles (A blue, B orange):
+only those two tiles." Put every question for James that needs images or a click on the review service instead of a
+static page answered in chat:
+- an internal-only container on the workstation, http://192.168.0.6:8097/ (LAN and VPN; `review.codepharm.net` once
+  it resolves);
+- formats, types and API: `nornir-docker/review-kit/README.md`.
 
-- **placement**: A fixed, B dragged with mouse or finger (arrow keys and nudge buttons for small steps, zoom, B
-  opacity, hold to hide B). Buttons "Save placement", "No overlap", "Skip". Records B's offset.
-- **flicker**: two or more versions of the pair (or any images), alternating, with a frame-time slider, pause and
-  step. James picks a version, "neither" or "Skip".
-- **pair**: only the two tiles, once per version, side by side (B on top, A on top or 50/50). Same choices.
+Question types:
+- `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
+- `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
+- `choose_one` (yes/no by default);
+- `task` (hand work in Pyre).
 
-Every question has an optional note box. Offsets everywhere are **B's image origin in A's image frame, full-res px,
-`[dy, dx]`** (crosscheck_pairs' convention; mosaic versions use `expected_offset`, so Grid tiles are right).
+Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
+`owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
 
-Sets are hosted by the internal-only **review-kit container** on the workstation (James, 2026-12-01: "I want it
-internal only"): http://192.168.0.6:8097/ (LAN and VPN only; stack `review-kit`, data in `D:\Docker\Data\review-kit`).
-A question-service API (projects, typed questions, a "next" queue, a relay for build2) is being built on top; until it
-lands, use these steps.
+1. Tile pairs: write a spec (format in the docstring of `scripts/review_kit/build_questions.py`):
+   - `out` is a new scratch folder;
+   - `tile_image` is a Leveled pyramid level such as `.../Leveled/TilePyramid/004/{tile:03d}.png` with `image_ds: 4`;
+   - `mosaics` names the layouts you compare by label;
+   - each question gives `a`, `b`, `start` and/or `versions`, and a `description`.
 
-1. Write a spec (format in the docstring of `scripts/review_kit/build_questions.py`): `out` is a **new** local
-   scratch folder, `tile_image` a Leveled pyramid level such as `.../Leveled/TilePyramid/004/{tile:03d}.png` with
-   `image_ds: 4`, `mosaics` the layouts you compare by label, and one entry per question (`id` unique, e.g.
-   `"115-116"`).
-2. `python scripts/review_kit/build_questions.py <spec.json>`: writes `index.html`, `review.js`, `review.css`,
-   `questions.json` and one JPEG per tile.
-3. `python scripts/review_kit/publish_set.py <out> <vol path>/<N>/<name>` (e.g. `MosaicRecovery/RC2/11/2026-12-01-placement`)
-   uploads it and prints the URL; send that to the dispatcher with one line per question. Works from the workstation
-   and from the RC2 dev container; build2 cannot reach the container yet (relay coming), so hand the built folder to a
-   workstation session.
-4. Read the answers: `curl "http://192.168.0.6:8097/_review/answers?set=<set path>"` returns
-   `{"set", "saved", "answers": {<id>: {"type", "answer", "offset"?, "note"?, "at"}}}`. `answer` is `placed`
-   (with `offset`), `no overlap`, `skip`, or the chosen version label / `neither`. To move tile B as James placed it,
-   apply `offset` exactly as you would a crosscheck_pairs offset.
+   `python scripts/review_kit/build_questions.py <spec.json>` writes `batch.json` and the tile JPEGs. Mosaic offsets
+   come from `crosscheck_pairs.expected_offset`, so Grid tiles are right.
+2. Submit:
+   - From the workstation or the RC2 dev container:
+     `python scripts/review_kit/review_client.py submit <out>`. It prints the question URLs and a `/next` link for
+     the project; send those to the Dispatcher.
+   - From build2 (can't reach the container):
+     1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
+     2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
+        or `<batch>.error.txt`.
+3. Answers:
+   - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
+     verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
+   - For `placed`, move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset
+     (B's image origin in A's image frame, full-res px `[dy, dx]`).
+   - `version` names the right version.
+   - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
+     question with `parent` set to the question id.
+4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name>`. This removes the
+   answered questions about it. Answered questions are removed after 7 days anyway; open ones never expire.
 
-The page saves on every answer. If the container is unreachable, the page says so, keeps the answers in that browser
-and resends them on the next visit; James can also use "Download answers".
+The v1 sets (`MosaicRecovery/RC2/11/2026-12-01-*`) stay at their old URLs until #204 is resubmitted as questions.
 
 ## Re-registering a repaired section to its neighbours (RC2-mirror, 2026-11-21: 1034, 510)
 
