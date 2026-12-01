@@ -253,6 +253,39 @@ be registered by correlation**; plan on a manual merge in Pyre.
    page with `review_page.py <spec.json>` under `/storage4/MosaicRecovery/RC2/<N>/` (served as
    http://rogue1.codepharm.net/MosaicRecovery/RC2/<N>/...), then report: sha, backup path, review URL.
 
+## Asking James about tile pairs: review question sets (2026-12-01)
+
+James: "If you want me to consider only specific tiles instead of the entire mini-mosaic, just have a version with
+only those two tiles." Use a question set from `scripts/review_kit/` for any question about specific tiles, instead
+of a static page he has to answer in chat. Three controls, all for one pair of tiles (A blue, B orange):
+
+- **placement**: A fixed, B dragged with mouse or finger (arrow keys and nudge buttons for small steps, zoom, B
+  opacity, hold to hide B). Buttons "Save placement", "No overlap", "Skip". Records B's offset.
+- **flicker**: two or more versions of the pair (or any images), alternating, with a frame-time slider, pause and
+  step. James picks a version, "neither" or "Skip".
+- **pair**: only the two tiles, once per version, side by side (B on top, A on top or 50/50). Same choices.
+
+Every question has an optional note box. Offsets everywhere are **B's image origin in A's image frame, full-res px,
+`[dy, dx]`** (crosscheck_pairs' convention; mosaic versions use `expected_offset`, so Grid tiles are right).
+
+1. Write a spec (format in the docstring of `scripts/review_kit/build_questions.py`): `out` is a **new** folder under
+   `/storage4/MosaicRecovery/<vol>/<N>/questions/<date or topic>` (`Y:\Volumes\...` on the workstation; it must be
+   under `MosaicRecovery/` or `_nornir_work/` for answers to be accepted), `tile_image` a Leveled pyramid level such
+   as `.../Leveled/TilePyramid/004/{tile:03d}.png` with `image_ds: 4`, `mosaics` the layouts you compare by label,
+   and one entry per question (`id` unique, e.g. `"115-116"`).
+2. `python scripts/review_kit/build_questions.py <spec.json>`: writes `index.html`, `review.js`, `review.css`,
+   `questions.json` and one JPEG per tile. It refuses a folder that already has `answers.json`.
+3. Send the URL `http://rogue1.codepharm.net/MosaicRecovery/<vol>/<N>/questions/<name>/` (check it returns 200)
+   to the dispatcher, with one line per question.
+4. Read the answers from `answers.json` in the same folder (or the same URL + `answers.json`):
+   `{"set", "saved", "answers": {<id>: {"type", "answer", "offset"?, "note"?, "at"}}}`. `answer` is `placed`
+   (with `offset`), `no overlap`, `skip`, or the chosen version label / `neither`. `answers.log.jsonl` keeps every
+   save. To move tile B as James placed it, apply `offset` exactly as you would a crosscheck_pairs offset.
+
+Answers reach the folder through `scripts/review_kit/answer_server.py`, which runs on the workstation; the rogue1 proxy
+forwards `/_review/` to it. The page saves on every answer. If the endpoint is unreachable, the page says so, keeps
+the answers in that browser and resends them on the next visit; James can also use "Download answers".
+
 ## Re-registering a repaired section to its neighbours (RC2-mirror, 2026-11-21: 1034, 510)
 
 - Only the repaired sections' own pairs go stale (they are never controls). `scripts/rebrute_pairs.py <vol> check`
