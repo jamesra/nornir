@@ -268,6 +268,16 @@ Question types:
 - `choose_one` (yes/no by default);
 - `task` (hand work in Pyre).
 
+Which type for a tile question (James, 2026-12-01: "I need to see the tiles to decide"; the service refuses a
+`choose_one` about tiles or a mosaic without images):
+- **How two tiles overlap** (one seam): `image_overlap` with `versions` (one per candidate offset) and `hires`.
+- **Where one tile goes among its neighbours** (several candidate places): `approve_images`, one frame per candidate,
+  label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
+  region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
+  colour (tile green, neighbours magenta, added) with its outline, so gaps and overlaps show as uncoloured or
+  bright strips. Add `metrics` (e.g. NCC per neighbour seam) for each candidate.
+- **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+
 Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
 `owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
 
