@@ -303,8 +303,10 @@ Every question belongs to a **project** whose `goal` says what answering achieve
    - For `placed`, move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset
      (B's image origin in A's image frame, full-res px `[dy, dx]`).
      James's placement is approximate (2026-12-01): first run `review_kit/nudge_placement.py <id>`. It moves the
-     placement to the best masked-NCC score within 3 x `data.precision` px. Use the nudged value, and report the
-     move with both scores.
+     placement to the best masked-NCC score within 3 x `data.precision` px (3 screen px), but only when the gain
+     beats the noise floor `min_gain` = max(0.005, 0.05 x (1 - NCC at his placement)). Otherwise, or when the best is
+     at the search edge, `advice` says keep his placement. Use `nudged`, and report the move, both scores, `gain`
+     and `min_gain`.
    - `version` names the right version.
    - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
      question with `parent` set to the question id.

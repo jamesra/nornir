@@ -10,8 +10,13 @@ if it provides a higher score within a few pixels."
 - Scores B on A with masked NCC over their overlap, on the question's own images (the "hires" copies when present).
 - Searches a square of +-radius full-res px around the placement. The default radius is 3 x the answer's
   data.precision (full-res px per screen px when he saved), at least 2 image px.
-- Prints one JSON line: placed and nudged [dy, dx] (full-res px), how far it moved, and both scores. The nudged
-  placement is the agent's to use; report the move ("nudged 4 px, NCC 0.41 -> 0.47").
+- Moves only when the NCC gain is at least min_gain = max(MIN_NCC_GAIN, GAIN_FRACTION x (1 - NCC at his placement)):
+  NCC noise shrinks as the match improves. Smaller gains are noise: on RC3 #203 (Quantized ds64, NCC ~0.24) gains of
+  0.002-0.004 had moved placements 264-680 full-res px (floor now 0.038); an RC2 tile pair at NCC 0.90 gaining 0.010
+  still moves (floor 0.005). The move is at most the radius (3 screen px).
+- Prints one JSON line: placed and nudged [dy, dx] (full-res px), how far it moved, both scores, the gain, the gain
+  floor, the largest move allowed (max_move_px, full-res px) and "advice". The nudged placement is the agent's to use;
+  report the move ("nudged 4 px, NCC 0.41 -> 0.47").
 """
 from __future__ import annotations
 
@@ -27,6 +32,8 @@ from review_client import SERVER, call
 from scipy import fft
 
 MIN_OVERLAP_FRACTION = 0.02  # of the smaller image's area; smaller overlaps are noise
+MIN_NCC_GAIN = 0.005  # absolute floor on the NCC gain over James's placement
+GAIN_FRACTION = 0.05  # the gain must also close this fraction of the gap between his placement's NCC and 1
 
 
 def load_frame(q: dict, frame: dict) -> tuple[np.ndarray, float]:
@@ -89,8 +96,11 @@ def nudge(q: dict, translate: list[float], rotate: float, radius: float) -> dict
     placed_score = float(ncc[cy % ny, cx % nx])
     iy, ix = np.unravel_index(int(np.argmax(win)), win.shape)
     best = float(win[iy, ix])
-    if not np.isfinite(best) or best <= placed_score:
-        dy, dx, best = float(translate[0]), float(translate[1]), placed_score
+    gain = best - placed_score if np.isfinite(best) and np.isfinite(placed_score) else float("nan")
+    min_gain = max(MIN_NCC_GAIN, GAIN_FRACTION * (1 - placed_score)) if np.isfinite(placed_score) else MIN_NCC_GAIN
+    at_edge = bool(iy in (0, win.shape[0] - 1) or ix in (0, win.shape[1] - 1))
+    if not np.isfinite(gain) or gain < min_gain or at_edge:
+        dy, dx = float(translate[0]), float(translate[1])
     else:
         def vertex(m1: float, c: float, p1: float) -> float:
             """Parabola vertex offset in (-0.5, 0.5) from three samples, 0 when not a clean peak."""
@@ -99,18 +109,25 @@ def nudge(q: dict, translate: list[float], rotate: float, radius: float) -> dict
         sy = vertex(win[iy - 1, ix], best, win[iy + 1, ix]) if 0 < iy < win.shape[0] - 1 else 0.0
         sx = vertex(win[iy, ix - 1], best, win[iy, ix + 1]) if 0 < ix < win.shape[1] - 1 else 0.0
         dy, dx = (ys[iy] + sy) * ds, (xs[ix] + sx) * ds
-    at_edge = bool(iy in (0, win.shape[0] - 1) or ix in (0, win.shape[1] - 1))
+    if not np.isfinite(gain):
+        advice = "keep James's placement; it could not be scored"
+    elif at_edge and gain > 0:
+        # The true peak may lie outside the window: James's placement is then not "a few pixels" off.
+        advice = "keep James's placement; the best score is at the search edge, so it is not a small nudge"
+    elif gain < min_gain:
+        advice = f"keep James's placement; the gain {gain:.4f} is below the noise floor {min_gain:.4f}"
+    else:
+        advice = "use nudged"
     return {"id": q["id"], "placed": [round(float(translate[0]), 1), round(float(translate[1]), 1)],
             "nudged": [round(float(dy), 1), round(float(dx), 1)],
             "moved_px": round(math.hypot(dy - translate[0], dx - translate[1]), 1),
             "ncc_placed": round(placed_score, 4) if np.isfinite(placed_score) else None,
-            "ncc_nudged": round(best, 4) if np.isfinite(best) else None,
-            "radius_px": r * ds, "image_ds": ds, "rotate": rotate,
-            "best_at_search_edge": at_edge,
-            # The true peak may lie outside the window: James's placement is then not "a few pixels" off, so keep it
-            # and ask again (or rerun with a larger --radius only to report how far the peak is).
-            "advice": ("keep James's placement; the best score is at the search edge, so it is not a small nudge"
-                       if at_edge and best > placed_score else "use nudged")}
+            "ncc_nudged": (round(best, 4) if advice == "use nudged" else
+                           round(placed_score, 4) if np.isfinite(placed_score) else None),
+            "ncc_best_in_window": round(best, 4) if np.isfinite(best) else None,
+            "gain": round(gain, 4) if np.isfinite(gain) else None, "min_gain": round(min_gain, 4),
+            "max_move_px": r * ds, "image_ds": ds, "rotate": rotate,
+            "best_at_search_edge": at_edge, "advice": advice}
 
 
 def main() -> None:
