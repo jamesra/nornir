@@ -289,13 +289,20 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   histogram and taps tiles to toggle them. The answer `kept` gives `data.kept` (the final tile ids), `threshold`
   (null after a preset without one), `preset` and `toggled` (ids he set by hand). Install that tile set as the
   section's prune result and re-run from there; never compose tile sets in `approve_images` frames.
+- **Place a tile, or a rigid fragment of tiles, inside one mosaic**: `image_overlap`, never Pyre (James,
+  2026-12-02, on q000280: "I should not be asked to use pyre to register a single tile"). `a` = the main body
+  around it, `b` = the tile or fragment (a PNG transparent outside its tiles), `start` = where the mosaic has it
+  now, `allow: ["translate"]` (add "rotate" only if the piece really turned), `hires` copies. `placed` gives B's
+  origin in A's frame. Pyre is for section pairs (`.stos`) only.
 - **Register a section pair by hand in Pyre** (James, 2026-12-01, items 96/97): a `task` (instructions: what to
-  fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` uploads the `.stos`, its
-  images and masks. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
+  fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` names the images and
+  masks by the volume's web address (Y:\Volumes and /storage4 on rogue1, storage2 Data\Volumes on its https) and
+  uploads only the `.stos` text. Never upload images as blobs for a registration (James, 2026-12-02: "Lets not use
+  blob images for manual stos registrations"); the server refuses them. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
   answers `registered` with the `.stos`. Write it back with your own paths:
   `review_client.py stos-answer <qid> <StosGroup>/Manual/<name>.stos`, then re-run the pipeline. Use the section's
   Leveled or Quantized images with their Assemble masks (Stos-overlay-contrast rule), at a downsample small enough
-  to download (a blob is at most 64 MB). From build2 (relay): leave the `.stos` in its storage2 folder with its
+  to download, from where the volume's web server serves them. From build2 (relay): leave the `.stos` in its storage2 folder with its
   relative image lines and give `"pyre": {"stos": {"url": "https://storage2.connectomes.pitt.edu/claude-transfer/<topic>/.../x.stos"}}`;
   the answer's `.stos` keeps those relative lines. Never a drive or UNC path: James's PC opens only web addresses
   (2026-12-02; for volume data the volume's address is in its about.xml or the identity server). The old

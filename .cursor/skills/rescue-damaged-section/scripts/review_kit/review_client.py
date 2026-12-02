@@ -8,11 +8,12 @@ usage:
   review_client.py finalize <volume> <transform kind> <transform name>
   review_client.py volume <name> <title> <description>
   review_client.py project <name> <title> <goal> [--volume V] [--done]
-  review_client.py pyre-stos <local .stos>                     upload its images, masks and a URL copy; print "pyre"
+  review_client.py pyre-stos <local .stos>                     name its images by web address, upload the .stos; print "pyre"
   review_client.py stos-answer <qid> <out .stos>               write the registered .stos with your own paths again
 
 Register in Pyre: a question with "pyre": {"file": "<local .stos>"} in a submitted batch (or the object pyre-stos
-prints) gets an "Open in Pyre" link. Pyre downloads the .stos, images and masks, and File > Submit to Review answers
+prints) gets an "Open in Pyre" link. Images and masks are named by the volume's own web address (SERVED_ROOTS), never
+uploaded as blobs (James, 2026-12-02); only the .stos text is uploaded. Pyre downloads the .stos, images and masks, and File > Submit to Review answers
 "registered" with the .stos. stos-answer maps its URLs back to the paths recorded in pyre.paths.
 
 The server is REVIEW_KIT_URL, default http://192.168.0.6:8097 (the workstation's LAN address; review.codepharm.net
@@ -38,6 +39,21 @@ CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png
                  ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
                  ".tif": "image/tiff", ".tiff": "image/tiff"}
 STOS_ROLES = {0: "control image", 1: "mapped image", 8: "control mask", 9: "mapped mask"}
+# Local volume roots and the web address that serves them (James, 2026-12-02: volume data has a web address; the
+# volume's about.xml or the identity server name it). /storage4 is Y:\Volumes inside the build containers.
+SERVED_ROOTS = [(r"^[A-Za-z]:[\\/]Volumes[\\/]", "http://rogue1.codepharm.net/"),
+                (r"^/storage4/", "http://rogue1.codepharm.net/"),
+                (r"^[\\/]{2}(storage2[^\\/]*|10\.227\.66\.232)[\\/]Data[\\/]Volumes[\\/]", "https://storage2.connectomes.pitt.edu/")]
+
+
+def served_url(path: str) -> str:
+    """The web address of a file under a served volume root; SystemExit for any other path."""
+    for pattern, base in SERVED_ROOTS:
+        m = re.match(pattern, path)
+        if m:
+            return base + urllib.parse.quote(path[m.end():].replace("\\", "/"))
+    raise SystemExit(f"{path} is not under a served volume root ({', '.join(b for _, b in SERVED_ROOTS)}); "
+                     "put the images where a volume web server serves them, not in blobs")
 
 
 def call(path: str, body: object = None, method: str | None = None, ctype: str = "application/json") -> dict:
@@ -65,7 +81,7 @@ def stos_path_lines(lines: list[str]) -> list[int]:
 
 
 def pyre_stos(local_stos: str) -> dict:
-    """Upload a .stos's images and masks as blobs and a copy naming them by URL; return the question's "pyre".
+    """Name a .stos's images and masks by their web address, upload that copy; return the question's "pyre".
 
     pyre.paths maps each URL to the file's absolute local path, for stos_answer().
     """
@@ -75,13 +91,9 @@ def pyre_stos(local_stos: str) -> dict:
     paths: dict[str, str] = {}
     for i in stos_path_lines(lines):
         path = os.path.normpath(os.path.join(os.path.dirname(local_stos), lines[i].strip()))
-        ext = os.path.splitext(path)[1].lower()
-        if ext not in CONTENT_TYPES:
-            raise SystemExit(f"{STOS_ROLES[i]} {path}: no upload type for {ext}")
-        with open(path, "rb") as fh:
-            blob = call("/api/blobs", fh.read(), ctype=CONTENT_TYPES[ext])["blob"]
-        # The file name after the blob keeps two files with the same content apart and names Pyre's download.
-        url = f"{SERVER}/blobs/{blob}/{urllib.parse.quote(os.path.basename(path))}"
+        if not os.path.isfile(path):
+            raise SystemExit(f"{STOS_ROLES[i]} {path}: no such file")
+        url = served_url(path)
         lines[i] = url
         paths[url] = path
     blob = call("/api/blobs", ("\n".join(lines) + "\n").encode("utf-8"), ctype="application/x-stos")["blob"]
