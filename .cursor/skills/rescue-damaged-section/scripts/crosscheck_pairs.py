@@ -141,6 +141,13 @@ def main() -> None:
     ids = sorted(stage_ts)
     stage = corners(stage_ts, ids)
     layout_ts = tileset(LAYOUT)
+    unplaced = [t for t in ids if t not in layout_ts]
+    if unplaced:
+        # A pair with an unplaced tile has no layout offset to score. 'replace_tiles.py plus' gives those tiles a start
+        # position and lists them in added_tiles.txt, so 'solve' searches them as suspects.
+        raise SystemExit(f"{LAYOUT} lacks {len(unplaced)} tiles of {os.environ['CROSSCHECK_STAGE_MOSAIC']}: {unplaced}. "
+                         f"Run replace_tiles.py plus {LAYOUT} {os.environ['CROSSCHECK_STAGE_MOSAIC']} <out>, then crosscheck "
+                         "with CROSSCHECK_STAGE_MOSAIC and CROSSCHECK_LAYOUT both set to <out>.")
     layout = corners(layout_ts, ids)
     d = np.linalg.norm(stage[:, None] - stage[None], axis=2)
     pitch = np.median(np.sort(d, axis=1)[:, 1])
