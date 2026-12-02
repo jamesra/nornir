@@ -266,7 +266,8 @@ Question types:
 - `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
 - `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
 - `choose_one` (yes/no by default);
-- `task` (hand work in Pyre).
+- `task` (hand work in Pyre);
+- `prune` (which tiles to keep).
 
 Which type for a tile question (James, 2026-12-01: "I need to see the tiles to decide"; the service refuses a
 `choose_one` about tiles or a mosaic without images):
@@ -281,6 +282,13 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
   [y, x] in that frame), `more` (show the next candidates as a follow-up with `parent`), `none fits`.
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+- **Which tiles a section keeps** (prune; James, 2026-12-02, q000232: a prune question is its own type): `prune`.
+  `tiles` = every Stage tile {id, x, y, w, h in full-res stage px, score from PruneScores, image = its Quantized
+  016 tile}, or one `layout` image of the whole Stage under them; `presets` = the candidate sets (legacy, current
+  Prune_Thr400 with its `threshold`, all) as {value, label, kept}. He slides the threshold along the score
+  histogram and taps tiles to toggle them. The answer `kept` gives `data.kept` (the final tile ids), `threshold`
+  (null after a preset without one), `preset` and `toggled` (ids he set by hand). Install that tile set as the
+  section's prune result and re-run from there; never compose tile sets in `approve_images` frames.
 - **Register a section pair by hand in Pyre** (James, 2026-12-01, items 96/97): a `task` (instructions: what to
   fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` uploads the `.stos`, its
   images and masks. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
