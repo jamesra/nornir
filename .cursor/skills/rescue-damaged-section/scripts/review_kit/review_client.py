@@ -151,6 +151,13 @@ def submit(target: str) -> None:
     print(f"{len(r['ids'])} questions, {len(uploaded)} images uploaded; ids in {os.path.join(folder, 'ids.json')}")
     for qid, url in zip(r["ids"], r["urls"], strict=True):
         print(f"  {qid}  {SERVER}{url}")
+    # the service supersedes older open questions whose tiles a new one covers; partial overlaps are yours to resolve
+    for qid, old in (r.get("superseded") or {}).items():
+        print(f"  {qid} supersedes {', '.join(old)}")
+    for qid, olds in (r.get("overlaps") or {}).items():
+        for old, items in olds.items():
+            print(f"  WARNING {qid} shares {len(items)} tile(s) with open {old} ({', '.join(items[:5])}); "
+                  f"withdraw or supersede one so James isn't asked twice")
     if not isinstance(batch, list):
         names = {q.get("project") for q in questions}
         for name in sorted(n for n in names if n):

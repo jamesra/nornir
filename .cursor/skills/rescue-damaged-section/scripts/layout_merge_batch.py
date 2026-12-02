@@ -91,7 +91,9 @@ def main() -> None:
              "dispatcher_item": spec.get("dispatcher_item"),
              "subject": {"volume": spec["volume"], "sections": [spec["section"]],
                          "transform": {"kind": "mosaic", "name": layout},
-                         "items": [reg["name"]] + [p["name"] for p in reg["pieces"]]},
+                         # "tile N" items let the service supersede older open questions about these tiles
+                         "items": ([reg["name"]] + [p["name"] for p in reg["pieces"]]
+                                   + [f"tile {t}" for p in reg["pieces"] for t in p["tiles"]])[:200]},
              "prompt": reg.get("prompt", f"Line up the pieces of {reg['name']}"), "description": reg["description"],
              "images": images, "payload": payload}
         if reg.get("supersedes"):
