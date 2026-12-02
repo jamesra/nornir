@@ -14,9 +14,8 @@ of a tile: SerialEM captures overlap by ~10%, so two tiles stacked over half of 
 however well they correlate (RC3 1619's 2022 translate piles tiles within a few hundred px). Trust is never inferred from one weak signal.
 
 split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
-split <names>: those fragments were answered "not aligned". Each is re-cut by its trusted joins; if that leaves it
-  whole (every join passes, yet James sees a misjoin), its weakest joins (lowest ncc_at_layout) are removed one at a
-  time until it falls apart. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
+split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
+  ncc_at_layout) until no part holds more than half its tiles: a binary search for the bad seams. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
   misjoined.
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
@@ -83,18 +82,22 @@ def components(tiles: set[int], edges: list[tuple[int, int]]) -> list[list[int]]
 
 
 def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
-    """Split a fragment by its trusted joins; if it stays whole, drop its weakest joins until it falls apart."""
+    """Halve a fragment answered "not aligned": drop its weakest trusted joins until no part keeps over half its tiles.
+
+    Stopping at the first split shed one tile from RC3 1619's 41-tile body while James saw it wrong "deeper than a
+    tile or two past the edge" (q000547, 2026-12-02). Halving at the weakest joins is a binary search for the bad
+    seams: every "not aligned" at least halves the largest part, so a fragment of n tiles needs at most log2(n)
+    rounds.
+    """
     inside = set(tiles)
-    mine = [j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j)]
-    groups = components(inside, [(j["A"], j["B"]) for j in mine])
-    if len(groups) > 1:
-        return groups
-    for k in range(1, len(mine) + 1):
-        keep = sorted(mine, key=lambda j: j["ncc_at_layout"])[k:]
-        groups = components(inside, [(j["A"], j["B"]) for j in keep])
-        if len(groups) > 1:
+    half = len(tiles) // 2
+    mine = sorted((j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j)),
+                  key=lambda j: j["ncc_at_layout"])
+    for k in range(len(mine) + 1):
+        groups = components(inside, [(j["A"], j["B"]) for j in mine[k:]])
+        if len(groups[0]) <= half:
             return groups
-    return [[t] for t in tiles]  # no joins at all
+    return [[t] for t in tiles]
 
 
 def split(tsv: str, state_path: str, names: list[str]) -> None:

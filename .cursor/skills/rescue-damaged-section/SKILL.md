@@ -327,7 +327,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
      as a version "automatic" next to "layout", so a right proposal is one click.
   5. Apply his `placed` / `version` answer, then go back to 1 with the new layout.
   6. "not aligned" on a fragment (or `unsure` saying part of it is wrong): `breakdown.py split <tsv> fragments.json
-     <name>` re-cuts it, dropping its weakest joins until it falls apart; ask about the pieces in the next round.
+     <name>` halves it at its weakest joins (no part keeps over half its tiles: a binary search for the
+     bad seams). In the next round's question all its parts are movable except one anchor: the part his note says
+     is right, else the largest.
      A single tile cannot be misjoined, so the loop always ends; a single tile goes to an `image_overlap` question.
   Same rules for every section; report each round as open fragments, largest sizes and proposals accepted.
 - **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
