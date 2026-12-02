@@ -1,0 +1,109 @@
+"""Build layout_merge questions: James drags a region's rigid fragments relative to each other (review-kit layout_merge).
+
+usage: layout_merge_batch.py <spec.json>
+spec: {"out": folder, "batch", "volume", "section", "project": {name, title, goal}, "owner", "dispatcher_item",
+       "layout": "<translated mosaic in RESCUE_SECTION_DIR>", "ds": 8, "margin": 3000, "hires_max_tiles": 40,
+       "regions": [{"name": "r1", "prompt"?: "...", "description": "...", "supersedes"?: "q000545",
+                    "focus"?: {"point": [y, x], "label": "tile 123"},
+                    "pieces": [{"name": "body", "tiles": [...], "fixed": true},
+                               {"name": "piece02", "tiles": [...], "offset"?: [dy, dx]}],
+                    "versions"?: [{"label": "translate", "moves": {}}, {"label": "his unsure", "moves": {"piece02": [dy, dx]}}]}]}
+
+Use the translated (rigid) layout, never Grid (James, 2026-12-02). Every piece is rendered from that layout around its
+own tiles (a fixed piece only within the region: the movable pieces' box + margin), as a PNG transparent outside its
+tiles. A piece's `start` is its image origin in full-res mosaic px [y, x], moved by its `offset` (e.g. where an
+earlier unsure answer left it). A version's `moves` are offsets from the layout too. The answer `placed` gives every
+piece's origin; move = answer origin - layout origin (pieces.json: "layout_origin") for each tile of that piece in the
+translated layout, then refine. Writes <out>/batch.json for review_client.py submit, and <out>/pieces.json.
+RESCUE_SECTION_DIR and RESCUE_FILTER as for the other scripts.
+"""
+import json
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+
+import piece_overlap_batch as pob
+import place_tiles as pt
+
+
+def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
+    """Full-res (lo, hi) corners [y, x] of the tiles' target boxes."""
+    b = np.array([[ts[t].TargetSpaceBoundingBox.MinY, ts[t].TargetSpaceBoundingBox.MinX,
+                   ts[t].TargetSpaceBoundingBox.MaxY, ts[t].TargetSpaceBoundingBox.MaxX] for t in tiles])
+    return b[:, :2].min(0), b[:, 2:].max(0)
+
+
+def main() -> None:
+    """Render every region's pieces and write batch.json and pieces.json."""
+    spec = json.load(open(sys.argv[1]))
+    out, layout, ds = spec["out"], spec["layout"], spec.get("ds", 8)
+    os.makedirs(out, exist_ok=True)
+    ts = pt.tiles_of(layout)
+    questions, record = [], {}
+    for reg in spec["regions"]:
+        movable = [p for p in reg["pieces"] if not p.get("fixed")]
+        if not movable:
+            raise SystemExit(f"region {reg['name']}: no movable piece")
+        lo, hi = box(ts, [int(t) for p in movable for t in p["tiles"]])
+        lo, hi = lo - spec.get("margin", 3000), hi + spec.get("margin", 3000)
+        n_tiles = sum(len(p["tiles"]) for p in reg["pieces"])
+        levels = [ds] + ([4] if ds > 4 and n_tiles <= spec.get("hires_max_tiles", 40) else [])
+        images, pieces, rec = {}, [], {}
+        for p in reg["pieces"]:
+            tiles = [int(t) for t in p["tiles"]]
+            missing = [t for t in tiles if t not in ts]
+            if missing:
+                raise SystemExit(f"region {reg['name']} piece {p['name']}: tiles not in {layout}: {missing}")
+            keep = {"%03d.png" % t for t in tiles}
+            plo, phi = box(ts, tiles)
+            if p.get("fixed"):  # only the part of a large fixed body inside the region
+                plo, phi = np.maximum(plo, lo), np.minimum(phi, hi)
+            centre, half = (plo + phi) / 2, float(np.max(phi - plo) / 2)
+            origin = None
+            for level in levels:
+                g, org = pob.render_subset(layout, keep, centre, half, level)
+                f = f"{reg['name']}_{p['name']}_ds{level}.png"
+                Image.fromarray(np.dstack([g, g, g, np.where(g > 0, 255, 0).astype(np.uint8)])).save(os.path.join(out, f), optimize=True)
+                images[f"{p['name']}{level}"] = {"file": f}
+                if origin is None:
+                    origin = org
+            layout_origin = [round(float(v), 1) for v in origin]
+            start = [round(layout_origin[k] + float((p.get("offset") or [0, 0])[k]), 1) for k in (0, 1)]
+            piece = {"label": p["name"], "image": f"{p['name']}{ds}", "ds": ds, "start": start, "tiles": tiles}
+            if 4 in levels and ds != 4:
+                piece["hires"] = {"image": f"{p['name']}4", "ds": 4}
+            if p.get("fixed"):
+                piece["fixed"] = True
+            pieces.append(piece)
+            rec[p["name"]] = {"tiles": tiles, "layout_origin": layout_origin, "start": start, "fixed": bool(p.get("fixed"))}
+        payload = {"pieces": pieces}
+        if reg.get("versions"):
+            origins = {k: v["layout_origin"] for k, v in rec.items()}
+            payload["versions"] = [{"label": v["label"], "offsets": {
+                name: [round(origins[name][k] + float(m[k]), 1) for k in (0, 1)] for name, m in v.get("moves", {}).items()}}
+                for v in reg["versions"]]
+        if reg.get("focus"):
+            payload["focus"] = reg["focus"]
+        q = {"schema": "review.question/1", "type": "layout_merge", "project": spec["project"]["name"],
+             "batch": spec["batch"], "by": "rescue-damaged-section", "owner": spec["owner"],
+             "dispatcher_item": spec.get("dispatcher_item"),
+             "subject": {"volume": spec["volume"], "sections": [spec["section"]],
+                         "transform": {"kind": "mosaic", "name": layout},
+                         "items": [reg["name"]] + [p["name"] for p in reg["pieces"]]},
+             "prompt": reg.get("prompt", f"Line up the pieces of {reg['name']}"), "description": reg["description"],
+             "images": images, "payload": payload}
+        if reg.get("supersedes"):
+            q["supersedes"] = reg["supersedes"]
+        questions.append({k: v for k, v in q.items() if v is not None})
+        record[reg["name"]] = {"layout": layout, "pieces": rec}
+        print(reg["name"], len(pieces), "pieces,", n_tiles, "tiles, levels", levels, flush=True)
+    project = {k: v for k, v in spec["project"].items() if k != "name"} | {"volume": spec["volume"]}
+    json.dump({"questions": questions, "projects": {spec["project"]["name"]: project}},
+              open(os.path.join(out, "batch.json"), "w"), indent=1)
+    json.dump(record, open(os.path.join(out, "pieces.json"), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

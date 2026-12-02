@@ -285,6 +285,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   installed layout, `fixed: true` on the main body; `versions` = each layout's fragment origins; `focus` = the tile
   that raised it. `placed` gives every fragment's origin: move each fragment's tiles by (answer − start), then
   re-run refine. Withdraw any open `approve_images` tile-place question it replaces (`supersedes`).
+  Builder: `scripts/layout_merge_batch.py <spec.json>` (spec in its docstring: regions of pieces with `tiles`,
+  `fixed`, `offset`; `versions` as moves; `focus`); it writes batch.json for `review_client.py submit` and
+  pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin.
 - **Where one tile goes among its neighbours** (the tiles underneath agree; several candidate places): `approve_images`, one frame per candidate,
   label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
   region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in

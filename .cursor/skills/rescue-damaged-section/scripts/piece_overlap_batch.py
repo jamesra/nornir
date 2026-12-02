@@ -77,7 +77,7 @@ def main() -> None:
              "batch": spec["batch"], "by": "rescue-damaged-section", "owner": spec["owner"],
              "dispatcher_item": spec["dispatcher_item"],
              "subject": {"volume": spec["volume"], "sections": [spec["section"]],
-                         "transform": {"kind": "mosaic", "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"},
+                         "transform": {"kind": "mosaic", "name": layout},
                          "items": [name] + [f"tile {t}" for t in tiles[:30]]},
              "prompt": f"Where does {name} go on the main body?", "description": p["description"],
              "images": images, "payload": {"a": fa, "b": fb, "start": {"translate": start}, "allow": ["translate"]}}
