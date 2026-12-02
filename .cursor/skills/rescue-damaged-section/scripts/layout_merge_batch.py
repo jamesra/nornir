@@ -27,6 +27,11 @@ from PIL import Image
 import piece_overlap_batch as pob
 import place_tiles as pt
 
+# The review service takes blobs up to 64 MB; above about that the upload dies with a broken pipe (RC2 825/850,
+# 2026-12-02: 203-247 MB fixed bodies). A piece image over this is rendered coarser (ds doubled) until it fits, and a
+# hires copy over it is dropped.
+MAX_IMAGE_BYTES = 48 * 1024 * 1024
+
 
 def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
     """Full-res (lo, hi) corners [y, x] of the tiles' target boxes."""
@@ -61,18 +66,29 @@ def main() -> None:
             if p.get("fixed"):  # only the part of a large fixed body inside the region
                 plo, phi = np.maximum(plo, lo), np.minimum(phi, hi)
             centre, half = (plo + phi) / 2, float(np.max(phi - plo) / 2)
-            origin = None
+            origin, piece_ds, hires = None, ds, False
             for level in levels:
-                g, org = pob.render_subset(layout, keep, centre, half, level)
-                f = f"{reg['name']}_{p['name']}_ds{level}.png"
-                Image.fromarray(np.dstack([g, g, g, np.where(g > 0, 255, 0).astype(np.uint8)])).save(os.path.join(out, f), optimize=True)
+                while True:
+                    g, org = pob.render_subset(layout, keep, centre, half, level)
+                    f = f"{reg['name']}_{p['name']}_ds{level}.png"
+                    path = os.path.join(out, f)
+                    Image.fromarray(np.dstack([g, g, g, np.where(g > 0, 255, 0).astype(np.uint8)])).save(path, optimize=True)
+                    if os.path.getsize(path) <= MAX_IMAGE_BYTES or level != piece_ds:
+                        break
+                    os.remove(path)
+                    print(f"{reg['name']} {p['name']}: ds{level} image over {MAX_IMAGE_BYTES >> 20} MB, rendering at ds{2 * level}")
+                    level = piece_ds = 2 * level
+                if level != piece_ds and os.path.getsize(path) > MAX_IMAGE_BYTES:
+                    os.remove(path)  # hires copy too big to upload: the piece goes without one
+                    continue
                 images[f"{p['name']}{level}"] = {"file": f}
+                hires = hires or level != piece_ds
                 if origin is None:
                     origin = org
             layout_origin = [round(float(v), 1) for v in origin]
             start = [round(layout_origin[k] + float((p.get("offset") or [0, 0])[k]), 1) for k in (0, 1)]
-            piece = {"label": p["name"], "image": f"{p['name']}{ds}", "ds": ds, "start": start, "tiles": tiles}
-            if 4 in levels and ds != 4:
+            piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": tiles}
+            if hires:
                 piece["hires"] = {"image": f"{p['name']}4", "ds": 4}
             if p.get("fixed"):
                 piece["fixed"] = True

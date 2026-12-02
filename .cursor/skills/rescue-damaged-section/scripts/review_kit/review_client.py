@@ -56,6 +56,8 @@ def served_url(path: str) -> str:
                      "put the images where a volume web server serves them, not in blobs")
 
 
+MAX_BLOB = 64 * 1024 * 1024  # review-kit server/review_service.py MAX_BLOB
+
 def call(path: str, body: object = None, method: str | None = None, ctype: str = "application/json") -> dict:
     """JSON request to the server; exit with its error message on failure."""
     data = body if isinstance(body, bytes) or body is None else json.dumps(body).encode("utf-8")
@@ -139,6 +141,11 @@ def submit(target: str) -> None:
             if "file" in ref:
                 name = ref["file"]
                 if name not in uploaded:
+                    size = os.path.getsize(os.path.join(folder, name))
+                    if size > MAX_BLOB:
+                        # the service refuses it before reading, which shows up here only as a broken pipe
+                        raise SystemExit(f"{name} is {size >> 20} MB; the review service takes images up to "
+                                         f"{MAX_BLOB >> 20} MB. Render it coarser (larger ds) or crop it.")
                     with open(os.path.join(folder, name), "rb") as fh:
                         ctype = CONTENT_TYPES[os.path.splitext(name)[1].lower()]
                         uploaded[name] = call("/api/blobs", fh.read(), ctype=ctype)["blob"]
