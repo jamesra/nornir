@@ -1,0 +1,165 @@
+"""Break a misjoined mosaic into trusted fragments, split further when James says one is not aligned, and propose
+only the merges two independent joins agree on (James, 2026-12-02: "a consistent approach, one that continues to
+break down the problem until we can start rebuilding, with as much automation help as possible without introducing
+mistakes in these very difficult cases").
+
+usage:
+  breakdown.py split   <crosscheck.tsv> <fragments.json> [<fragment> ...]
+  breakdown.py propose <crosscheck.tsv> <fragments.json> <proposals.json>
+
+A join is a tile pair from crosscheck_pairs.py (scored at the layout being tested). It is TRUSTED when the NCC peak
+is strong (best_ncc >= MIN_NCC), the layout position scores as well (ncc_at_layout >= MIN_NCC) and the peak sits
+where the layout puts the tile (within MAX_PEAK_SHIFT full-res px). Trust is never inferred from one weak signal.
+
+split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
+split <names>: those fragments were answered "not aligned". Each is re-cut by its trusted joins; if that leaves it
+  whole (every join passes, yet James sees a misjoin), its weakest joins (lowest ncc_at_layout) are removed one at a
+  time until it falls apart. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
+  misjoined.
+propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
+  rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
+  least MIN_AGREEING joins agree on that move within MAX_PEAK_SHIFT, and no strong join between them disagrees.
+  Proposals are shown to James as a layout_merge version ("automatic"); nothing is applied without his answer.
+
+The loop: crosscheck the layout -> split -> layout_merge question per region (largest fragment fixed, proposals as a
+version) -> apply his placed/version answer -> crosscheck the new layout -> split anything he marks not aligned ->
+repeat. fragments.json keeps each fragment's tiles, parent and history so the breakdown is auditable.
+"""
+import csv
+import json
+import os
+import sys
+from collections import defaultdict
+
+import numpy as np
+
+MIN_NCC = 0.5          # RC3 1619 (2026-12-02): joins at or above this with the peak on the layout were consistent
+MAX_PEAK_SHIFT = 96.0  # full-res px; peak and layout (or two joins' implied moves) agree within this
+MIN_AGREEING = 2       # independent joins that must agree before a merge is proposed
+
+
+def read_joins(tsv: str) -> list[dict]:
+    """Rows of crosscheck_pairs.tsv with numeric fields."""
+    with open(tsv, encoding="ascii") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    return [{k: (int(v) if k in ("A", "B") else float(v)) for k, v in r.items()} for r in rows]
+
+
+def peak_shift(j: dict) -> np.ndarray:
+    """Where the NCC peak puts B minus where the layout puts it (full-res px [dy, dx])."""
+    return np.array([j["best_dy"] - j["layout_dy"], j["best_dx"] - j["layout_dx"]])
+
+
+def trusted(j: dict) -> bool:
+    """A join whose peak is strong, whose layout position scores as well, and whose peak is on the layout."""
+    return (j["best_ncc"] >= MIN_NCC and j["ncc_at_layout"] >= MIN_NCC
+            and float(np.linalg.norm(peak_shift(j))) <= MAX_PEAK_SHIFT)
+
+
+def components(tiles: set[int], edges: list[tuple[int, int]]) -> list[list[int]]:
+    """Connected groups of tiles, largest first."""
+    parent = {t: t for t in tiles}
+
+    def find(t: int) -> int:
+        while parent[t] != t:
+            parent[t] = parent[parent[t]]
+            t = parent[t]
+        return t
+
+    for a, b in edges:
+        if a in parent and b in parent:
+            parent[find(a)] = find(b)
+    groups = defaultdict(list)
+    for t in tiles:
+        groups[find(t)].append(t)
+    return sorted((sorted(g) for g in groups.values()), key=lambda g: (-len(g), g[0]))
+
+
+def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
+    """Split a fragment by its trusted joins; if it stays whole, drop its weakest joins until it falls apart."""
+    inside = set(tiles)
+    mine = [j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j)]
+    groups = components(inside, [(j["A"], j["B"]) for j in mine])
+    if len(groups) > 1:
+        return groups
+    for k in range(1, len(mine) + 1):
+        keep = sorted(mine, key=lambda j: j["ncc_at_layout"])[k:]
+        groups = components(inside, [(j["A"], j["B"]) for j in keep])
+        if len(groups) > 1:
+            return groups
+    return [[t] for t in tiles]  # no joins at all
+
+
+def split(tsv: str, state_path: str, names: list[str]) -> None:
+    """Create fragments.json, or re-cut the named fragments James answered "not aligned"."""
+    joins = read_joins(tsv)
+    if not os.path.exists(state_path):
+        if names:
+            raise SystemExit(f"{state_path} does not exist yet; run split without fragment names first")
+        tiles = {j["A"] for j in joins} | {j["B"] for j in joins}
+        groups = components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j)])
+        state = {"next": 1, "fragments": {}}
+        for g in groups:
+            name = f"f{state['next']:03d}"
+            state["next"] += 1
+            state["fragments"][name] = {"tiles": g, "parent": None, "status": "open"}
+    else:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+        for name in names:
+            frag = state["fragments"].get(name)
+            if frag is None or frag["status"] != "open":
+                raise SystemExit(f"{name} is not an open fragment in {state_path}")
+            if len(frag["tiles"]) == 1:
+                raise SystemExit(f"{name} is a single tile; it cannot be misjoined. Ask where it goes instead.")
+            frag["status"] = "split (not aligned)"
+            for g in cut(frag["tiles"], joins):
+                child = f"f{state['next']:03d}"
+                state["next"] += 1
+                state["fragments"][child] = {"tiles": g, "parent": name, "status": "open"}
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=1)
+    open_frags = {k: v for k, v in state["fragments"].items() if v["status"] == "open"}
+    sizes = sorted((len(v["tiles"]) for v in open_frags.values()), reverse=True)
+    print(f"{len(open_frags)} open fragments; largest {sizes[:8]}; singletons {sizes.count(1)}")
+
+
+def propose(tsv: str, state_path: str, out: str) -> None:
+    """Merges of two fragments that at least MIN_AGREEING strong joins agree on, and none contradicts."""
+    joins = read_joins(tsv)
+    with open(state_path, encoding="utf-8") as f:
+        state = json.load(f)
+    owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
+    between = defaultdict(list)  # (fixed, moving) -> implied moves of `moving`
+    for j in joins:
+        fa, fb = owner.get(j["A"]), owner.get(j["B"])
+        if fa is None or fb is None or fa == fb or j["best_ncc"] < MIN_NCC:
+            continue
+        move = peak_shift(j)  # moves B's fragment relative to A's
+        key, sign = ((fa, fb), 1.0) if fa < fb else ((fb, fa), -1.0)
+        between[key].append(sign * move)
+    proposals = []
+    for (fa, fb), moves in sorted(between.items()):
+        moves = np.array(moves)
+        med = np.median(moves, axis=0)
+        agree = np.linalg.norm(moves - med, axis=1) <= MAX_PEAK_SHIFT
+        if agree.sum() >= MIN_AGREEING and agree.all():
+            proposals.append({"fixed": fa, "moving": fb, "move": [round(float(v), 1) for v in med],
+                              "joins": int(agree.sum())})
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(proposals, f, indent=1)
+    print(f"{len(proposals)} merges proposed of {len(between)} fragment pairs with a strong join -> {out}")
+
+
+def main() -> None:
+    """Dispatch the subcommand."""
+    if len(sys.argv) < 4 or sys.argv[1] not in ("split", "propose"):
+        raise SystemExit(__doc__)
+    if sys.argv[1] == "split":
+        split(sys.argv[2], sys.argv[3], sys.argv[4:])
+    else:
+        propose(sys.argv[2], sys.argv[3], sys.argv[4])
+
+
+if __name__ == "__main__":
+    main()

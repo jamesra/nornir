@@ -312,10 +312,24 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   origin in A's frame. Pyre is for section pairs (`.stos`) only. Give each frame `tiles` (A: a count, B: the
   tile ids) so the page knows which side holds several tiles.
   **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
-  each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement: fix that
-  mosaic's layout first (re-translate or refine those tiles in the Translated layout, check the joins), then retry
-  the automatic placement of the piece. Post a new placement question (`supersedes` the old one) only if the
-  automatic placement still fails.
+  each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
+  with the breakdown loop below, never with an ad hoc re-translate.
+- **Breakdown loop for misjoined sections** (James, 2026-12-02: "a consistent approach, one that continues to break
+  down the problem until we can start rebuilding, with as much automation help as possible without introducing
+  mistakes"). `scripts/breakdown.py` (rules in its docstring):
+  1. `crosscheck_pairs.py` on the current layout (on a section whose translate is unusable, start from the best
+     earlier layout, e.g. a 2022 Translated_Prune, plus Stage for the rest, as RC3 did for 1619).
+  2. `breakdown.py split <tsv> fragments.json`: fragments = groups of trusted joins (strong peak, layout scores as
+     well, peak on the layout).
+  3. `breakdown.py propose <tsv> fragments.json proposals.json`: merges that two or more strong joins agree on and
+     none contradicts. Never apply them unasked.
+  4. One `layout_merge_batch.py` question per region: the largest fragment fixed, the others movable, the proposals
+     as a version "automatic" next to "layout", so a right proposal is one click.
+  5. Apply his `placed` / `version` answer, then go back to 1 with the new layout.
+  6. "not aligned" on a fragment (or `unsure` saying part of it is wrong): `breakdown.py split <tsv> fragments.json
+     <name>` re-cuts it, dropping its weakest joins until it falls apart; ask about the pieces in the next round.
+     A single tile cannot be misjoined, so the loop always ends; a single tile goes to an `image_overlap` question.
+  Same rules for every section; report each round as open fragments, largest sizes and proposals accepted.
 - **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
   should never use grid for these question related to translating a tile into position"). `image_overlap`,
   `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with
