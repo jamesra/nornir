@@ -10,8 +10,10 @@ import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 
+import rescue_images
+
 M = os.environ["RESCUE_SECTION_DIR"]
-IMG = os.path.join(M, "Leveled", "TilePyramid", "004")
+IMG = rescue_images.level_dir(M, 4)
 
 
 def half_tiles() -> dict[str, set[int]]:

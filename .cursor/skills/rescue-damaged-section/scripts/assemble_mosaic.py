@@ -1,4 +1,4 @@
-"""Assemble a mosaic of the isolated copy at a downsample from its Leveled tile pyramid and save an 8-bit PNG.
+"""Assemble a mosaic of the isolated copy at a downsample from its RESCUE_FILTER tile pyramid and save an 8-bit PNG.
 
 usage: assemble_mosaic.py <mosaic name> <downsample> [output folder, default the section folder]
 Writes <output folder>/<mosaic name without extension>_ds<N>.png. Assemble translated or grid mosaics, not Stage
@@ -16,6 +16,8 @@ import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 
 
@@ -26,7 +28,7 @@ def main() -> None:
     Image.MAX_IMAGE_PIXELS = None
     ts = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(
         Mosaic.LoadFromMosaicFile(os.path.join(SECTION, name)),
-        image_folder=os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % ds), image_to_source_space_scale=ds)
+        image_folder=rescue_images.level_dir(SECTION, ds), image_to_source_space_scale=ds)
     t0 = time.perf_counter()
     img, mask = ts.AssembleImage(target_space_scale=1.0 / ds)
     img = np.asarray(img)
@@ -36,7 +38,7 @@ def main() -> None:
     if a.max() <= 1.0:
         a *= 255.0
     out = os.path.join(out_dir, f"{os.path.splitext(name)[0]}_ds{ds}.png")
-    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(out, compress_level=1)
+    Image.fromarray(rescue_images.display_u8(a, np.asarray(mask) > 0, rescue_images.crush(SECTION))).save(out, compress_level=1)
     print("wrote", out, os.path.getsize(out) // 2**20, "MB")
 
 

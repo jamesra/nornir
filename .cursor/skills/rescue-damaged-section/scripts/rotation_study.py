@@ -22,7 +22,6 @@ import sys
 import time
 
 import numpy as np
-from PIL import Image
 from scipy import ndimage
 
 import nornir_imageregistration
@@ -30,6 +29,7 @@ from nornir_imageregistration.stos_brute import SliceToSliceRigidRegistration, S
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I does not add the script folder
 import crosscheck_pairs as cc  # noqa: E402
+import rescue_images  # noqa: E402
 
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 PITCH = 3590.0
@@ -48,8 +48,8 @@ def positions(name: str) -> dict[int, np.ndarray]:
 
 
 def load(level: str, t: int) -> np.ndarray:
-    """Leveled tile as float32."""
-    return np.asarray(Image.open(os.path.join(SECTION, "Leveled", "TilePyramid", level, "%03d.png" % t)).convert("L"), dtype=np.float32)
+    """Tile of the chosen filter as float32 on a 0..255 scale."""
+    return rescue_images.read_tile(os.path.join(rescue_images.level_dir(SECTION, level), "%03d.png" % t), rescue_images.crush(SECTION))
 
 
 def rotated_best_ncc(t: int, n: int, angle: float) -> float:

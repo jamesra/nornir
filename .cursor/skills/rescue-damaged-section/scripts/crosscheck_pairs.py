@@ -8,7 +8,8 @@ Every tile's FFTs are computed once into one shared array (nornir's create_share
 temp-file memmap when it doesn't fit) that all workers read; each pair then costs only its six inverse FFTs. The
 array is released when the run ends.
 
-Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy (<copy>/TEM/<section>/TEM). See ../SKILL.md."""
+Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy (<copy>/TEM/<section>/TEM) and RESCUE_FILTER
+to the filter to read (rescue_images.py). See ../SKILL.md."""
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -17,9 +18,12 @@ import numpy as np
 from PIL import Image
 from scipy import fft
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 OUT = os.environ.get("RESCUE_WORK_DIR", os.path.dirname(os.path.dirname(os.path.dirname(os.environ["RESCUE_SECTION_DIR"]))))
-IMG = os.path.join(SECTION, "Leveled", "TilePyramid", "016")
+IMG = rescue_images.level_dir(SECTION, 16)
+CRUSH = rescue_images.crush(SECTION)  # quantized tiles: codes, code 0 is tissue
 DS = 16
 MIN_OVERLAP_PX = 3000  # ~4.6% of a ds16 tile; smaller overlaps are noise
 RADIUS = 4.5           # in stage pitches
@@ -42,8 +46,8 @@ def _attach(meta, slot: dict) -> None:
 
 def fill(tid: int) -> float:
     """Write FFT of a*m, a^2*m and m for one tile into the shared array; return the tile's intensity std."""
-    a = np.asarray(Image.open(os.path.join(IMG, "%03d.png" % tid)), dtype=np.float32)
-    valid = a > 0
+    a = rescue_images.read_tile(os.path.join(IMG, "%03d.png" % tid), CRUSH)
+    valid = rescue_images.valid_mask(a, CRUSH)
     if os.environ.get("CROSSCHECK_EXTREMA") == "1":
         # Large black/white regions are excluded the way translate does (size cutoff 1% of the tile).
         import nornir_imageregistration

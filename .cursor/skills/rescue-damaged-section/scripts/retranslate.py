@@ -12,6 +12,8 @@ import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration.settings import TranslateSettings, LoadMosaicOffsets
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 DOWNSAMPLE = 4
 def main() -> None:
@@ -34,7 +36,7 @@ def main() -> None:
     settings.known_offsets = LoadMosaicOffsets(offsets_path) if os.path.exists(offsets_path) else {}
     print("settings", kw, "known_offsets", len(settings.known_offsets))
 
-    image_dir = os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % DOWNSAMPLE)
+    image_dir = rescue_images.level_dir(SECTION, DOWNSAMPLE)
     mfile = nornir_imageregistration.MosaicFile.Load(input_mosaic)
     invalid = mfile.RemoveInvalidMosaicImages(image_dir)
     print("invalid tiles removed:", invalid)

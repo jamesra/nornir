@@ -3,7 +3,7 @@
 usage: render_context.py <layout.mosaic> <centre y> <centre x> <half width px> <ds> <out.jpg> [--box Y0 X0 Y1 X1 COLOUR] ...
 
 Assembles only the tiles whose target boxes meet the window (centre +- half width, full-res mosaic px) from the
-copy's Leveled pyramid at <ds> (4 = the 004 level), shifted so the window starts at (0, 0), and crops the window.
+copy's RESCUE_FILTER pyramid at <ds> (4 = the 004 level), shifted so the window starts at (0, 0), and crops the window.
 Each --box draws a rectangle in full-res mosaic coordinates (e.g. the tile's outline here, and dashed-style a second
 colour for where the same tile sits in another layout). Run with RESCUE_SECTION_DIR as for the other scripts.
 Assemble draws from mosaic (0, 0), which is why the subset is shifted first.
@@ -18,13 +18,15 @@ import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 
 
 def render(layout: str, cy: float, cx: float, half: float, ds: int) -> tuple[Image.Image, np.ndarray]:
     """Assemble the tiles meeting the window; return the RGB crop and the window's full-res origin (Y, X)."""
     mosaic = Mosaic.LoadFromMosaicFile(os.path.join(SECTION, layout))
-    folder = os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % ds)
+    folder = rescue_images.level_dir(SECTION, ds)
     ts = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(mosaic, image_folder=folder, image_to_source_space_scale=ds)
     y0, x0, y1, x1 = cy - half, cx - half, cy + half, cx + half
     keep = {}
@@ -47,7 +49,7 @@ def render(layout: str, cy: float, cx: float, half: float, ds: int) -> tuple[Ima
             a *= 255.0
         canvas = np.zeros((size, size), np.uint8)
         h, w = min(a.shape[0], size), min(a.shape[1], size)
-        canvas[:h, :w] = np.clip(a[:h, :w], 0, 255).astype(np.uint8)
+        canvas[:h, :w] = rescue_images.display_u8(a[:h, :w], None, rescue_images.crush(SECTION))
     else:
         canvas = np.zeros((size, size), np.uint8)
     return Image.fromarray(canvas).convert("RGB"), origin

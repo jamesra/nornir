@@ -21,6 +21,8 @@ import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 from nornir_imageregistration.transforms.rigid import Rigid
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 
 
@@ -28,12 +30,13 @@ def assemble(mosaic: Mosaic, tiles: set[str], ds: int) -> tuple[np.ndarray, np.n
     """Assemble the named tiles; returns (uint8 image, bool mask). AssembleImage draws from mosaic (0, 0)."""
     sub = Mosaic({k: v for k, v in mosaic.ImageToTransform.items() if k in tiles})
     ts = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(
-        sub, image_folder=os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % ds), image_to_source_space_scale=ds)
+        sub, image_folder=rescue_images.level_dir(SECTION, ds), image_to_source_space_scale=ds)
     img, mask = ts.AssembleImage(target_space_scale=1.0 / ds)
     a = np.nan_to_num(np.asarray(img).astype(np.float32))
     if a.max() <= 1.0:
         a *= 255.0
-    return np.clip(a, 0, 255).astype(np.uint8), np.asarray(mask) > 0
+    valid = np.asarray(mask) > 0
+    return rescue_images.display_u8(a, valid, rescue_images.crush(SECTION)), valid
 
 
 def main() -> None:
@@ -51,7 +54,7 @@ def main() -> None:
     if missing:
         raise SystemExit(f"tiles not in {layout}: {sorted(missing)}")
     full = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(
-        mosaic, image_folder=os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % ds),
+        mosaic, image_folder=rescue_images.level_dir(SECTION, ds),
         image_to_source_space_scale=ds).TargetBoundingBox
     if min(full.MinY, full.MinX) < -64:
         raise SystemExit(f"{layout} starts below (0, 0) at ({full.MinY:.0f}, {full.MinX:.0f}); Assemble would crop it")

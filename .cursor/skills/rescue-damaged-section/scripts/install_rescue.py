@@ -42,6 +42,8 @@ import nornir_imageregistration.mosaic_tileset
 from nornir_buildmanager.volumemanager import VolumeManager
 from nornir_buildmanager.volumemanager.transformnode import TransformNode
 
+import rescue_images
+
 NEGATIVE_ORIGIN_LIMIT_PX = 64.0  # the same limit Assemble warns at
 
 
@@ -113,7 +115,7 @@ def main() -> None:
     if missing == ["Translated_Prune"] and args.create_translated_node:
         nodes["Translated_Prune"] = TransformNode.Create(
             Name="Translated_Prune", Type="_Max0.5", Path="Translated_Prune_Max0.5.mosaic",
-            attrib={"InputImageDir": os.path.join(channel.FullPath, "Leveled", "TilePyramid", "004")})
+            attrib={"InputImageDir": rescue_images.level_dir(channel.FullPath, 4)})
         nodes["Translated_Prune"].SetTransform(nodes["Prune"])
         if not args.dry_run:
             channel.UpdateOrAddChildByAttrib(nodes["Translated_Prune"], "Path")
@@ -130,7 +132,7 @@ def main() -> None:
     if not args.no_anchor and not os.path.exists(old_translated):
         raise SystemExit(f"No old Translated mosaic at {old_translated} to anchor on: pass --old-translated or --no-anchor")
     old_grid = args.old_grid or grid.FullPath
-    image_dir = os.path.join(channel.FullPath, "Leveled", "TilePyramid", "004")
+    image_dir = rescue_images.level_dir(channel.FullPath, 4)
 
     # The new mosaics may only use tiles the Prune mosaic kept (a manual rule may have removed a few more).
     prune_tiles = set(nornir_imageregistration.MosaicFile.Load(prune.FullPath).ImageToTransformString)

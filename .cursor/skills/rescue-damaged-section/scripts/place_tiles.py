@@ -21,7 +21,6 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
 from scipy import fft
 
 import nornir_imageregistration
@@ -29,6 +28,7 @@ import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 
 import crosscheck_pairs
+import rescue_images
 
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 MIN_OVERLAP_FRAC = 0.03
@@ -40,9 +40,9 @@ def load(ds: int, tid: int, cache: dict) -> tuple:
     """Tile image and validity mask (non-zero, extrema-masked like translate) at a pyramid level."""
     key = (ds, tid)
     if key not in cache:
-        a = np.asarray(Image.open(os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % ds, "%03d.png" % tid)),
-                       dtype=np.float32)
-        valid = a > 0
+        crush = rescue_images.crush(SECTION)
+        a = rescue_images.read_tile(os.path.join(rescue_images.level_dir(SECTION, ds), "%03d.png" % tid), crush)
+        valid = rescue_images.valid_mask(a, crush)
         valid &= np.asarray(nornir_imageregistration.CreateExtremaMask(a, mask=valid, size_cutoff=0.01), dtype=bool)
         cache[key] = (a * valid, valid.astype(np.float32))
     return cache[key]
@@ -92,7 +92,7 @@ def tiles_of(name: str) -> dict:
     """Tileset (tile id -> tile) of a mosaic in the section folder, ds16 images."""
     return nornir_imageregistration.mosaic_tileset.CreateFromMosaic(
         Mosaic.LoadFromMosaicFile(os.path.join(SECTION, name)),
-        image_folder=os.path.join(SECTION, "Leveled", "TilePyramid", "016"), image_to_source_space_scale=16)
+        image_folder=rescue_images.level_dir(SECTION, 16), image_to_source_space_scale=16)
 
 
 def neighbours(ts, t, exclude=()):

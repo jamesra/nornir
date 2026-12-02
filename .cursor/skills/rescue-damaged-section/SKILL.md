@@ -19,7 +19,12 @@ Nothing in the volume changes until the result is proven and backed up. The stan
 [Shared-checkout-safety](../../rules/Shared-checkout-safety.mdc), and the line-ending rules for any file you commit.
 
 Scripts are in [`scripts/`](scripts/). They read `RESCUE_SECTION_DIR` (the channel folder of the copy,
-`<copy>\TEM\<section>\TEM`) and write beside it. Run Python as `venv\pyre314\Scripts\python.exe`.
+`<copy>\TEM\<section>\TEM`) and write beside it, and `RESCUE_FILTER`, the filter whose tile pyramid they read:
+`Leveled` for a classic volume, `Quantized` for a crushed one (James, 2026-12-02: "The filter should be set by the
+questioner, and it should know whether it is quantized or leveled"). There is no default. The scripts tell the two
+apart from the tiles' `nornir_crush` PNG chunk (`scripts/rescue_images.py`): a crushed tile's codes are scaled to
+0..255 by the section's largest code, code 0 counts as tissue (not padding), and pictures for people are stretched
+by the section's own percentiles. Run Python as `venv\pyre314\Scripts\python.exe`.
 `NORNIR_COMPUTATIONAL_LIBRARY=numpy` for refine and assemble (see Pitfalls). Long jobs: run them in the
 background and wait on the log; they take minutes to tens of minutes.
 
@@ -302,6 +307,11 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   around it, `b` = the tile or fragment (a PNG transparent outside its tiles), `start` = where the mosaic has it
   now, `allow: ["translate"]` (add "rotate" only if the piece really turned), `hires` copies. `placed` gives B's
   origin in A's frame. Pyre is for section pairs (`.stos`) only.
+- **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
+  should never use grid for these question related to translating a tile into position"). `image_overlap`,
+  `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with
+  `Translated_*.mosaic`), so every tile is one rigid piece. Apply the answer as a rigid move of those tiles in the
+  Translated layout, then re-run refine to rebuild the Grid.
 - **Register a section pair by hand in Pyre** (James, 2026-12-01, items 96/97): a `task` (instructions: what to
   fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` names the images and
   masks by the volume's web address (Y:\Volumes and /storage4 on rogue1, storage2 Data\Volumes on its https) and

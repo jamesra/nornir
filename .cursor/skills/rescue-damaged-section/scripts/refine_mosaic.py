@@ -11,8 +11,10 @@ import time
 
 import nornir_imageregistration
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
-IMG = os.path.join(SECTION, "Leveled", "TilePyramid", "004")
+IMG = rescue_images.level_dir(SECTION, 4)
 
 
 def main() -> None:

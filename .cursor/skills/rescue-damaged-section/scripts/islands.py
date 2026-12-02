@@ -25,13 +25,15 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-from PIL import Image
 from scipy import fft
 
 import nornir_imageregistration
 
+import rescue_images
+
 SECTION = os.environ["RESCUE_SECTION_DIR"]
-IMG = os.path.join(SECTION, "Leveled", "TilePyramid", "016")
+IMG = rescue_images.level_dir(SECTION, 16)
+CRUSH = rescue_images.crush(SECTION)
 DS = 16
 N = 512
 MIN_OVERLAP_PX = 3000
@@ -48,8 +50,8 @@ _spec: dict[int, tuple] = {}
 def spectra(tid: int) -> tuple:
     """FFTs (complex64) of a*m, a^2*m and m for a ds16 tile, extrema masked as translate does."""
     if tid not in _spec:
-        a = np.asarray(Image.open(os.path.join(IMG, "%03d.png" % tid)), dtype=np.float32)
-        valid = a > 0
+        a = rescue_images.read_tile(os.path.join(IMG, "%03d.png" % tid), CRUSH)
+        valid = rescue_images.valid_mask(a, CRUSH)
         valid &= np.asarray(nornir_imageregistration.CreateExtremaMask(a, mask=valid, size_cutoff=0.01), dtype=bool)
         m = valid.astype(np.float32)
         a = a * m

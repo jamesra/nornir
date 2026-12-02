@@ -9,10 +9,10 @@ import glob
 import os
 import sys
 
-import numpy as np
-from PIL import Image
 
 import nornir_imageregistration
+
+import rescue_images
 
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 
@@ -36,12 +36,13 @@ def main() -> None:
     print(f"old prune {len(old)}; kept by old, dropped by new: {len(old - new)}; dropped by old, kept by new: {len(new - old)}")
     flat = []
     for t in sorted(new):
-        path = os.path.join(SECTION, "Leveled", "TilePyramid", "016", "%03d.png" % t)
+        path = os.path.join(rescue_images.level_dir(SECTION, 16), "%03d.png" % t)
         if not os.path.exists(path):
-            print("no Leveled ds16 image for", t)
+            print(f"no {rescue_images.filter_name()} ds16 image for", t)
             continue
-        a = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
-        nz = a[a > 0]
+        crush = rescue_images.crush(SECTION)
+        a = rescue_images.read_tile(path, crush)
+        nz = a[rescue_images.valid_mask(a, crush)]
         std = float(nz.std()) if nz.size > 100 else 0.0
         if std < limit:
             flat.append((t, std, scores.get(t, float("nan"))))

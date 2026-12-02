@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 
 import place_tiles as pt
 import render_context as rc
+import rescue_images
 import seam_table as st
 
 SECTION = os.environ["RESCUE_SECTION_DIR"]
@@ -57,8 +58,10 @@ def main() -> None:
     neigh = np.asarray(neigh)[..., 0].astype(np.float32)
     if args.place:
         Image.fromarray(neigh.astype(np.uint8)).save(os.path.join(args.out, f"{args.tile}_neigh.jpg"), quality=90)
-        tile_png = os.path.join(SECTION, "Leveled", "TilePyramid", "%03d" % args.ds, name)
-        Image.open(tile_png).convert("L").save(os.path.join(args.out, f"{args.tile}_tile.jpg"), quality=90)
+        tile_png = os.path.join(rescue_images.level_dir(SECTION, args.ds), name)
+        crush = rescue_images.crush(SECTION)
+        tile = rescue_images.read_tile(tile_png, crush)
+        Image.fromarray(rescue_images.display_u8(tile, rescue_images.valid_mask(tile, crush), crush)).save(os.path.join(args.out, f"{args.tile}_tile.jpg"), quality=90)
         tile_origin = np.asarray(base.ImageToTransform[name].Transform(np.array([[0.0, 0.0]])))[0]
         json.dump({"window_origin_yx": origin.tolist(), "ds": args.ds, "tile_origin_yx": tile_origin.tolist(),
                    "a": f"{args.tile}_neigh.jpg", "b": f"{args.tile}_tile.jpg",
