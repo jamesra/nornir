@@ -306,7 +306,13 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   2026-12-02, on q000280: "I should not be asked to use pyre to register a single tile"). `a` = the main body
   around it, `b` = the tile or fragment (a PNG transparent outside its tiles), `start` = where the mosaic has it
   now, `allow: ["translate"]` (add "rotate" only if the piece really turned), `hires` copies. `placed` gives B's
-  origin in A's frame. Pyre is for section pairs (`.stos`) only.
+  origin in A's frame. Pyre is for section pairs (`.stos`) only. Give each frame `tiles` (A: a count, B: the
+  tile ids) so the page knows which side holds several tiles.
+  **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
+  each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement: fix that
+  mosaic's layout first (re-translate or refine those tiles in the Translated layout, check the joins), then retry
+  the automatic placement of the piece. Post a new placement question (`supersedes` the old one) only if the
+  automatic placement still fails.
 - **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
   should never use grid for these question related to translating a tile into position"). `image_overlap`,
   `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with

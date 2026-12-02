@@ -68,8 +68,9 @@ def main() -> None:
             frames[ds] = (a_org, b_org)
         a_org, b_org = frames[8]
         start = (b_org - a_org).round(1).tolist()
-        fa = {"image": "a8", "ds": 8}
-        fb = {"image": "b8", "ds": 8}
+        # tiles: how many tiles each side holds, so the page offers "not aligned" for a side with several (James, q000414)
+        fa = {"image": "a8", "ds": 8, "tiles": len(every - keep)}
+        fb = {"image": "b8", "ds": 8, "tiles": tiles}
         if 4 in frames:
             fa["hires"], fb["hires"] = {"image": "a4", "ds": 4}, {"image": "b4", "ds": 4}
         q = {"schema": "review.question/1", "type": "image_overlap", "project": spec["project"]["name"],
