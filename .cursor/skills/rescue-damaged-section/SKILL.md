@@ -265,6 +265,7 @@ static page answered in chat:
 Question types:
 - `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
 - `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
+- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker;
 - `choose_one` (yes/no by default);
 - `task` (hand work in Pyre);
 - `prune` (which tiles to keep).
@@ -272,7 +273,14 @@ Question types:
 Which type for a tile question (James, 2026-12-01: "I need to see the tiles to decide"; the service refuses a
 `choose_one` about tiles or a mosaic without images):
 - **How two tiles overlap** (one seam): `image_overlap` with `versions` (one per candidate offset) and `hires`.
-- **Where one tile goes among its neighbours** (several candidate places): `approve_images`, one frame per candidate,
+- **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
+  right**: `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
+  wrong, and that is what he fixes). Split the region into its rigid fragments (tile groups that are right among
+  themselves in either layout); `pieces` = one transparent PNG per fragment with `start` = its origin in the
+  installed layout, `fixed: true` on the main body; `versions` = each layout's fragment origins; `focus` = the tile
+  that raised it. `placed` gives every fragment's origin: move each fragment's tiles by (answer − start), then
+  re-run refine. Withdraw any open `approve_images` tile-place question it replaces (`supersedes`).
+- **Where one tile goes among its neighbours** (the tiles underneath agree; several candidate places): `approve_images`, one frame per candidate,
   label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
   region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
   colour (tile green, neighbours magenta, added) with its outline, so gaps and overlaps show as uncoloured or
