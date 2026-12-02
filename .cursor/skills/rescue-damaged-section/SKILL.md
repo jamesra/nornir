@@ -281,6 +281,14 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
   [y, x] in that frame), `more` (show the next candidates as a follow-up with `parent`), `none fits`.
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+- **Register a section pair by hand in Pyre** (James, 2026-12-01, items 96/97): a `task` (instructions: what to
+  fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` uploads the `.stos`, its
+  images and masks. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
+  answers `registered` with the `.stos`. Write it back with your own paths:
+  `review_client.py stos-answer <qid> <StosGroup>/Manual/<name>.stos`, then re-run the pipeline. Use the section's
+  Leveled or Quantized images with their Assemble masks (Stos-overlay-contrast rule), at a downsample small enough
+  to download (a blob is at most 64 MB). From build2, put a `.stos` with storage2 https URLs in `pyre.stos.url`
+  and give `pyre.paths` yourself.
 
 How to ask (James, 2026-12-01):
 - **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
