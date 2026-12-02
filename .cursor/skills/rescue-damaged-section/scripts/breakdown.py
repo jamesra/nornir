@@ -18,7 +18,10 @@ split <names>: those fragments were answered "not aligned". Each is re-cut by it
   misjoined.
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
-  least MIN_AGREEING joins agree on that move within MAX_PEAK_SHIFT, and no strong join between them disagrees.
+  least MIN_AGREEING independent joins (no tile shared between them, on either side) agree on that move within
+  MAX_PEAK_SHIFT, and no strong join between them disagrees. A move longer than one tile pitch (median layout
+  offset of the joins) needs one more independent join: two joins agreeing on a ~10,000 px jump on crushed RC3 1619
+  (f009+f022, 2026-12-02) is more likely repeated texture than a true merge.
   Proposals are shown to James as a layout_merge version ("automatic"); nothing is applied without his answer.
 
 The loop: crosscheck the layout -> split -> layout_merge question per region (largest fragment fixed, proposals as a
@@ -36,6 +39,7 @@ import numpy as np
 MIN_NCC = 0.5          # RC3 1619 (2026-12-02): joins at or above this with the peak on the layout were consistent
 MAX_PEAK_SHIFT = 96.0  # full-res px; peak and layout (or two joins' implied moves) agree within this
 MIN_AGREEING = 2       # independent joins that must agree before a merge is proposed
+LONG_MOVE_EXTRA = 1    # extra independent joins needed when the move is longer than a tile pitch
 
 
 def read_joins(tsv: str) -> list[dict]:
@@ -130,22 +134,28 @@ def propose(tsv: str, state_path: str, out: str) -> None:
     with open(state_path, encoding="utf-8") as f:
         state = json.load(f)
     owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
-    between = defaultdict(list)  # (fixed, moving) -> implied moves of `moving`
+    between = defaultdict(list)  # (fixed, moving) -> (implied move of `moving`, tile in fixed, tile in moving)
+    pitch = float(np.median([np.hypot(j["layout_dy"], j["layout_dx"]) for j in joins]))
     for j in joins:
         fa, fb = owner.get(j["A"]), owner.get(j["B"])
         if fa is None or fb is None or fa == fb or j["best_ncc"] < MIN_NCC:
             continue
         move = peak_shift(j)  # moves B's fragment relative to A's
-        key, sign = ((fa, fb), 1.0) if fa < fb else ((fb, fa), -1.0)
-        between[key].append(sign * move)
+        if fa < fb:
+            between[(fa, fb)].append((move, j["A"], j["B"]))
+        else:
+            between[(fb, fa)].append((-move, j["B"], j["A"]))
     proposals = []
-    for (fa, fb), moves in sorted(between.items()):
-        moves = np.array(moves)
+    for (fa, fb), found in sorted(between.items()):
+        moves = np.array([m for m, _, _ in found])
         med = np.median(moves, axis=0)
-        agree = np.linalg.norm(moves - med, axis=1) <= MAX_PEAK_SHIFT
-        if agree.sum() >= MIN_AGREEING and agree.all():
+        if not (np.linalg.norm(moves - med, axis=1) <= MAX_PEAK_SHIFT).all():
+            continue  # a strong join contradicts the others
+        independent = min(len({a for _, a, _ in found}), len({b for _, _, b in found}))
+        needed = MIN_AGREEING + (LONG_MOVE_EXTRA if float(np.linalg.norm(med)) > pitch else 0)
+        if independent >= needed:
             proposals.append({"fixed": fa, "moving": fb, "move": [round(float(v), 1) for v in med],
-                              "joins": int(agree.sum())})
+                              "joins": len(found), "independent": independent})
     with open(out, "w", encoding="utf-8") as f:
         json.dump(proposals, f, indent=1)
     print(f"{len(proposals)} merges proposed of {len(between)} fragment pairs with a strong join -> {out}")
