@@ -294,6 +294,15 @@ How to ask (James, 2026-12-01):
 - **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
   give me the most likely pair to be correct, and if that isn't enough information expand the search." Ask about
   the tile with its best candidate (and the installed place); add candidates only after a `more` answer.
+- **After a `mismerge` answer** (James, 2026-12-02: "I'd like a follow up where I manually place the overlapping
+  tiles, then you generate a new translate layout. While this is happening, remove other questions I have not
+  answered that are likely involved in the mis-merge and will possibly be fixed by the new layout."):
+  1. Post one `image_overlap` per marked seam (the two tiles, with `hires`), `parent` = the mismerge question.
+     Map each mark to the nearest seam between two tiles in that frame. Older candidate questions have no marks;
+     there, take the edges from his note ("top edge", "bottom left").
+  2. Withdraw the open questions in that region that the new layout will redo, and say which ones in the follow-ups'
+     description.
+  3. Re-translate with his placements fixed. Then ask again about the region's seams on the new layout.
 - **Per seam before the whole result:** "Ask me about all the seams that got worse individually so I can look at
   tile placement. Also ask about any tiles you have concerns about." Ask one `image_overlap` per seam that got worse
   (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
