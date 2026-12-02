@@ -300,7 +300,11 @@ How to ask (James, 2026-12-01):
 - **After a `mismerge` answer** (James, 2026-12-02: "I'd like a follow up where I manually place the overlapping
   tiles, then you generate a new translate layout. While this is happening, remove other questions I have not
   answered that are likely involved in the mis-merge and will possibly be fixed by the new layout."):
-  1. Post one `image_overlap` per marked seam (the two tiles, with `hires`), `parent` = the mismerge question.
+  0. Better: give candidate questions `payload.seams` (each seam between two tiles: `label` "886|899", `point` its
+     middle in full-res frame [y, x], `frame` when it differs per candidate, `a`/`b` the two tiles' frames, `start`
+     their current offset). Then his marks open a placement per seam on the page (item 101, 2026-12-02) and the
+     `mismerge` answer carries `placements` [{seam, answer, transform}]; re-translate from those (step 3).
+  1. Without `seams`: post one `image_overlap` per marked seam (the two tiles, with `hires`), `parent` = the mismerge question.
      Map each mark to the nearest seam between two tiles in that frame. Older candidate questions have no marks;
      there, take the edges from his note ("top edge", "bottom left").
   2. Withdraw the open questions in that region that the new layout will redo, and say which ones in the follow-ups'
