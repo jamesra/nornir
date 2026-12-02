@@ -9,7 +9,9 @@ usage:
 
 A join is a tile pair from crosscheck_pairs.py (scored at the layout being tested). It is TRUSTED when the NCC peak
 is strong (best_ncc >= MIN_NCC), the layout position scores as well (ncc_at_layout >= MIN_NCC) and the peak sits
-where the layout puts the tile (within MAX_PEAK_SHIFT full-res px). Trust is never inferred from one weak signal.
+where the layout puts the tile (within MAX_PEAK_SHIFT full-res px), and the two tiles overlap by at most MAX_OVERLAP
+of a tile: SerialEM captures overlap by ~10%, so two tiles stacked over half of each other contradict the capture
+however well they correlate (RC3 1619's 2022 translate piles tiles within a few hundred px). Trust is never inferred from one weak signal.
 
 split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
 split <names>: those fragments were answered "not aligned". Each is re-cut by its trusted joins; if that leaves it
@@ -38,6 +40,7 @@ import numpy as np
 MIN_NCC = 0.5          # RC3 1619 (2026-12-02): joins at or above this with the peak on the layout were consistent
 MAX_PEAK_SHIFT = 96.0  # full-res px; peak and layout (or two joins' implied moves) agree within this
 MIN_AGREEING = 2       # independent joins that must agree before a merge is proposed
+MAX_OVERLAP = 0.5      # overlap_frac (overlap px / a 255x255 ds16 tile) above this contradicts the capture
 LONG_MOVE_EXTRA = 1    # extra independent joins needed when the move is longer than a tile pitch
 
 
@@ -56,7 +59,8 @@ def peak_shift(j: dict) -> np.ndarray:
 def trusted(j: dict) -> bool:
     """A join whose peak is strong, whose layout position scores as well, and whose peak is on the layout."""
     return (j["best_ncc"] >= MIN_NCC and j["ncc_at_layout"] >= MIN_NCC
-            and float(np.linalg.norm(peak_shift(j))) <= MAX_PEAK_SHIFT)
+            and float(np.linalg.norm(peak_shift(j))) <= MAX_PEAK_SHIFT
+            and j["overlap_frac"] <= MAX_OVERLAP)
 
 
 def components(tiles: set[int], edges: list[tuple[int, int]]) -> list[list[int]]:
@@ -131,7 +135,8 @@ def tile_pitch(joins: list[dict]) -> float:
     """The section's tile pitch: median over tiles of the distance to its nearest partner in the layout.
 
     Not the median over all joins: crosscheck pairs reach RADIUS 4.5 pitches, so that median is several pitches
-    (RC3 1619, 2026-12-02: it let 4,100 and 7,500 px moves through on two joins)."""
+    (RC3 1619, 2026-12-02: it let 4,100 and 7,500 px moves through on two joins). On a compressed layout this
+    comes out below the capture pitch, which only makes more moves count as long, so it errs towards asking."""
     nearest: dict[int, float] = {}
     for j in joins:
         d = float(np.hypot(j["layout_dy"], j["layout_dx"]))
