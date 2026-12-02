@@ -19,8 +19,7 @@ split <names>: those fragments were answered "not aligned". Each is re-cut by it
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
   least MIN_AGREEING independent joins (no tile shared between them, on either side) agree on that move within
-  MAX_PEAK_SHIFT, and no strong join between them disagrees. A move longer than one tile pitch (median layout
-  offset of the joins) needs one more independent join: two joins agreeing on a ~10,000 px jump on crushed RC3 1619
+  MAX_PEAK_SHIFT, and no strong join between them disagrees. A move longer than one tile pitch (tile_pitch) needs one more independent join: two joins agreeing on a ~10,000 px jump on crushed RC3 1619
   (f009+f022, 2026-12-02) is more likely repeated texture than a true merge.
   Proposals are shown to James as a layout_merge version ("automatic"); nothing is applied without his answer.
 
@@ -128,6 +127,19 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
     print(f"{len(open_frags)} open fragments; largest {sizes[:8]}; singletons {sizes.count(1)}")
 
 
+def tile_pitch(joins: list[dict]) -> float:
+    """The section's tile pitch: median over tiles of the distance to its nearest partner in the layout.
+
+    Not the median over all joins: crosscheck pairs reach RADIUS 4.5 pitches, so that median is several pitches
+    (RC3 1619, 2026-12-02: it let 4,100 and 7,500 px moves through on two joins)."""
+    nearest: dict[int, float] = {}
+    for j in joins:
+        d = float(np.hypot(j["layout_dy"], j["layout_dx"]))
+        for t in (j["A"], j["B"]):
+            nearest[t] = min(nearest.get(t, d), d)
+    return float(np.median(list(nearest.values())))
+
+
 def propose(tsv: str, state_path: str, out: str) -> None:
     """Merges of two fragments that at least MIN_AGREEING strong joins agree on, and none contradicts."""
     joins = read_joins(tsv)
@@ -135,7 +147,7 @@ def propose(tsv: str, state_path: str, out: str) -> None:
         state = json.load(f)
     owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
     between = defaultdict(list)  # (fixed, moving) -> (implied move of `moving`, tile in fixed, tile in moving)
-    pitch = float(np.median([np.hypot(j["layout_dy"], j["layout_dx"]) for j in joins]))
+    pitch = tile_pitch(joins)
     for j in joins:
         fa, fb = owner.get(j["A"]), owner.get(j["B"])
         if fa is None or fb is None or fa == fb or j["best_ncc"] < MIN_NCC:
