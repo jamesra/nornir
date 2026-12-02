@@ -287,8 +287,11 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   answers `registered` with the `.stos`. Write it back with your own paths:
   `review_client.py stos-answer <qid> <StosGroup>/Manual/<name>.stos`, then re-run the pipeline. Use the section's
   Leveled or Quantized images with their Assemble masks (Stos-overlay-contrast rule), at a downsample small enough
-  to download (a blob is at most 64 MB). From build2, put a `.stos` with storage2 https URLs in `pyre.stos.url`
-  and give `pyre.paths` yourself.
+  to download (a blob is at most 64 MB). From build2 (relay): leave the `.stos` in its storage2 folder with its
+  relative image lines and give `"pyre": {"stos": {"url": "https://storage2.connectomes.pitt.edu/claude-transfer/<topic>/.../x.stos"}}`;
+  the answer's `.stos` keeps those relative lines. Never a drive or UNC path: James's PC opens only web addresses
+  (2026-12-02; for volume data the volume's address is in its about.xml or the identity server). The old
+  `payload.pyre_stos` path link does not work from his PC; don't use it.
 
 How to ask (James, 2026-12-01):
 - **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
