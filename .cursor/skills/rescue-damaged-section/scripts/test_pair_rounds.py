@@ -262,18 +262,30 @@ def test_answers_in_the_file_win_over_csv_rows_and_csv_rows_are_not_saved(tmp_pa
     assert list(pr.without_csv(answers)["pairs"]) == ["2|3"]
 
 
-def test_a_cut_inside_a_fragment_splits_it_and_is_never_asked(tmp_path, stage):
+def test_a_scattered_cut_leaves_the_fragment_whole(tmp_path, stage, capsys):
+    # breakdown.py's rule: a cut that does not disconnect the fragment leaves it one fragment (its nan row drops the
+    # offset in Translate); isolating a tile would only make the planner ask James about it
     csv = str(tmp_path / "offsets.csv")
     write_csv(csv, [(6, 7, None, None, "# cut by James q000701")])
     answers: dict = {"pairs": {}}
     pr.add_csv_pairs(answers, csv)
+    assert answers["pairs"]["6|7"]["status"] == "cut"
     sec = section(stage, answers, groups=(BODY | FRAG,))
-    assert sec.owner[6] != sec.owner[7]
-    assert [7] in sec.frags  # 7 has fewer links left (2 and 12) than 6 (1, 5 and 11)
+    assert [len(f) for f in sec.frags] == [19, 1] and sec.owner[6] == sec.owner[7]
+    assert "stays one fragment" in capsys.readouterr().out
+    assert [q["b"] for q in pr.choose(sec, {})] == [19]  # only the loose tile is asked about
+
+
+def test_a_cut_line_across_a_fragment_splits_it_and_cut_pairs_are_never_asked(tmp_path, stage):
+    csv = str(tmp_path / "offsets.csv")
+    line = [(2, 3), (7, 8), (12, 13), (17, 18)]  # every link between columns 2 and 3
+    write_csv(csv, [(a, b, None, None, f"cut by James q00070{i}") for i, (a, b) in enumerate(line)])
+    answers: dict = {"pairs": {}}
+    pr.add_csv_pairs(answers, csv)
     asked = set()
     for n in range(1, 20):
         sec = section(stage, answers, groups=(BODY | FRAG,))
-        assert sec.owner[6] != sec.owner[7]
+        assert [len(f) for f in sec.frags] == [12, 7, 1]
         picked = pr.choose(sec, {})
         if not picked:
             break
@@ -281,7 +293,8 @@ def test_a_cut_inside_a_fragment_splits_it_and_is_never_asked(tmp_path, stage):
         ask(sec, picked, n)
         answer(answers, [placed_line(q["a"], q["b"], (0, 0), 100 * n + i, answer="unsure", data={})
                          for i, q in enumerate(picked)])
-    assert "6|7" not in asked and any(7 in (int(t) for t in k.split("|")) for k in asked)
+    assert asked and not asked & {pr.key(a, b) for a, b in line}
+    assert sec.linked_tiles() == 12  # a cut pair never links
 
 
 def test_offsets_twice_keeps_csv_rows_as_they_are_and_adds_answers_once(tmp_path, stage):

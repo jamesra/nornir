@@ -34,9 +34,10 @@ Rules:
   James qNNN"). A placed row (A B Y X) is a placed answer and counts towards its boundary; an "A B nan nan" row is
   "no overlap", or a cut when its comment starts with "cut". They are never asked and never written to the answers
   file, so the CSV stays their only record (RC2 11, 2026-12-03: earlier answers and cuts in the CSV were re-asked and
-  their links did not count). A cut also keeps its two tiles in different fragments: the link between them is
-  dropped, and when other links still join them, the one of the two with fewer links left becomes its own fragment
-  (as breakdown.py split <name>:<tile>).
+  their links did not count). A cut pair is never a link: the fragments lose it and split only where that
+  disconnects them, the same rule as breakdown.py split <name>:<a>-<b>. Scattered cuts usually leave a fragment
+  connected: it stays one fragment, and the nan row drops that offset in Translate. Isolating a tile instead would
+  make the planner ask James about it for no gain (RC3 1506's scattered cuts 22-458, 23-459, 462-494).
 - Candidate pairs are Stage neighbours that overlap in the capture grid and are not diagonal (each tile's centre lies
   within the other's span along Y or X), with the two tiles in different fragments, not yet answered. A pair answered
   unsure (or anything that is not a placement or "no overlap") is asked again in a later round, at most MAX_REASKS
@@ -197,8 +198,8 @@ def adjacent_pairs(stage: dict[int, Box], tiles: set[int]) -> list[tuple[int, in
 def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None,
                    cal: calibrate.Calibration | None = None, stage: dict[int, Box] | None = None,
                    cuts: set[tuple[int, int]] | None = None) -> list[list[int]]:
-    """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins; then split so
-    no cut pair (a, b), a < b, has both tiles in one fragment (split_cuts)."""
+    """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins; then split
+    where the cut pairs (a, b), a < b, disconnect them (split_cuts)."""
     links = {(min(j["A"], j["B"]), max(j["A"], j["B"])) for j in joins if breakdown.trusted(j, cal)}
     if fragments is not None:
         groups = [[t for t in f["tiles"] if t in tiles] for f in fragments["fragments"].values()
@@ -214,31 +215,24 @@ def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None,
 
 
 def split_cuts(groups: list[list[int]], links: set[tuple[int, int]], cuts: set[tuple[int, int]]) -> list[list[int]]:
-    """Groups with the two tiles of every cut pair apart.
+    """Groups split where their cut links disconnect them, as breakdown.py split <name>:<a>-<b> does.
 
-    A group holding a cut pair loses the cut links and splits where that disconnects it (only when its links held it
-    together before the cut; else it stays whole). A cut pair still joined then loses the one of its two tiles with
-    fewer links left in its part (ties: the higher id) to a fragment of its own; the rest of the part stays whole."""
+    A group holding cut pairs loses those links (breakdown.cut_links) and splits only where that disconnects it, and
+    only when its links held it together before the cut. Scattered cuts in a 2-D grid of tiles usually leave it
+    connected: it stays one fragment, and the cut's "nan nan" row still drops that offset in Translate."""
     out: list[list[int]] = []
     for g in groups:
         inside = set(g)
-        mine = sorted(c for c in cuts if c[0] in inside and c[1] in inside)
+        mine = {c for c in cuts if c[0] in inside and c[1] in inside}
         if not mine:
             out.append(g)
             continue
-        own = [lk for lk in links if lk[0] in inside and lk[1] in inside]
-        kept = [lk for lk in own if lk not in mine]
-        whole = len(breakdown.components(inside, own)) == 1
-        parts = [set(p) for p in breakdown.components(inside, kept)] if whole else [inside]
-        for a, b in mine:
-            part = next(p for p in parts if a in p)
-            if b not in part:
-                continue
-            degree = {t: sum(t in lk and lk[0] in part and lk[1] in part for lk in kept) for t in (a, b)}
-            loner = min((a, b), key=lambda t: (degree[t], -t))
-            part.discard(loner)
-            parts.append({loner})
-        out += [sorted(p) for p in parts]
+        own = {lk for lk in links if lk[0] in inside and lk[1] in inside}
+        parts = breakdown.cut_links(g, own, set(), mine) if len(breakdown.components(inside, list(own))) == 1 else [g]
+        if len(parts) == 1:
+            print(f"cuts {sorted(f'{a}-{b}' for a, b in mine)} leave the fragment of {len(g)} tiles connected; it "
+                  f"stays one fragment (their nan rows drop those offsets in Translate)")
+        out += parts
     return out
 
 
