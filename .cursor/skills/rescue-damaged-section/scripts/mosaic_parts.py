@@ -17,7 +17,7 @@ def connected_parts(ts: dict, tiles: list[int]) -> list[list[int]]:
     """The tiles grouped into parts whose tiles overlap (positive area) a tile of the same part; largest part first.
 
     Tiles that only touch or sit apart are different parts."""
-    tiles = sorted(int(t) for t in tiles)
+    tiles = sorted({int(t) for t in tiles})  # a tile listed twice is one tile (RC2 850: 2454 entries, 1369 tiles)
     if len(tiles) < 2:
         return [tiles] if tiles else []
     b = tile_boxes(ts, tiles)
