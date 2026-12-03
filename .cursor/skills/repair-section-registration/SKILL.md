@@ -85,7 +85,11 @@ Link, don't duplicate:
 ## Images for registration and scoring
 
 - **Pairs scoring near 0 may have a wrong pose rather than bad contrast.** 1038-1039: its Grid16 pose scores 0 on the
-  2022 Leveled images too, so the images are not the cause.
+  2022 Leveled images too, so the images are not the cause (re-checked 2026-12-03 with the control first: 0.000 at
+  overlap 0.87, and a centre crop shows different cells).
+- **`score_stos.py` takes the control first** (pair names are `<mapped>-<control>`). Swapped inputs scored about 0 at
+  about 0.25 overlap with no error (RC2 850-849, 2026-12-03: 0.32 the right way round); the script now refuses swapped
+  or wrong-size images.
 - **Quantized assembled images lose tissue contrast at ds16-64:** their codes are re-rounded to the full-resolution
   step. A per-level-step fix is in progress (plan `C:\Users\jande\.claude\plans\quantized-per-level-steps.md`). Until
   it lands, register and score old Quantized sections on Leveled images, or on float means of the tiles.

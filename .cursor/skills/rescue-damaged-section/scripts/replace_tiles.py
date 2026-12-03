@@ -28,7 +28,9 @@ import numpy as np
 
 import nornir_imageregistration
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+import rescue_images
+
+SECTION = rescue_images.section_dir()
 PITCH = 3590.0
 STRONG_NCC = 0.85  # a single match this strong places a tile on its own (1240's 805/806 matched at 0.93)
 FAR_MOVE = 0.25 * PITCH  # ~900 px; shorter moves need only 2 agreeing edges, longer ones several independent tiles

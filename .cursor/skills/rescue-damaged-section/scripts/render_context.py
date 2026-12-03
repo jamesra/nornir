@@ -20,7 +20,7 @@ from nornir_imageregistration import Mosaic
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def render(layout: str, cy: float, cx: float, half: float, ds: int) -> tuple[Image.Image, np.ndarray]:

@@ -101,6 +101,7 @@ def main() -> None:
     parser.add_argument("--create-translated-node", action="store_true",
                         help="add a Translated_Prune node (input Prune) when the channel has none")
     args = parser.parse_args()
+    rescue_images.filter_name()  # before the volume loads: without RESCUE_FILTER the install stops here, loudly
     if not args.dry_run and not args.annotation_rescue_report and not args.no_annotations:
         raise SystemExit("Policy: annotations must be rescued before a repaired mosaic is installed. Pass "
                          "--annotation-rescue-report <report> once remap_mosaic_points.py has been run for this section, "

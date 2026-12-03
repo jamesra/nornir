@@ -29,9 +29,10 @@ from PIL import Image
 import mosaic_parts as mp
 import place_tiles as pt
 import render_context as rc
+import rescue_images
 from review_kit import envelope as env
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def render_subset(layout: str, keep: set[str], centre: np.ndarray, half: float, ds: int) -> tuple[np.ndarray, np.ndarray]:

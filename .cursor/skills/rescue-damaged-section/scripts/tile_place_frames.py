@@ -23,7 +23,7 @@ import render_context as rc
 import rescue_images
 import seam_table as st
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def main() -> None:

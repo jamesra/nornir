@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import glob
 import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -24,13 +25,30 @@ from PIL import Image
 from nornir_imageregistration import noise_crush
 
 
+def require_env(name: str, what: str) -> str:
+    """The environment variable's value; exits with status 2 and a message naming it when it is unset or empty.
+
+    The message goes to stderr, and to stdout as well when stdout is captured (a log or a pipe): install_rescue.py
+    run with only stdout logged "stopped quietly" without RESCUE_FILTER (RC2 850, 2026-12-03)."""
+    value = os.environ.get(name)
+    if value:
+        return value
+    message = f"ERROR: {name} is not set. Set it to {what}; see rescue-damaged-section/SKILL.md."
+    if not sys.stdout.isatty():
+        print(message, flush=True)
+    print(message, file=sys.stderr, flush=True)
+    raise SystemExit(2)
+
+
 def filter_name() -> str:
     """The filter the caller chose (RESCUE_FILTER), e.g. Leveled or Quantized."""
-    name = os.environ.get("RESCUE_FILTER")
-    if not name:
-        raise SystemExit("Set RESCUE_FILTER to the filter the rescue reads (Leveled for a classic volume, Quantized for "
-                         "a crushed one); see rescue-damaged-section/SKILL.md.")
-    return name
+    return require_env("RESCUE_FILTER", "the filter the rescue reads (Leveled for a classic volume, Quantized for a "
+                                        "crushed one)")
+
+
+def section_dir() -> str:
+    """The isolated copy's channel folder (RESCUE_SECTION_DIR, <copy>/TEM/<section>/TEM)."""
+    return require_env("RESCUE_SECTION_DIR", "the channel folder of the isolated copy (<copy>/TEM/<section>/TEM)")
 
 
 def level_dir(channel_dir: str, ds: int | str) -> str:

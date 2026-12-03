@@ -12,7 +12,7 @@ from nornir_imageregistration import Mosaic
 
 import rescue_images
 
-M = os.environ["RESCUE_SECTION_DIR"]
+M = rescue_images.section_dir()
 IMG = rescue_images.level_dir(M, 4)
 
 

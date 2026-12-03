@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I does
 import crosscheck_pairs as cc  # noqa: E402
 import rescue_images  # noqa: E402
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 PITCH = 3590.0
 ROT_MARGIN = 0.1
 ANGLE_AGREE = 1.0

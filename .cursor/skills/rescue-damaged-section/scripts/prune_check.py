@@ -14,7 +14,7 @@ import nornir_imageregistration
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def tiles(path: str) -> set[int]:

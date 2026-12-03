@@ -30,7 +30,7 @@ from nornir_imageregistration import Mosaic
 import crosscheck_pairs
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 MIN_OVERLAP_FRAC = 0.03
 FLOOR = 0.45          # NCC below this is treated as noise for a repeating-cell tissue at ds16
 AGREE_PX = 48         # full-res px; two neighbour corrections within this agree

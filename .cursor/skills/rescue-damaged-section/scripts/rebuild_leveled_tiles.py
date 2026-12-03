@@ -10,7 +10,9 @@ import numpy as np
 from PIL import Image
 import nornir_imageregistration
 
-RC2 = os.environ["RESCUE_PRODUCTION_SECTION_DIR"]
+import rescue_images
+
+RC2 = rescue_images.require_env("RESCUE_PRODUCTION_SECTION_DIR", "the read-only production section folder")
 MINMAX, GAMMA = (120, 225), 0.795     # Leveled filter in the channel VolumeData.xml (1240); override with RESCUE_MINMAX="2,255" RESCUE_GAMMA=1
 if "RESCUE_MINMAX" in os.environ:
     MINMAX = tuple(int(v) for v in os.environ["RESCUE_MINMAX"].split(","))

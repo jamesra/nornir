@@ -18,7 +18,7 @@ from nornir_imageregistration import Mosaic
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def main() -> None:

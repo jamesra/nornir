@@ -522,9 +522,10 @@ class PairImages:
 
     @staticmethod
     def find_pattern(questions: dict) -> str | None:
-        """The ds16 tile path pattern: RESCUE_SECTION_DIR / RESCUE_FILTER's 016 level when set, else the 016 level
-        of questions.tile_image's TilePyramid; None when neither has tiles."""
-        if os.environ.get("RESCUE_SECTION_DIR") and os.environ.get("RESCUE_FILTER"):
+        """The ds16 tile path pattern: RESCUE_SECTION_DIR / RESCUE_FILTER's 016 level when RESCUE_SECTION_DIR is
+        set (RESCUE_FILTER is then required), else the 016 level of questions.tile_image's TilePyramid; None when
+        neither has tiles."""
+        if os.environ.get("RESCUE_SECTION_DIR"):
             import rescue_images
             folder = rescue_images.level_dir(os.environ["RESCUE_SECTION_DIR"], PC_DS)
             return os.path.join(folder, "{tile:03d}.png") if os.path.isdir(folder) else None

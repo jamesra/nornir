@@ -23,8 +23,8 @@ from scipy import fft
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
-OUT = os.environ.get("RESCUE_WORK_DIR", os.path.dirname(os.path.dirname(os.path.dirname(os.environ["RESCUE_SECTION_DIR"]))))
+SECTION = rescue_images.section_dir()
+OUT = os.environ.get("RESCUE_WORK_DIR", os.path.dirname(os.path.dirname(os.path.dirname(SECTION))))
 IMG = rescue_images.level_dir(SECTION, 16)
 CRUSH = rescue_images.crush(SECTION)  # quantized tiles: codes, code 0 is tissue
 DS = 16

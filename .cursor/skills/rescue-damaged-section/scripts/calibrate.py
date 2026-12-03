@@ -168,8 +168,9 @@ def add_stage_dist(joins: list[dict], stage_corner: dict[int, tuple[float, float
 
 def score_placement(a: int, b: int, offset: np.ndarray) -> tuple[float, float] | None:
     """crosscheck_pairs.py's masked NCC of tile b at offset (full-res [dy, dx], b's origin in a's frame) and its
-    overlap_frac, on the ds16 tiles; None when RESCUE_SECTION_DIR / RESCUE_FILTER are not set or a tile is missing."""
-    if not (os.environ.get("RESCUE_SECTION_DIR") and os.environ.get("RESCUE_FILTER")):
+    overlap_frac, on the ds16 tiles; None when RESCUE_SECTION_DIR is not set or a tile is missing (RESCUE_FILTER
+    is required with it)."""
+    if not os.environ.get("RESCUE_SECTION_DIR"):
         return None
     import crosscheck_pairs as cp
     if not all(os.path.exists(os.path.join(cp.IMG, f"{t:03d}.png")) for t in (a, b)):

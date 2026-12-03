@@ -23,7 +23,7 @@ from nornir_imageregistration.transforms.rigid import Rigid
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 
 
 def assemble(mosaic: Mosaic, tiles: set[str], ds: int) -> tuple[np.ndarray, np.ndarray]:

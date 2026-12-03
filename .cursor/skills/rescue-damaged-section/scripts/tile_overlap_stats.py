@@ -9,7 +9,7 @@ import numpy as np
 import nornir_imageregistration, nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 import rescue_images
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 IMG = rescue_images.level_dir(SECTION, 16)
 
 def boxes(name):

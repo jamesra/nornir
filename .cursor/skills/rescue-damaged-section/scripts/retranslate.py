@@ -14,7 +14,7 @@ from nornir_imageregistration.settings import TranslateSettings, LoadMosaicOffse
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 DOWNSAMPLE = 4
 def main() -> None:
     tag = sys.argv[1] if len(sys.argv) > 1 else "retranslate"

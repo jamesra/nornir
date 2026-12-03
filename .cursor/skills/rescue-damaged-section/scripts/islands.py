@@ -31,7 +31,7 @@ import nornir_imageregistration
 
 import rescue_images
 
-SECTION = os.environ["RESCUE_SECTION_DIR"]
+SECTION = rescue_images.section_dir()
 IMG = rescue_images.level_dir(SECTION, 16)
 CRUSH = rescue_images.crush(SECTION)
 DS = 16
