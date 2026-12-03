@@ -123,3 +123,22 @@ scripts, dead ends, "would do differently".
 - **Stos side:** masked redo (no pair worse by > 0.02); single missing pairs → StosBrutePair; folded 226 → James's
   web placement (rotation 45.8°) as the hand fix after Pyre-route problems (UNC links, Blob images); crushed tiles
   must be contrast-stretched before review.
+
+## RC2 (Nornir GPU Build RC2, active session 79d0ae, second report 2026-12-03; installed in RC2-mirror, SliceToVolume pending)
+
+- **11 (crack, misjoined pieces).** v9 placement fixes → v10 two pair placements (James: "better on one edge, worse on
+  another") → relax with ManualOffsets seeded from v10 ("none are good") → **cut tool**: one line along the tear (392
+  no-overlap rows; v10 broke into 41 fragments) → two pair_rounds rounds (24 + 22 pairs, all placed) → Translate → the
+  tear piece (25 tiles, no pair left) as one layout_merge → piece move applied after Translate, isolated tiles 50, 67,
+  148 restored (Translate drops tiles with no overlap) → grid → v11, approved. Adjacent NCC median 0.790 → 0.865;
+  pairs < 0.3 20 → 8; holes ds8 54.6k → 29.8k. ~55 answers + 4 verdict/cut questions (one ambiguous "approve", fixed
+  with payload.answers).
+  - Would do: cut tool + pair_rounds from the start; seed pair_rounds' answers with earlier answers and cuts (it does
+    not read the CSV); restore isolated tiles after every Translate.
+- **515:** James picked "relaxed" (v19-seeded Translate + grid). Translate silently dropped 4 isolated tiles (623, 638,
+  723, 1102), restored by neighbour shift before install. Adjacent NCC 0.668 → 0.806.
+- **Re-registration (515-516, 11-13):** carry Manual hand fixes after each install (`pose_check.py --write-carried`),
+  rebrute before refine (a brute Manual applies only when the brute step runs). Carried Grid16 0.250 vs auto 0.170
+  (515-516); 0.307 (11-13). 850-849: 0.319 vs production 0.307.
+- **Scoring:** cut tool + pair rounds is the method that converged on 11 after placement fixes and relaxation did not;
+  Translate dropping isolated tiles is a recurring loss (11, 515) to fix in code, not by hand.

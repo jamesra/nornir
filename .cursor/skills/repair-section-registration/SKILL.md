@@ -75,6 +75,11 @@ Link, don't duplicate:
   mosaic frame. `scripts/pose_check.py` carries it through the old->new tile mapping and compares any pose against
   it; `--write-carried` writes the carried fix. If the repair barely moved the frame (1034: 0.3 ds32 px) the fix still
   applies; if it moved (510, re-translated), propose the carried file to James before replacing his Manual file.
+- **After every install, per neighbour pair** (RC2, 2026-12-03: 515-516, 11-13): if `<group>/Manual/` holds a hand
+  fix, carry it (`pose_check.py --write-carried`, original backed up) and write it back to Manual, then rebrute and
+  refine. A StosBrute64 Manual applies only when the brute step runs: rebrute first, or Grid32 refines from the stale
+  old brute (RC2's first 11-13 pass did). Carried fixes beat the auto refine there: Grid16 0.250 vs 0.170 (515-516),
+  0.307 (11-13).
 - **An old Grid32/Manual blocks a new seed** (RC3, 2026-12-03): a new brute or hand seed for the pair is ignored while
   the old Manual file is there. Move it aside only after James agrees the new seed replaces it.
 - Score with `scripts/score_stos.py` (Leveled + Assemble masks, high-passed and stretched over tissue, per the
