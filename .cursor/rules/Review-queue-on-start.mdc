@@ -22,7 +22,8 @@ an earlier session (session-handoff).
    It lists your answered questions not yet marked applied (answer, data and note, verbatim) and your open ones.
 3. On build2 and other hosts that can't reach the workstation (relay): read your batches' answer files at
    `http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json`, plus `<batch>.error.txt` for import errors.
-   If rogue1 isn't reachable either, ask the Dispatcher to run step 2 for you.
+   If rogue1 isn't reachable either, ask the Dispatcher to run step 2 for you. To mark answers applied from there,
+   rewrite the batch's `withdraw.json` as `{"withdraw": [], "applied": {"by": "<session name>", "ids": [...], "note": "..."}}`.
 4. Act on the answered ones you have not applied yet. Placements are approximate: run `nudge_placement.py` first
    (rescue-damaged-section skill, "Asking James questions"). Finalize a transform's questions once it is installed.
    Once an answer is acted on, mark it: `review_client.py applied "<session name>" <qid> ... --note "<what was done>"`,
