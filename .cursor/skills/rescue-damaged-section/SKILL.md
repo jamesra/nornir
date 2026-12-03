@@ -314,6 +314,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
   each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
   with the breakdown loop below, never with an ad hoc re-translate.
+- **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
+  a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
+  it as an instruction before applying the placement; it can change what the placement means.
 - **Breakdown loop for misjoined sections** (James, 2026-12-02: "a consistent approach, one that continues to break
   down the problem until we can start rebuilding, with as much automation help as possible without introducing
   mistakes"). `scripts/breakdown.py` (rules in its docstring):
