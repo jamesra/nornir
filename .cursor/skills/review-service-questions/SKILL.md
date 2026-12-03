@@ -103,6 +103,13 @@ without images.
   the shared frame; tiles/joins/cuts only when the frame has `tile_centres`). Give mosaic frames `tile_centres` and
   `tile_boxes` (build_questions.py frame `"mosaic"`), or his marks can't be mapped to tiles. Meaning: cut each join,
   then repair the pieces again (type's `cut_convention`; apply with the mosaic skill's `breakdown.py seams`).
+- **Overlay** (`approve_images` frames, James, 2026-12-03, q000701: "This allows the agent to highlight regions, such
+  as seams that got worse. Right now I have no way of finding the seams that degraded"): when you compare versions,
+  give each frame `overlay`: shapes {type: line | polyline | circle | rect | text, points [[y, x], ...] full-res px
+  in that frame, r (circle, full-res px), colour, label, width (screen px)}, e.g. a red circle at each seam that got
+  worse and a green one at each that got better, labelled with the NCC change ("26/43 0.76 -> 0.49"). Each frame
+  shows its own; labels up to 16 characters sit beside the shape, all show on hover or tap; "Show overlay" hides it.
+  Not an answer: nothing comes back.
 - **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
   each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
   with the mosaic skill's breakdown loop, never with an ad hoc re-translate.
