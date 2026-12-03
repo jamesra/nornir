@@ -64,6 +64,8 @@ without images.
   each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
   [y, x] in that frame; follow-up procedure in the mosaic skill), `more` (show the next candidates as a follow-up
   with `parent`), `none fits`.
+- **Frame colours** (James, 2026-12-03): each frame or version has one colour on the view border, chip and the
+  options that pick it; set `choices[i].frame` = the frame's label on every `approve_images` choice that picks a frame.
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
 - **Which tiles a section keeps**: `prune` (James, 2026-12-02, q000232: a prune question is its own type; payload and
   answer in the mosaic skill).
