@@ -59,11 +59,24 @@ def region_box(ts: dict, pieces: list[dict], margin: float) -> tuple[np.ndarray,
 
 
 def split_parts(ts: dict, reg: dict, margin: float) -> list[dict]:
-    """The region's pieces with every disconnected part a piece of its own (see the module docstring)."""
+    """The region's pieces with every disconnected part a piece of its own (see the module docstring).
+
+    A tile belongs to one piece only: tiles of a movable piece are taken out of the fixed pieces (RC2 850, q000568:
+    259 of 287 movable tiles were also in the body, so James saw them twice and clicks hit the body's copy); a tile
+    in two movable pieces is refused."""
+    movable = [int(t) for p in reg["pieces"] if not p.get("fixed") for t in p["tiles"]]
+    twice = sorted({t for t in movable if movable.count(t) > 1})
+    if twice:
+        raise SystemExit(f"region {reg['name']}: tiles in two movable pieces: {twice[:20]}")
+    moving = set(movable)
     lo, hi = region_box(ts, reg["pieces"], margin)
     out = []
     for p in reg["pieces"]:
-        parts = mp.connected_parts(ts, [int(t) for t in p["tiles"]])
+        tiles = [int(t) for t in p["tiles"]]
+        if p.get("fixed") and moving & set(tiles):
+            print(f"{reg['name']} {p['name']}: {len(moving & set(tiles))} tiles of movable pieces taken out of the fixed piece")
+            tiles = [t for t in tiles if t not in moving]
+        parts = mp.connected_parts(ts, tiles)
         if p.get("fixed"):
             parts = [g for g in parts if mp.touches(ts, g, lo, hi)]
             if not parts:
