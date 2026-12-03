@@ -418,10 +418,13 @@ Every question belongs to a **project** whose `goal` says what answering achieve
    - `version` names the right version.
    - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
      question with `parent` set to the question id.
+   - After acting on an answer: `review_client.py applied "<session name>" <qid> --note "<what was done>"`. `mine`
+     then hides it until James answers again. `answers --context` gives each answer with its question's payload
+     (A's frame, piece starts and layout origins), so it can be applied without the batch folder.
 4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name> --sections <section>`. This removes the
    answered questions about it. Answered questions are removed after 7 days anyway; open ones never expire.
 
-The v1 sets (`MosaicRecovery/RC2/11/2026-12-01-*`) stay at their old URLs until #204 is resubmitted as questions.
+The v1 static question sets were retired on 2026-12-02 (James, item 113); every question goes through the service.
 
 ## Re-registering a repaired section to its neighbours (RC2-mirror, 2026-11-21: 1034, 510)
 

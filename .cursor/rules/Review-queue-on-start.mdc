@@ -19,10 +19,12 @@ an earlier session (session-handoff).
    `owner`; check the name of the session you replaced too.
 2. On the workstation or in the RC2 container (they reach 192.168.0.6):
    `python .cursor/skills/rescue-damaged-section/scripts/review_kit/review_client.py mine "<session name>"`.
-   It lists your answered questions (answer, data and note, verbatim) and your open ones.
+   It lists your answered questions not yet marked applied (answer, data and note, verbatim) and your open ones.
 3. On build2 and other hosts that can't reach the workstation (relay): read your batches' answer files at
    `http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json`, plus `<batch>.error.txt` for import errors.
    If rogue1 isn't reachable either, ask the Dispatcher to run step 2 for you.
 4. Act on the answered ones you have not applied yet. Placements are approximate: run `nudge_placement.py` first
    (rescue-damaged-section skill, "Asking James questions"). Finalize a transform's questions once it is installed.
+   Once an answer is acted on, mark it: `review_client.py applied "<session name>" <qid> ... --note "<what was done>"`,
+   so no later session applies it twice. If James answers again, it comes back in `mine`.
    Tell the Dispatcher in one line what you picked up.

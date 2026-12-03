@@ -2,7 +2,10 @@
 
 usage:
   review_client.py submit <batch folder | batch.json>          upload {"file"} images, submit; writes ids.json
-  review_client.py answers [--since N] [--batch B] [--volume V] [--project P] [--owner O] [--wait]
+  review_client.py answers [--since N] [--batch B] [--volume V] [--project P] [--owner O] [--wait] [--context]
+                                                               --context: each answer with its question's payload
+  review_client.py mine <owner> [--all]                         answered (not yet applied) and open questions
+  review_client.py applied <owner> <qid> ... [--note N]         mark answers applied, so no session applies them twice
   review_client.py status <batch>                              open / answered counts and each latest answer
   review_client.py withdraw <qid> ...
   review_client.py finalize <volume> <transform kind> <transform name> --sections 11[,12]   (--sections "" volume-wide)
@@ -176,6 +179,8 @@ def submit(target: str) -> None:
 def answers(args: argparse.Namespace) -> None:
     """Print answers after a cursor as JSON lines; with --wait, until every question of --batch is closed."""
     filters = "".join(f"&{k}={urllib.parse.quote(getattr(args, k))}" for k in ("batch", "volume", "project", "owner") if getattr(args, k))
+    if args.context:
+        filters += "&context=1"
     since = args.since
     while True:
         r = call(f"/api/answers?since={since}{filters}")
@@ -204,15 +209,18 @@ def status(batch: str) -> None:
     print(by)
 
 
-def mine(owner: str) -> None:
-    """A session's queue: its answered questions still on the site (to act on), then its open ones.
+def mine(owner: str, show_all: bool = False) -> None:
+    """A session's queue: its answered questions not yet applied (to act on), then its open ones.
 
-    Run at session start (rule Review-queue-on-start). Answered questions stay listed until finalize or 7 days.
+    Run at session start (rule Review-queue-on-start). Mark each answer done with `applied` once acted on; an applied
+    question comes back when James answers it again. --all also lists the applied ones.
     """
     qs = call(f"/api/questions?owner={urllib.parse.quote(owner)}")["questions"]
-    answered = [q for q in qs if q["status"] == "answered"]
+    todo = lambda q: show_all or not q.get("applied") or q["applied"]["stale"]
+    done = sum(1 for q in qs if q["status"] == "answered" and not todo(q))
+    answered = [q for q in qs if q["status"] == "answered" and todo(q)]
     open_qs = [q for q in qs if q["status"] == "open"]
-    print(f"{owner}: {len(answered)} answered, {len(open_qs)} open ({sum(q['held'] for q in open_qs)} held)")
+    print(f"{owner}: {len(answered)} answered to act on, {done} applied, {len(open_qs)} open ({sum(q['held'] for q in open_qs)} held)")
     for q in answered:
         a = q["latest"] or {}
         data = f" {json.dumps(a['data'])}" if a.get("data") else ""
@@ -232,8 +240,15 @@ def main() -> None:
     for k in ("batch", "volume", "project", "owner"):
         a.add_argument("--" + k)
     a.add_argument("--wait", action="store_true")
+    a.add_argument("--context", action="store_true", help="include each question's payload")
     sub.add_parser("status").add_argument("batch")
-    sub.add_parser("mine").add_argument("owner", help="this session's name, as ListAgents shows it")
+    m = sub.add_parser("mine")
+    m.add_argument("owner", help="this session's name, as ListAgents shows it")
+    m.add_argument("--all", action="store_true", help="also the answers already marked applied")
+    ap = sub.add_parser("applied")
+    ap.add_argument("owner", help="this session's name")
+    ap.add_argument("ids", nargs="+")
+    ap.add_argument("--note", help="what was done (e.g. the commit or layout file)")
     sub.add_parser("withdraw").add_argument("ids", nargs="+")
     f = sub.add_parser("finalize")
     for k in ("volume", "kind", "name"):
@@ -262,7 +277,10 @@ def main() -> None:
     elif args.cmd == "status":
         status(args.batch)
     elif args.cmd == "mine":
-        mine(args.owner)
+        mine(args.owner, args.all)
+    elif args.cmd == "applied":
+        for qid in args.ids:
+            print(call(f"/api/questions/{qid}/applied", {"by": args.owner, **({"note": args.note} if args.note else {})}))
     elif args.cmd == "withdraw":
         for qid in args.ids:
             print(call(f"/api/questions/{qid}/withdraw", {}))

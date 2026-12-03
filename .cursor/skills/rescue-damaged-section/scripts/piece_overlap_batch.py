@@ -91,8 +91,10 @@ def main() -> None:
         a_org, b_org = frames[8]
         start = (b_org - a_org).round(1).tolist()
         # tiles: how many tiles each side holds, so the page offers "not aligned" for a side with several (James, q000414)
-        fa = {"image": "a8", "ds": 8, "tiles": len(every - keep)}
-        fb = {"image": "b8", "ds": 8, "tiles": tiles}
+        # origin: each image's top-left in full-res mosaic px [y, x] (layout), so an answer's A-frame coordinates map
+        # to the mosaic from the service alone (answers --context)
+        fa = {"image": "a8", "ds": 8, "tiles": len(every - keep), "origin": [round(float(v), 1) for v in a_org]}
+        fb = {"image": "b8", "ds": 8, "tiles": tiles, "origin": [round(float(v), 1) for v in b_org]}
         if 4 in frames:
             fa["hires"], fb["hires"] = {"image": "a4", "ds": 4}, {"image": "b4", "ds": 4}
         q = {"schema": "review.question/1", "type": "image_overlap", "project": spec["project"]["name"],

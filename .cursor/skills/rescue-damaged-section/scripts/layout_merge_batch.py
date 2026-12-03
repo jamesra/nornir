@@ -125,7 +125,9 @@ def main() -> None:
                     origin = org
             layout_origin = [round(float(v), 1) for v in origin]
             start = [round(layout_origin[k] + float((p.get("offset") or [0, 0])[k]), 1) for k in (0, 1)]
-            piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": tiles}
+            # layout_origin in the payload too: an answer can be applied from the service alone (answers --context)
+            piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": tiles,
+                     "layout_origin": layout_origin}
             # tile centres (full-res offsets from the piece origin): a click picks the nearest tile's piece
             piece["tile_centres"] = [[round((ts[t].TargetSpaceBoundingBox.MinY + ts[t].TargetSpaceBoundingBox.MaxY) / 2 - origin[0], 1),
                                       round((ts[t].TargetSpaceBoundingBox.MinX + ts[t].TargetSpaceBoundingBox.MaxX) / 2 - origin[1], 1)]
