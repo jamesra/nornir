@@ -1,0 +1,312 @@
+"""pair_rounds.py: adjacent pairs, fragment boundaries, rounds, answers, ManualOffsets rows and their sign end to end."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pair_rounds as pr  # the script folder is not a package
+
+SIZE, PITCH, ROWS, COLS = 1000.0, 900.0, 4, 5  # 10% capture overlap
+
+
+def grid() -> dict[int, pr.Box]:
+    """Stage boxes of a ROWS x COLS capture grid; tile id = row * COLS + column."""
+    return {r * COLS + c: (r * PITCH, c * PITCH, r * PITCH + SIZE, c * PITCH + SIZE)
+            for r in range(ROWS) for c in range(COLS)}
+
+
+def join(a: int, b: int, boxes: dict[int, pr.Box]) -> dict:
+    """A trusted crosscheck join of tiles a and b at their layout offset."""
+    dy, dx = pr.offset(boxes, a, b)
+    return {"A": a, "B": b, "best_ncc": 0.9, "best_dy": dy, "best_dx": dx, "overlap_frac": 0.1,
+            "ncc_at_layout": 0.9, "layout_dy": dy, "layout_dx": dx, "stdA": 10.0, "stdB": 10.0}
+
+
+BODY = {t for t in range(ROWS * COLS) if t % COLS <= 2}      # columns 0-2: 12 tiles
+FRAG = {t for t in range(ROWS * COLS) if t % COLS >= 3} - {19}  # columns 3-4 without tile 19: 7 tiles
+
+
+def joins_for(groups: list[set[int]], boxes: dict[int, pr.Box]) -> list[dict]:
+    """Trusted joins between adjacent tiles inside each group."""
+    return [join(a, b, boxes) for a, b in pr.adjacent_pairs(boxes, set(boxes))
+            if any(a in g and b in g for g in groups)]
+
+
+@pytest.fixture
+def stage() -> dict[int, pr.Box]:
+    return grid()
+
+
+def section(stage, answers=None, fragments=None, groups=(BODY, FRAG)) -> pr.Section:
+    return pr.Section(stage, stage, joins_for(list(groups), stage), fragments, answers if answers is not None else {})
+
+
+def placed_line(a: int, b: int, translate, cursor: int, answer: str = "placed", data=None) -> dict:
+    return {"id": f"q{cursor:06d}", "type": "image_overlap", "subject": {"items": [f"tile {a}", f"tile {b}"]},
+            "answer": answer, "cursor": cursor,
+            "data": data if data is not None else {"transform": {"translate": [float(v) for v in translate]}}}
+
+
+def ask(sec: pr.Section, picked: list[dict], n: int = 1) -> None:
+    """Record a round's pairs as asked, as plan does."""
+    pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, {}, sec.layout, picked, n)
+
+
+def answer(answers: dict, lines: list[dict]) -> None:
+    for line in lines:
+        pair = answers["pairs"][pr.key(*[int(i.split()[1]) for i in line["subject"]["items"]])]
+        pr.apply_answer(pair, line, answers, reverse=int(line["subject"]["items"][0].split()[1]) != pair["a"])
+
+
+def test_adjacent_pairs_are_grid_neighbours_without_diagonals(stage):
+    pairs = pr.adjacent_pairs(stage, set(stage))
+    assert len(pairs) == ROWS * (COLS - 1) + (ROWS - 1) * COLS
+    assert (0, 6) not in pairs and (0, 1) in pairs and (0, 5) in pairs
+
+
+def test_fragments_and_the_body(stage):
+    sec = section(stage)
+    assert [len(f) for f in sec.frags] == [12, 7, 1]
+    assert sec.linked_tiles() == 12 and len(sec.unlinked()) == 2
+
+
+def test_a_round_asks_two_independent_pairs_per_fragment_and_one_for_a_single_tile(stage):
+    sec = section(stage)
+    picked = pr.choose(sec, {})
+    frag_pairs = [p for p in picked if p["b"] in FRAG]
+    assert len(frag_pairs) == 2
+    assert all(p["a"] in BODY for p in frag_pairs)  # A is the side being joined to
+    assert len({t for p in frag_pairs for t in (p["a"], p["b"])}) == 4  # no shared tile
+    single = [p for p in picked if 19 in (p["a"], p["b"])]
+    assert len(single) == 1 and single[0]["b"] == 19 and single[0]["a"] in FRAG
+
+
+def test_the_cap_limits_a_round(stage):
+    assert len(pr.choose(section(stage), {}, max_pairs=1)) == 1
+
+
+def test_agreeing_answers_link_the_fragment_and_a_group_with_open_questions_waits(stage):
+    answers: dict = {}
+    sec = section(stage, answers)
+    picked = pr.choose(sec, {})
+    ask(sec, picked)
+    assert pr.choose(section(stage, answers), {}) == []  # everything asked is still open
+    frag_pairs = [p for p in picked if p["b"] in FRAG]
+    answer(answers, [placed_line(p["a"], p["b"], pr.offset(stage, p["a"], p["b"]) + (5, -3), 10 + i)
+                     for i, p in enumerate(frag_pairs)])
+    sec = section(stage, answers)
+    assert sec.linked_tiles() == 19
+    assert pr.choose(sec, {}) == []  # tile 19's question is still open
+
+
+def test_one_answer_is_not_enough_for_a_fragment(stage):
+    answers: dict = {}
+    sec = section(stage, answers)
+    picked = [p for p in pr.choose(sec, {}) if p["b"] in FRAG]
+    ask(sec, picked)
+    p = picked[0]
+    answer(answers, [placed_line(p["a"], p["b"], pr.offset(stage, p["a"], p["b"]), 10),
+                     {**placed_line(picked[1]["a"], picked[1]["b"], (0, 0), 11, answer="unsure", data={})}])
+    sec = section(stage, answers)
+    assert sec.linked_tiles() == 12
+    again = [q for q in pr.choose(sec, {}) if q["b"] in FRAG]
+    assert len(again) == 1 and p["a"] not in (again[0]["a"], again[0]["b"])  # independent of the placed one
+
+
+def test_disagreeing_answers_ask_one_more_pair(stage):
+    answers: dict = {}
+    sec = section(stage, answers)
+    picked = [p for p in pr.choose(sec, {}) if p["b"] in FRAG]
+    ask(sec, picked)
+    answer(answers, [placed_line(p["a"], p["b"], pr.offset(stage, p["a"], p["b"]) + (k * 600, 0), 10 + k)
+                     for k, p in enumerate(picked)])
+    sec = section(stage, answers)
+    assert sec.linked_tiles() == 12
+    assert not next(iter(sec.boundaries.values()))["agree"]
+    assert len([q for q in pr.choose(sec, {}) if q["b"] in FRAG]) == 1
+
+
+def test_unsure_is_asked_again_at_most_twice_after_the_fresh_pairs(stage):
+    answers: dict = {}
+    asked = []
+    for n in range(1, 10):
+        sec = section(stage, answers, groups=(BODY | FRAG,))  # only tile 19 is loose: neighbours 14 and 18
+        picked = pr.choose(sec, {})
+        if not picked:
+            break
+        assert len(picked) == 1
+        ask(sec, picked, n)
+        p = picked[0]
+        asked.append(p["a"])
+        answer(answers, [placed_line(p["a"], p["b"], (0, 0), n, answer="unsure", data={})])
+    assert asked[:2] == [14, 18]  # the fresh pair before asking the unsure one again
+    assert len(asked) == 6
+    assert sorted(p["status"] for p in answers["pairs"].values()) == ["exhausted", "exhausted"]
+    assert pr.status_of(section(stage, answers, groups=(BODY | FRAG,)))["next"].startswith("stuck")
+
+
+def test_fragments_json_keeps_joins_james_cut(stage):
+    frags = {"fragments": {"f001": {"tiles": sorted(BODY), "status": "open"},
+                           "f002": {"tiles": sorted(FRAG | {19}), "status": "split (not aligned)"},
+                           "f003": {"tiles": sorted(FRAG), "status": "open"}}}
+    sec = section(stage, fragments=frags, groups=(BODY, FRAG | {19}))  # the TSV still trusts 19's joins
+    assert [len(f) for f in sec.frags] == [12, 7, 1]
+
+
+def test_no_overlap_and_removed_pairs_are_not_asked_again(stage):
+    answers: dict = {}
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    first = pr.choose(sec, {})
+    ask(sec, first)
+    answer(answers, [placed_line(first[0]["a"], 19, (0, 0), 10, answer="no overlap", data={})])
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    second = pr.choose(sec, {})
+    assert len(second) == 1 and second[0]["a"] != first[0]["a"]
+    ask(sec, second, 2)
+    answer(answers, [placed_line(second[0]["a"], 19, (0, 0), 11, answer="remove", data={})])
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    assert 19 not in sec.tiles and sec.unlinked() == [] and answers["removed"] == [19]
+
+
+def test_a_version_answer_uses_that_version_and_a_reversed_question_is_negated(stage):
+    answers: dict = {}
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    picked = pr.choose(sec, {})
+    ask(sec, picked)
+    a, b = picked[0]["a"], picked[0]["b"]
+    answer(answers, [placed_line(a, b, (0, 0), 10, answer="version", data={"label": "stage"})])
+    assert answers["pairs"][pr.key(a, b)]["offset"] == list(pr.offset(stage, a, b))
+    answer(answers, [placed_line(b, a, (12, 900), 11)])  # an older question that showed them as (b, a)
+    assert answers["pairs"][pr.key(a, b)]["offset"] == [-12.0, -900.0]
+
+
+def test_collect_applies_each_answer_once_and_the_newest_wins(tmp_path, stage):
+    answers: dict = {}
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    picked = pr.choose(sec, {})
+    ask(sec, picked)
+    a, b = picked[0]["a"], picked[0]["b"]
+    cfg = {"answers": str(tmp_path / "answers.json")}
+    pr.save_json(cfg["answers"], answers)
+    lines = tmp_path / "answers.jsonl"
+    lines.write_text("\n".join(json.dumps(x) for x in [
+        placed_line(a, b, (0, 0), 20, answer="unsure", data={}), placed_line(a, b, (3, 4), 21),
+        {"id": "q9", "type": "layout_merge", "subject": {"items": ["r1"]}, "answer": "placed", "cursor": 22}]) + "\n")
+    pr.collect(cfg, str(lines))
+    pr.collect(cfg, str(lines))  # again: nothing new
+    pair = pr.load_json(cfg["answers"])["pairs"][pr.key(a, b)]
+    assert pair["status"] == "placed" and pair["offset"] == [3.0, 4.0] and pair["tries"] == 1
+    assert len(pair["history"]) == 2
+
+
+def test_offsets_rows_replace_their_own_and_keep_hand_rows(tmp_path):
+    from nornir_imageregistration.settings import (
+        LoadMosaicOffsets,
+        SaveMosaicOffsets,
+        TileOffset,
+    )
+    csv = str(tmp_path / "Translated_Prune_ManualOffsets.csv")
+    SaveMosaicOffsets([TileOffset(1, 2, 5.0, 6.0, "by hand"), TileOffset(3, 4, 1.0, 1.0, "pair_rounds q1"),
+                       TileOffset(7, 9, 1.0, 1.0, "by hand")], csv)
+    answers = {"pairs": {"7|9": {"a": 9, "b": 7, "status": "placed", "offset": [10.0, -900.0], "qid": "q2"},
+                         "8|13": {"a": 13, "b": 8, "status": "no_overlap", "qid": "q3"},
+                         "3|4": {"a": 3, "b": 4, "status": "unsure", "tries": 1}}}
+    cfg = {"answers": str(tmp_path / "answers.json"), "offsets_csv": csv}
+    pr.save_json(cfg["answers"], answers)
+    pr.offsets(cfg)
+    rows = {o.ID: o for o in LoadMosaicOffsets(csv)}
+    assert sorted(rows) == [(1, 2), (7, 9), (8, 13)]
+    assert rows[(7, 9)].Offset == (-10.0, 900.0)  # asked as 9 -> 7: B's origin in A's frame, negated for 7 -> 9
+    assert rows[(8, 13)].IsNoOverlap and rows[(8, 13)].Comment == "no overlap pair_rounds q3"
+
+
+class TestSignEndToEnd:
+    """An answer (B's image origin in A's image frame) -> answers file -> ManualOffsets.csv -> translate places the
+    two tiles' FixedBoundingBoxes exactly that far apart, from a layout where the column started 4,000 px away."""
+    TILE, STEP, N, FAR = 128, 96, 3, 4000.0
+
+    def true_origin(self, t: int) -> np.ndarray:
+        return np.array(divmod(t, self.N), dtype=float) * self.STEP
+
+    def tileset(self, tmp_path, moved: bool = True):
+        import nornir_imageregistration
+        import nornir_imageregistration.transforms.factory as tfactory
+        import scipy.ndimage
+        from PIL import Image
+        size = self.STEP * (self.N - 1) + self.TILE
+        tex = scipy.ndimage.gaussian_filter(np.random.default_rng(7).random((size, size)), 2.0)
+        tex = (tex - tex.min()) / (tex.max() - tex.min())
+        paths, transforms = [], []
+        shape = np.array((self.TILE, self.TILE))
+        for t in range(self.N * self.N):
+            y, x = self.true_origin(t).astype(int)
+            path = str(tmp_path / f"{t:03d}.png")
+            Image.fromarray((tex[y:y + self.TILE, x:x + self.TILE] * 255).astype(np.uint8)).save(path)
+            paths.append(path)
+            start = self.true_origin(t) + ((self.FAR, 0) if moved and t % self.N == self.N - 1 else 0)  # right column
+            transforms.append(tfactory.CreateRigidTransform(target_image_shape=shape, source_image_shape=shape,
+                                                            rangle=0, warped_offset=start))
+        return nornir_imageregistration.mosaic_tileset.Create(transforms=transforms, imagepaths=paths,
+                                                              image_to_source_space_scale=1.0)
+
+    @pytest.mark.parametrize("a,b", [(4, 5), (5, 4)])
+    def test_an_answer_places_b_where_its_texture_continues(self, tmp_path, a, b):
+        import nornir_imageregistration
+        from nornir_imageregistration.settings import LoadMosaicOffsets
+        ts = self.tileset(tmp_path)
+        stage_path = str(tmp_path / "Stage.mosaic")
+        ts.SaveMosaic(stage_path)
+        boxes = pr.load_boxes(stage_path, (self.TILE, self.TILE))
+        assert np.allclose(pr.offset(boxes, 4, 5), (self.FAR, self.STEP))  # the layout puts 5 far off
+        # James drags B until its texture continues A's: B's cut position minus A's
+        translate = self.true_origin(b) - self.true_origin(a)
+        answers = {"pairs": {pr.key(a, b): {"a": a, "b": b, "status": "asked", "versions": {}}}}
+        answer(answers, [placed_line(a, b, translate, 1)])
+        cfg = {"answers": str(tmp_path / "answers.json"), "offsets_csv": str(tmp_path / "offsets.csv")}
+        pr.save_json(cfg["answers"], answers)
+        pr.offsets(cfg)
+        settings = nornir_imageregistration.settings.TranslateSettings(
+            min_overlap=0.05, max_relax_iterations=50, max_translate_iterations=2, feature_score_threshold=None,
+            use_feature_score=False, known_offsets=LoadMosaicOffsets(cfg["offsets_csv"]))
+        out = ts.ArrangeTilesWithTranslate(settings)
+        origin = lambda t: np.array([out[t].FixedBoundingBox.MinY, out[t].FixedBoundingBox.MinX])
+        np.testing.assert_allclose(origin(b) - origin(a), translate, atol=2.0)
+        for t in range(9):  # the whole moved column comes back with it
+            np.testing.assert_allclose(origin(t) - origin(0), self.true_origin(t), atol=2.0)
+
+    def test_plan_writes_a_build_questions_spec(self, tmp_path):
+        import review_kit.build_questions as bq
+        layout_path, stage_path = str(tmp_path / "Translated.mosaic"), str(tmp_path / "Stage.mosaic")
+        self.tileset(tmp_path).SaveMosaic(layout_path)
+        self.tileset(tmp_path, moved=False).SaveMosaic(stage_path)
+        boxes = pr.load_boxes(layout_path, (self.TILE, self.TILE))
+        body = {t for t in range(9) if t % self.N < 2}
+        tsv = tmp_path / "crosscheck.tsv"
+        cols = ["A", "B", "best_ncc", "best_dy", "best_dx", "overlap_frac", "ncc_at_layout", "layout_dy", "layout_dx",
+                "stdA", "stdB"]
+        rows = [join(a, b, boxes) for a, b in pr.adjacent_pairs(pr.load_boxes(stage_path, (self.TILE, self.TILE)),
+                                                                 set(boxes))]
+        for r in rows:
+            if (r["A"] in body) != (r["B"] in body):  # across the moved column: the true peak, low at the layout
+                r["ncc_at_layout"], r["best_dy"], r["best_dx"] = 0.0, r["best_dy"] - self.FAR, r["best_dx"]
+        tsv.write_text("\n".join(["\t".join(cols)] + ["\t".join(str(r[c]) for c in cols) for r in rows]) + "\n",
+                       encoding="ascii")
+        cfg = {"layout": layout_path, "stage": stage_path, "crosscheck": str(tsv), "answers": str(tmp_path / "ans.json"),
+               "offsets_csv": str(tmp_path / "offsets.csv"), "out": str(tmp_path / "rounds"), "batch": "t-pairs",
+               "questions": {"volume": "T", "section": 1, "project": {"name": "t", "title": "t", "goal": "test"},
+                             "tile_image": str(tmp_path / "{tile:03d}.png"), "image_ds": 1}}
+        spec = pr.load_json(pr.plan(cfg))
+        # the moved column {2, 5, 8} is one fragment (its own joins are trusted): two independent pairs to the body
+        assert sorted((q["a"], q["b"]) for q in spec["questions"]) == [(1, 2), (4, 5)]
+        q = next(q for q in spec["questions"] if q["a"] == 1)
+        assert [v["label"] for v in q["versions"]] == ["layout", "stage", "peak"]
+        assert q["versions"][0]["offset"] == [self.FAR, float(self.STEP)]
+        assert q["start"] == {"label": "peak", "offset": [0.0, float(self.STEP)]}
+        assert pr.load_json(cfg["answers"])["rounds"][0]["batch"] == "t-pairs-r01"
+        out = bq.build(spec)
+        assert len(pr.load_json(os.path.join(out, "batch.json"))["questions"]) == 2

@@ -9,6 +9,11 @@ spec: {"out": folder, "batch", "volume", "section", "project": {name, title, goa
                                {"name": "piece02", "tiles": [...], "offset"?: [dy, dx]}],
                     "versions"?: [{"label": "translate", "moves": {}}, {"label": "his unsure", "moves": {"piece02": [dy, dx]}}]}]}
 
+Only small questions (James, 2026-12-03, on q000645: "Don't show the question type above with a large number of
+individual tiles. It is too hard for me to get all of the offsets balanced with all neighbors"): after splitting into
+parts, a region may have at most MAX_MOVABLE_PIECES movable pieces, each of at least two tiles. Anything bigger, or any
+single movable tile, is refused: link it with adjacent tile-pair rounds (pair_rounds.py) and Translate instead.
+
 Disconnected parts are always movable on their own (James, 2026-12-02): every piece is split into its connected parts
 (mosaic_parts.connected_parts: tiles joined by overlapping in the layout). A movable piece's extra parts become
 <name>_2, <name>_3, ...; a fixed piece keeps only its largest part that reaches into the region fixed, and its other
@@ -40,6 +45,23 @@ from review_kit import envelope as env
 # hires copy over it is dropped.
 MAX_IMAGE_BYTES = 48 * 1024 * 1024
 MAX_PIECES = 400  # schema/types/layout_merge.json payload.pieces maxItems
+MAX_MOVABLE_PIECES = 8  # what James is shown: more than this goes to pair_rounds.py (James, 2026-12-03)
+
+
+def check_small(name: str, pieces: list[dict]) -> None:
+    """Refuse a region James should not be asked to balance by hand: over MAX_MOVABLE_PIECES movable pieces, or a
+    movable piece of a single tile (pieces as split_parts returns them)."""
+    movable = [p for p in pieces if not p.get("fixed")]
+    single = [p["name"] for p in movable if len({int(t) for t in p["tiles"]}) == 1]
+    problems = []
+    if len(movable) > MAX_MOVABLE_PIECES:
+        problems.append(f"{len(movable)} movable pieces (at most {MAX_MOVABLE_PIECES})")
+    if single:
+        problems.append(f"single-tile movable pieces {single[:10]}")
+    if problems:
+        raise SystemExit(f"region {name}: {'; '.join(problems)} after splitting disconnected parts. A layout_merge "
+                         "question is only for a few multi-tile pieces; link these with adjacent tile-pair rounds "
+                         "instead: scripts/pair_rounds.py plan (then ManualOffsets.csv and Translate).")
 
 
 def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -105,6 +127,7 @@ def main() -> None:
         if missing:
             raise SystemExit(f"region {reg['name']}: tiles not in {layout}: {missing}")
         reg = dict(reg, pieces=split_parts(ts, reg, spec.get("margin", 3000)))
+        check_small(reg["name"], reg["pieces"])
         if len(reg["pieces"]) > MAX_PIECES:  # checked before any rendering (RC2 515: 62 pieces, refused at submit)
             raise SystemExit(f"region {reg['name']}: {len(reg['pieces'])} pieces after splitting disconnected parts; "
                              f"a layout_merge question takes at most {MAX_PIECES}. Split the region.")

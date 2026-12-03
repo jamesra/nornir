@@ -270,7 +270,8 @@ static page answered in chat:
 Question types:
 - `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
 - `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
-- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker;
+- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker (small
+  questions only: at most 8 movable pieces of several tiles each; see "Adjacent-pair rounds" below);
 - `choose_one` (yes/no by default);
 - `task` (hand work in Pyre);
 - `prune` (which tiles to keep).
@@ -279,7 +280,8 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
 `choose_one` about tiles or a mosaic without images):
 - **How two tiles overlap** (one seam): `image_overlap` with `versions` (one per candidate offset) and `hires`.
 - **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
-  right**: `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
+  right**, and only a few multi-tile fragments are involved (at most 8 movable, no single tiles; anything bigger goes
+  to adjacent-pair rounds below): `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
   wrong, and that is what he fixes). Split the region into its rigid fragments (tile groups that are right among
   themselves in either layout); `pieces` = one transparent PNG per fragment with `start` = its origin in the
   installed layout, `fixed: true` on the main body; `versions` = each layout's fragment origins; `focus` = the tile
@@ -287,7 +289,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   re-run refine. Withdraw any open `approve_images` tile-place question it replaces (`supersedes`).
   Builder: `scripts/layout_merge_batch.py <spec.json>` (spec in its docstring: regions of pieces with `tiles`,
   `fixed`, `offset`; `versions` as moves; `focus`); it writes batch.json for `review_client.py submit` and
-  pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin.
+  pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin. It refuses a region with
+  more than 8 movable pieces or any single-tile movable piece (after splitting disconnected parts) and points to
+  `pair_rounds.py`.
 - **Where one tile goes among its neighbours** (the tiles underneath agree; several candidate places): `approve_images`, one frame per candidate,
   label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
   region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
@@ -327,11 +331,34 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   `piece_overlap_batch.py` sends a piece to `layout_merge_spec.json` instead of an image_overlap question when B or A
   has more than one part. Never post a question that moves several disconnected parts as one image.
 - **One layout question per section** (James, 2026-12-03: "There should only be one, with all accumulated layouts
-  that need manual alignment"; 1506 and 516 had 7 each): put every piece of a section that needs manual alignment
-  into a single `layout_merge` question (one region in `layout_merge_spec.json`, up to 400 pieces), superseding the
-  section's open layout and piece questions. A new round replaces that question; it never adds a second one beside
-  it. Single tiles or pairs that need a separate view (`image_overlap` against versions, prune) are not layout
-  questions and stay separate.
+  that need manual alignment"; 1506 and 516 had 7 each): when a section's open pieces fit a small layout question (at
+  most 8 movable pieces, each of several tiles), put them all into a single `layout_merge` question, superseding the
+  section's open layout and piece questions; a new round replaces it, never adds a second one beside it. **A bigger
+  merge is never one layout question** (James, 2026-12-03, on q000645: "too many tiles to align ... Don't show the
+  question type above with a large number of individual tiles. It is too hard for me to get all of the offsets
+  balanced with all neighbors"): it goes to adjacent-pair rounds (below), and so does any single loose tile.
+- **Adjacent-pair rounds for misjoined or fragmented sections** (James, 2026-12-03: "broken down into adjacent pairs.
+  Keep collecting offsets (or no overlaps) until you can build a relaxation grid that is run as part of the
+  translation step"). `scripts/pair_rounds.py` (rules and config in its docstring) asks two-tile `image_overlap`
+  questions about Stage neighbours (no diagonals) across the boundaries between fragments, and turns the answers into
+  the section's `<OutputTransform>_ManualOffsets.csv` (e.g. `Translated_Prune_ManualOffsets.csv`), which the Translate
+  pipeline reads: a placed pair is a known offset (10x weight in the relaxation), a "no overlap" pair is the row
+  `A B nan nan no overlap`, and translate drops that pair's measured offset. Changing the CSV changes its checksum, so
+  the next Translate rebuilds the mosaic.
+  1. `crosscheck_pairs.py` on the current Translated layout; optionally `breakdown.py split` (fragments.json).
+  2. `pair_rounds.py plan <config.json>`: the next round (at most 24 pairs). Every fragment not linked to the main
+     body gets 2 independent pairs (no shared tile) on one boundary, a single tile 1; versions `layout`, `stage` and
+     the NCC `peak`. Then `build_questions.py <out>/round_NN.spec.json` and `review_client.py submit <out>/round_NN`.
+  3. `review_client.py answers --batch <batch>-rNN > answers.jsonl`, then `pair_rounds.py collect <config.json>
+     answers.jsonl` (placed or version → offset; no overlap; remove → the tile is left out; unsure and the rest are
+     asked again later, at most twice). Read every note it prints.
+  4. `pair_rounds.py offsets <config.json>` writes the CSV (rows it wrote before are rewritten; hand rows stay).
+  5. Re-run Translate through the pipeline (`nornir-build` on the copy), crosscheck the new layout, and go back to 2.
+     `pair_rounds.py status <config.json>` says how many tiles are linked to the body, which groups are open, and
+     "ready: rerun Translate, then crosscheck" once every tile is linked.
+  A boundary counts as linked only when its placed pairs agree (within 150 px, after the layout offset); a
+  disagreeing one gets another pair. Groups with nothing left to ask are listed as stuck: prune or remove them, or one
+  small `layout_merge` question if they are multi-tile.
 - **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
   a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
   it as an instruction before applying the placement; it can change what the placement means.
@@ -344,14 +371,17 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
      well, peak on the layout).
   3. `breakdown.py propose <tsv> fragments.json proposals.json`: merges that two or more strong joins agree on and
      none contradicts. Never apply them unasked.
-  4. One `layout_merge_batch.py` question per region: the largest fragment fixed, the others movable, the proposals
-     as a version "automatic" next to "layout", so a right proposal is one click.
-  5. Apply his `placed` / `version` answer, then go back to 1 with the new layout.
+  4. A few multi-tile fragments (at most 8 movable, no single tiles): one `layout_merge_batch.py` question, the largest
+     fragment fixed, the others movable, the proposals as a version "automatic" next to "layout", so a right proposal
+     is one click. More fragments or loose tiles: adjacent-pair rounds (`pair_rounds.py`, above) into
+     ManualOffsets.csv and Translate, instead.
+  5. Apply his `placed` / `version` answer (or re-run Translate with the new offsets), then go back to 1 with the new
+     layout.
   6. "not aligned" on a fragment (or `unsure` saying part of it is wrong): `breakdown.py split <tsv> fragments.json
      <name>` halves it at its weakest joins (no part keeps over half its tiles: a binary search for the
      bad seams). In the next round's question all its parts are movable except one anchor: the part his note says
      is right, else the largest.
-     A single tile cannot be misjoined, so the loop always ends; a single tile goes to an `image_overlap` question.
+     A single tile cannot be misjoined, so the loop always ends; a single tile goes to the pair rounds.
      When his answer shows where it is wrong (the question's region, or bad-seam marks: `data.marks[].tiles`), pass
      those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the trusted joins touching
      them and leaves the rest whole (James, 2026-12-03). Don't keep a marked join because it scores well: he saw it wrong.

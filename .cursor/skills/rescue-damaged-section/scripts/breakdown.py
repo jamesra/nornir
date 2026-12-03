@@ -29,9 +29,10 @@ propose: for each pair of fragments, the joins between them whose peak is strong
   (f009+f022, 2026-12-02) is more likely repeated texture than a true merge.
   Proposals are shown to James as a layout_merge version ("automatic"); nothing is applied without his answer.
 
-The loop: crosscheck the layout -> split -> layout_merge question per region (largest fragment fixed, proposals as a
-version) -> apply his placed/version answer -> crosscheck the new layout -> split anything he marks not aligned ->
-repeat. fragments.json keeps each fragment's tiles, parent and history so the breakdown is auditable.
+The loop: crosscheck the layout -> split -> a small layout_merge question (at most 8 multi-tile fragments; largest
+fixed, proposals as a version) or, for anything bigger and for single tiles, adjacent tile-pair rounds
+(pair_rounds.py: answers -> ManualOffsets.csv -> Translate) -> crosscheck the new layout -> split anything he marks
+not aligned -> repeat. fragments.json keeps each fragment's tiles, parent and history so the breakdown is auditable.
 """
 import csv
 import json
