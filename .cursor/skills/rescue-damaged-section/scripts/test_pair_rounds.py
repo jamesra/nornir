@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 
@@ -54,7 +55,7 @@ def placed_line(a: int, b: int, translate, cursor: int, answer: str = "placed", 
 
 def ask(sec: pr.Section, picked: list[dict], n: int = 1) -> None:
     """Record a round's pairs as asked, as plan does."""
-    pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, {}, sec.layout, picked, n)
+    pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, picked, n)
 
 
 def answer(answers: dict, lines: list[dict]) -> None:
@@ -301,12 +302,160 @@ class TestSignEndToEnd:
                "questions": {"volume": "T", "section": 1, "project": {"name": "t", "title": "t", "goal": "test"},
                              "tile_image": str(tmp_path / "{tile:03d}.png"), "image_ds": 1}}
         spec = pr.load_json(pr.plan(cfg))
-        # the moved column {2, 5, 8} is one fragment (its own joins are trusted): two independent pairs to the body
-        assert sorted((q["a"], q["b"]) for q in spec["questions"]) == [(1, 2), (4, 5)]
+        # the moved column {2, 5, 8} is one fragment (its own joins are trusted): two independent pairs to the body,
+        # at the two ends of the boundary
+        assert sorted((q["a"], q["b"]) for q in spec["questions"]) == [(1, 2), (7, 8)]
         q = next(q for q in spec["questions"] if q["a"] == 1)
-        assert [v["label"] for v in q["versions"]] == ["layout", "stage", "peak"]
-        assert q["versions"][0]["offset"] == [self.FAR, float(self.STEP)]
-        assert q["start"] == {"label": "peak", "offset": [0.0, float(self.STEP)]}
+        # the layout puts 2 4,000 px from 1 (no overlap), so it is not shown; no TilePyramid, so no phase correlation
+        assert [v["label"] for v in q["versions"]] == ["stage"]
+        assert q["start"] == {"label": "stage", "offset": [0.0, float(self.STEP)]}
+        assert "phase correlation not run" in q["description"]
         assert pr.load_json(cfg["answers"])["rounds"][0]["batch"] == "t-pairs-r01"
         out = bq.build(spec)
         assert len(pr.load_json(os.path.join(out, "batch.json"))["questions"]) == 2
+
+
+def tall_grid(rows: int, cols: int = 4) -> dict[int, pr.Box]:
+    """Stage boxes of a rows x cols capture grid; tile id = row * cols + column."""
+    return {r * cols + c: (r * PITCH, c * PITCH, r * PITCH + SIZE, c * PITCH + SIZE)
+            for r in range(rows) for c in range(cols)}
+
+
+def halves(boxes: dict[int, pr.Box], cols: int = 4) -> tuple[set[int], set[int]]:
+    """Left and right halves of a tall grid: the body and one fragment, the boundary down the middle."""
+    left = {t for t in boxes if t % cols < cols // 2}
+    return left, set(boxes) - left
+
+
+def test_a_long_boundary_gets_evenly_spaced_pairs():
+    boxes = tall_grid(20)
+    body, frag = halves(boxes)
+    sec = section(boxes, groups=(body, frag))
+    picked = pr.choose(sec, {})
+    assert len(picked) == 5  # one per 4 of the 20 tiles along the boundary
+    assert len({t for p in picked for t in (p["a"], p["b"])}) == 10  # no shared tile
+    rows = sorted(p["a"] // 4 for p in picked)
+    assert rows[0] <= 1 and rows[-1] >= 18  # both ends
+    assert min(np.diff(rows)) >= 3  # spread out, not clustered
+
+
+def test_needed_scales_with_the_boundary_within_limits():
+    for n_rows, need in ((3, 2), (9, 2), (16, 4), (40, 6)):
+        boxes = tall_grid(n_rows)
+        sec = section(boxes, groups=halves(boxes))
+        assert sec.needed(0, 1) == need, n_rows
+
+
+def answer_drift(boxes: dict[int, pr.Box], picked: list[dict], answers: dict, outlier: int | None = None) -> None:
+    """Answer every picked pair with a 300 px drift along X from the top row to the bottom (row 15), plus 200 px
+    along Y on the pair of picked index outlier."""
+    lines = []
+    for i, p in enumerate(picked):
+        row = p["a"] // 4
+        move = np.array([200.0 if i == outlier else 0.0, 300.0 * row / 15])
+        lines.append(placed_line(p["a"], p["b"], pr.offset(boxes, p["a"], p["b"]) + move, 100 + i))
+    answer(answers, lines)
+
+
+def test_a_smooth_drift_along_the_boundary_is_settled():
+    boxes = tall_grid(16)
+    groups = halves(boxes)
+    answers: dict = {}
+    sec = section(boxes, answers, groups=groups)
+    picked = pr.choose(sec, {})
+    assert len(picked) == 4
+    ask(sec, picked)
+    answer_drift(boxes, picked, answers)
+    sec = section(boxes, answers, groups=groups)
+    b = next(iter(sec.boundaries.values()))
+    assert b["agree"] and b["settled"] and b["spread"] < 1.0
+    assert sec.linked_tiles() == 64
+    assert np.ptp([p["a"] // 4 for p in picked]) == 15  # the pairs span the boundary: 300 px of drift
+
+
+def test_an_outlier_off_the_trend_is_not_settled_and_gets_one_pair_beside_it():
+    boxes = tall_grid(16)
+    groups = halves(boxes)
+    answers: dict = {}
+    sec = section(boxes, answers, groups=groups)
+    picked = pr.choose(sec, {})
+    order = sorted(range(len(picked)), key=lambda i: picked[i]["a"])
+    bad = order[1]  # an interior answer: a plain least-squares residual would be only 140 px
+    ask(sec, picked)
+    answer_drift(boxes, picked, answers, outlier=bad)
+    sec = section(boxes, answers, groups=groups)
+    b = next(iter(sec.boundaries.values()))
+    assert not b["agree"] and b["spread"] >= 200.0 - 1e-6  # its own leave-one-out residual is the full 200 px
+    np.testing.assert_allclose(b["outlier"], sec.centre(picked[bad]["a"], picked[bad]["b"]))
+    assert sec.linked_tiles() == 32
+    again = pr.choose(sec, {})
+    assert len(again) == 1
+    used = {t for p in picked for t in (p["a"], p["b"])}
+    assert again[0]["a"] not in used and again[0]["b"] not in used
+    assert abs(again[0]["a"] // 4 - picked[bad]["a"] // 4) == 1  # beside the outlier
+
+
+def calibration(thin: tuple[float, float], normal: tuple[float, float]) -> pr.calibrate.Calibration:
+    """A calibrated section: uniform nulls in a thin (<0.07) and a normal (>=0.07) overlap bin."""
+    cal = pr.calibrate
+    bins = []
+    for lo, hi, (a, b) in ((0.0, 0.07, thin), (0.07, math.inf, normal)):
+        null = np.linspace(a, b, 400)
+        q = float(np.percentile(null, cal.QUANTILE))
+        bins.append(cal.Bin(lo, hi, null, np.array([]), q, max(pr.breakdown.MIN_NCC, q)))
+    bins[0].threshold = max(bins[0].threshold, bins[1].threshold)
+    return cal.Calibration(bins, 800, PITCH, "")
+
+
+NOISY = ((0.2, 0.72), (0.1, 0.4))  # RC3-like: thin strips match at random up to ~0.72
+
+
+def test_a_strong_peak_far_above_stage_is_the_start():
+    s = pr.decide_start(calibration(*NOISY), np.array([10.0, 900.0]), 0.85, 0.11, 0.2)
+    assert s.at_peak and s.label == "phase correlation 0.85"
+    assert s.threshold == pytest.approx(0.5) and s.margin == pytest.approx(0.397 - 0.25, abs=0.01)
+
+
+def test_a_weak_peak_starts_at_stage():
+    # q000652 (RC3 1506, 654/655): crosscheck peak 0.39; stage (-3604, 0) was the sensible start
+    s = pr.decide_start(calibration(*NOISY), np.array([-6998.0, -6252.0]), 0.39, 0.11, 0.35)
+    assert not s.at_peak and "below this section's trust threshold 0.50" in s.reason
+
+
+def test_a_thin_peak_that_beats_stage_only_by_noise_starts_at_stage():
+    cal = calibration(*NOISY)
+    s = pr.decide_start(cal, np.array([3800.0, 0.0]), 0.80, 0.05, 0.62)
+    assert s.peak_ncc >= cal.threshold(0.05)  # it clears the thin bin's threshold...
+    assert not s.at_peak and "by less than the section's margin" in s.reason  # ...but leads stage by < p99 - median
+    assert s.margin == pytest.approx(0.715 - 0.46, abs=0.01)
+
+
+def test_the_margin_never_drops_below_the_floor():
+    narrow = calibration((0.3, 0.35), (0.3, 0.35))
+    assert pr.margin(narrow, 0.11) == pr.MARGIN_FLOOR
+    assert pr.margin(pr.calibrate.fixed("no null"), 0.11) == pr.MARGIN_FLOOR
+    assert not pr.decide_start(narrow, np.zeros(2), 0.62, 0.11, 0.55).at_peak
+    assert pr.decide_start(narrow, np.zeros(2), 0.70, 0.11, 0.55).at_peak
+
+
+def test_phase_correlation_on_ds16_tiles_finds_the_peak_and_scores_it(tmp_path, monkeypatch):
+    import scipy.ndimage
+    from PIL import Image
+    monkeypatch.delenv("RESCUE_SECTION_DIR", raising=False)
+    monkeypatch.delenv("CROSSCHECK_EXTREMA", raising=False)
+    level = tmp_path / "Leveled" / "TilePyramid" / "016"
+    level.mkdir(parents=True)
+    tex = scipy.ndimage.gaussian_filter(np.random.default_rng(5).random((700, 700)), 1.5)
+    tex = 1 + 254 * (tex - tex.min()) / (tex.max() - tex.min())
+    true = (12, 228)  # ds16 px: B's origin in A's frame, a ~10% overlap as in the capture
+    for t, (y, x) in ((0, (200, 200)), (1, (200 + true[0], 200 + true[1]))):
+        Image.fromarray(tex[y:y + 255, x:x + 255].astype(np.uint8)).save(level / f"{t:03d}.png")
+    images = pr.PairImages({"tile_image": str(tmp_path / "Leveled" / "TilePyramid" / "004" / "{tile:03d}.png")})
+    assert images.pattern == str(level / "{tile:03d}.png")
+    peak = images.phase_peak(0, 1)
+    np.testing.assert_allclose(peak, np.array(true) * 16, atol=16)
+    ncc, frac = images.score(0, 1, peak)
+    assert ncc > 0.9 and 0.07 < frac < 0.15
+    stage = {0: (0.0, 0.0, 4080.0, 4080.0), 1: (0.0, 3200.0, 4080.0, 7280.0)}  # Stage 12 ds16 px off in Y, 28 in X
+    s = images.start(calibration(*NOISY), stage, 0, 1)
+    assert s.at_peak and s.stage_ncc < s.peak_ncc - s.margin

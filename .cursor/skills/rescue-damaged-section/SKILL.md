@@ -442,9 +442,11 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   `A B nan nan no overlap`, and translate drops that pair's measured offset. Changing the CSV changes its checksum, so
   the next Translate rebuilds the mosaic.
   1. `crosscheck_pairs.py` on the current Translated layout; optionally `breakdown.py split` (fragments.json).
-  2. `pair_rounds.py plan <config.json>`: the next round (at most 24 pairs). Every fragment not linked to the main
-     body gets 2 independent pairs (no shared tile) on one boundary, a single tile 1; versions `layout`, `stage` and
-     the NCC `peak`. Then `build_questions.py <out>/round_NN.spec.json` and `review_client.py submit <out>/round_NN`.
+  2. `pair_rounds.py plan <config.json>` (with `RESCUE_SECTION_DIR` / `RESCUE_FILTER` set as for crosscheck, so it
+     can phase-correlate): the next round (at most 24 pairs). Every fragment not linked to the main body gets
+     evenly spaced independent pairs (no shared tile) on one boundary, a single tile 1; versions `stage`,
+     `phase correlation <NCC>` and `layout` (only when the layout overlaps the two tiles). Then
+     `build_questions.py <out>/round_NN.spec.json` and `review_client.py submit <out>/round_NN`.
   3. `review_client.py answers --batch <batch>-rNN > answers.jsonl`, then `pair_rounds.py collect <config.json>
      answers.jsonl` (placed or version → offset; no overlap; remove → the tile is left out; unsure and the rest are
      asked again later, at most twice). Read every note it prints.
@@ -452,9 +454,33 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   5. Re-run Translate through the pipeline (`nornir-build` on the copy), crosscheck the new layout, and go back to 2.
      `pair_rounds.py status <config.json>` says how many tiles are linked to the body, which groups are open, and
      "ready: rerun Translate, then crosscheck" once every tile is linked.
-  A boundary counts as linked only when its placed pairs agree (within 150 px, after the layout offset); a
-  disagreeing one gets another pair. Groups with nothing left to ask are listed as stuck: prune or remove them, or one
-  small `layout_merge` question if they are multi-tile.
+  Groups with nothing left to ask are listed as stuck: prune or remove them, or one small `layout_merge` question if
+  they are multi-tile.
+
+  **Start, spacing and settling** (James, 2026-12-03: "I'd like it if for pairs, phase correlation could be run and
+  the suggested offset be the starting point. Run with no limits on min overlap or max overlap"; "If the phase
+  correlation is not reasonably higher than stage placement in terms of the overall phase correlation scores of the
+  mosaic, then use stage placement when prompting for pairs"; "Large fragments accumulate warping errors that mean two
+  attachments at opposite ends can vary widely. We probably want a selection of evenly spaced attachments to feed
+  into the relaxation algorithm to distribute the error across many tiles instead of a single overlap"). Each asked
+  pair is phase-correlated at ds16 (nornir's FFT phase correlation, no overlap limits), and the peak and the Stage
+  offset are scored with crosscheck's masked NCC. The question starts at the peak only when its NCC clears the
+  section's trust threshold for its overlap and beats stage by the section's margin (null p99 minus null median of
+  that bin, at least 0.1; RC2 1240: 0.22-0.28); otherwise at stage, and the description says which and why. A layout
+  that puts the tiles far apart is not shown (q000652, RC3 1506: the layout start (-6998, -6252) put 654 and 655 far
+  apart; stage (-3604, 0) was right). A boundary gets about one pair per 4 tiles along it (2-6), spread by
+  farthest-point sampling, the clearest pair at each spot. It is settled with 2 answers when they agree within 150
+  px, with 3+ when every answer lies within 150 px of the linear trend of the others along the boundary (a smooth
+  warp is fine; an outlier is not, and gets one more pair beside it). Every answer stays its own ManualOffsets row, so
+  translate's relaxation spreads the error. Rules and numbers: `pair_rounds.py` docstring.
+
+  **Trust is calibrated per section.** `crosscheck_pairs.py` writes `stage_dist`; pairs more than 1.5 Stage pitches
+  apart never overlapped, so their best_ncc is the section's null. `breakdown.py` and `pair_rounds.py` trust a join
+  only at or above that null's p99 for its overlap_frac (bins <0.07, 0.07-0.10, 0.10-0.15, >=0.15, never below 0.5),
+  and print which rule they used. Each round, read `pair_rounds.py status`'s calibration line: James's placements
+  should sit high in the null, and any 'no overlap' answer on a trusted join means the rule is too loose. Investigate
+  that before the next round. `calibrate.py <config.json>` gives the full table; set
+  `RESCUE_SECTION_DIR`/`RESCUE_FILTER` to score placements the layout doesn't match yet.
 - **Breakdown loop for misjoined sections** (James, 2026-12-02: "a consistent approach, one that continues to break
   down the problem until we can start rebuilding, with as much automation help as possible without introducing
   mistakes"). `scripts/breakdown.py` (rules in its docstring):

@@ -45,6 +45,7 @@ MIN_NULL = 200             # far pairs a bin (and the section) needs: p99 then l
 MATCH_PX = 24.0            # full-res px: a layout or peak this close to James's placement scores his placement
 AGREE_PX = 150.0           # full-res px: the crosscheck peak agrees with James's placement
 TILE_PX = 255 * 255        # overlap_frac's unit: overlap px / a 255 x 255 ds16 tile
+MIN_OVERLAP_PX = 3000      # = crosscheck_pairs.MIN_OVERLAP_PX (that module needs RESCUE_SECTION_DIR to import)
 
 
 @dataclass
@@ -175,7 +176,15 @@ def score_placement(a: int, b: int, offset: np.ndarray) -> tuple[float, float] |
         return None
     ta, ma, _ = cp.masked_tile(a)
     tb, mb, _ = cp.masked_tile(b)
-    sy, sx = round(float(offset[0]) / cp.DS), round(float(offset[1]) / cp.DS)
+    return masked_ncc_at(ta, ma, tb, mb, offset, cp.DS)
+
+
+def masked_ncc_at(ta: np.ndarray, ma: np.ndarray, tb: np.ndarray, mb: np.ndarray, offset: np.ndarray,
+                  ds: float) -> tuple[float, float]:
+    """crosscheck_pairs.py's masked NCC of masked tile tb placed at offset (full-res [dy, dx], its origin in ta's
+    frame) over masked tile ta, both at downsample ds, and the overlap_frac; -inf when the overlap is too small or
+    flat. Host-only (NumPy)."""
+    sy, sx = round(float(offset[0]) / ds), round(float(offset[1]) / ds)
     y0, y1 = max(0, sy), min(ta.shape[0], sy + tb.shape[0])
     x0, x1 = max(0, sx), min(ta.shape[1], sx + tb.shape[1])
     if y1 <= y0 or x1 <= x0:
@@ -184,7 +193,7 @@ def score_placement(a: int, b: int, offset: np.ndarray) -> tuple[float, float] |
     pb, wb = tb[y0 - sy:y1 - sy, x0 - sx:x1 - sx].astype(np.float64), mb[y0 - sy:y1 - sy, x0 - sx:x1 - sx].astype(np.float64)
     n = float((wa * wb).sum())
     frac = n / TILE_PX
-    if n < cp.MIN_OVERLAP_PX:
+    if n < MIN_OVERLAP_PX:
         return -math.inf, frac
     sa, sb = float((pa * wb).sum()), float((wa * pb).sum())
     var_a = float((pa * pa * wb).sum()) - sa * sa / n
