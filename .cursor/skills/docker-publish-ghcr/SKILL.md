@@ -61,7 +61,10 @@ asking about publishing"); a release that resets servers or causes an outage sti
    git -c core.longpaths=true clone -q --branch <dev|master> https://github.com/jamesra/nornir $d
    git -C $d -c core.longpaths=true submodule update -q --init nornir-shared nornir-pools nornir-imageregistration dm4 nornir-buildmanager nornir-docker
    git -C $d status --porcelain --ignored        # must print nothing
+   git -C $d submodule foreach -q 'git status --porcelain --ignored'   # must print nothing either
    ```
+   The umbrella check doesn't look inside submodules: on 1.7.23 a reused clone held stale `build/` folders
+   from a Windows pip install that only the second line catches. Use a fresh clone per release.
    (`git worktree add --detach <scratch> origin/master` plus the same `submodule update` also works,
    but leaves worktree metadata in the live repo; prune it afterwards.)
 4. **Build only what changed.** Package code lives only in `prod` and `cupy`; the dev images mount
