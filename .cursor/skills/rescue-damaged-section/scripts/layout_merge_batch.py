@@ -33,6 +33,7 @@ from PIL import Image
 import mosaic_parts as mp
 import piece_overlap_batch as pob
 import place_tiles as pt
+from review_kit import envelope as env
 
 # The review service takes blobs up to 64 MB; above about that the upload dies with a broken pipe (RC2 825/850,
 # 2026-12-02: 203-247 MB fixed bodies). A piece image over this is rendered coarser (ds doubled) until it fits, and a
@@ -154,26 +155,20 @@ def main() -> None:
                 for v in reg["versions"]]
         if reg.get("focus"):
             payload["focus"] = reg["focus"]
-        q = {"schema": "review.question/1", "type": "layout_merge", "project": spec["project"]["name"],
-             "batch": spec["batch"], "by": "rescue-damaged-section", "owner": spec["owner"],
-             "dispatcher_item": spec.get("dispatcher_item"),
-             "subject": {"volume": spec["volume"], "sections": [spec["section"]],
-                         "transform": {"kind": "mosaic", "name": layout},
-                         # "tile N" items let the service supersede older open questions about these tiles. Only the
-                         # movable pieces': the fixed body is context, shared by every region of a section (RC2 825:
-                         # region r2 superseded r1 through the body's tiles).
-                         "items": ([reg["name"]] + [p["name"] for p in reg["pieces"]]
-                                   + [f"tile {t}" for p in reg["pieces"] if not p.get("fixed") for t in p["tiles"]])[:200]},
-             "prompt": reg.get("prompt", f"Line up the pieces of {reg['name']}"), "description": reg["description"],
-             "images": images, "payload": payload}
+        # "tile N" items let the service supersede older open questions about these tiles. Only the movable pieces':
+        # the fixed body is context, shared by every region of a section (RC2 825: region r2 superseded r1).
+        items = env.subject_items([reg["name"]] + [p["name"] for p in reg["pieces"]],
+                                  [t for p in reg["pieces"] if not p.get("fixed") for t in p["tiles"]])
+        q = env.envelope(spec, "layout_merge", reg.get("prompt", f"Line up the pieces of {reg['name']}"),
+                         reg["description"], items, transform={"kind": "mosaic", "name": layout})
+        q |= {"images": images, "payload": payload}
         if reg.get("supersedes"):
             q["supersedes"] = reg["supersedes"]
-        questions.append({k: v for k, v in q.items() if v is not None})
+        questions.append(q)
         record[reg["name"]] = {"layout": layout, "pieces": rec}
         print(reg["name"], len(pieces), "pieces,", n_tiles, "tiles, levels", levels, flush=True)
-    project = {k: v for k, v in spec["project"].items() if k != "name"} | {"volume": spec["volume"]}
-    json.dump({"questions": questions, "projects": {spec["project"]["name"]: project}},
-              open(os.path.join(out, "batch.json"), "w"), indent=1)
+    with open(os.path.join(out, "batch.json"), "w") as f:
+        json.dump(env.batch_file(spec, questions), f, indent=1)
     json.dump(record, open(os.path.join(out, "pieces.json"), "w"), indent=1)
 
 

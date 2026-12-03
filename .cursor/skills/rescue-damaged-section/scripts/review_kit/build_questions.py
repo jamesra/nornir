@@ -46,6 +46,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+from review_kit import envelope  # needs the scripts folder on sys.path (above)
 
 Image.MAX_IMAGE_PIXELS = None
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}$")
@@ -132,18 +133,11 @@ class Builder:
 
     def common(self, q: dict, items: list[str]) -> dict:
         """Envelope fields shared by every question of the batch."""
-        s = self.spec
-        if not q.get("description"):
-            raise SystemExit(f"question {items}: 'description' is required (what it asks and why)")
-        project = s["project"]["name"] if isinstance(s["project"], dict) else s["project"]
-        subject = {"volume": s["volume"], "sections": [int(s["section"])], "items": items}
-        if s.get("transform"):
-            subject["transform"] = s["transform"]
-        out = {"schema": "review.question/1", "project": project, "subject": subject, "batch": s["batch"],
-               "by": s.get("by", "rescue-damaged-section"), "description": q["description"]}
-        for key in ("owner", "dispatcher_item"):
-            if q.get(key, s.get(key)) is not None:
-                out[key] = q.get(key, s.get(key))
+        # a question may override the batch's owner and dispatcher item; type and prompt are set by the caller
+        spec = {**self.spec, **{k: q[k] for k in ("owner", "dispatcher_item") if k in q}}
+        out = envelope.envelope(spec, "", "", q.get("description", ""), envelope.subject_items(items),
+                                transform=self.spec.get("transform"))
+        del out["type"], out["prompt"]
         return out
 
     def question(self, q: dict) -> dict:

@@ -29,6 +29,7 @@ from PIL import Image
 import mosaic_parts as mp
 import place_tiles as pt
 import render_context as rc
+from review_kit import envelope as env
 
 SECTION = os.environ["RESCUE_SECTION_DIR"]
 
@@ -97,21 +98,16 @@ def main() -> None:
         fb = {"image": "b8", "ds": 8, "tiles": tiles, "origin": [round(float(v), 1) for v in b_org]}
         if 4 in frames:
             fa["hires"], fb["hires"] = {"image": "a4", "ds": 4}, {"image": "b4", "ds": 4}
-        q = {"schema": "review.question/1", "type": "image_overlap", "project": spec["project"]["name"],
-             "batch": spec["batch"], "by": "rescue-damaged-section", "owner": spec["owner"],
-             "dispatcher_item": spec["dispatcher_item"],
-             "subject": {"volume": spec["volume"], "sections": [spec["section"]],
-                         "transform": {"kind": "mosaic", "name": layout},
-                         "items": ([name] + [f"tile {t}" for t in tiles])[:200]},  # every tile: the service supersedes by them
-             "prompt": f"Where does {name} go on the main body?", "description": p["description"],
-             "images": images, "payload": {"a": fa, "b": fb, "start": {"translate": start}, "allow": ["translate"]}}
+        q = env.envelope(spec, "image_overlap", f"Where does {name} go on the main body?", p["description"],
+                         env.subject_items([name], tiles), transform={"kind": "mosaic", "name": layout})
+        q |= {"images": images, "payload": {"a": fa, "b": fb, "start": {"translate": start}, "allow": ["translate"]}}
         if p.get("supersedes"):
             q["supersedes"] = p["supersedes"]
         questions.append(q)
         record[name] = {"tiles": tiles, "start": start, "layout": layout}
         print(name, len(tiles), "tiles, start", start, "levels", levels, flush=True)
-    json.dump({"questions": questions, "projects": {spec["project"]["name"]: {k: v for k, v in spec["project"].items() if k != "name"} | {"volume": spec["volume"]}}},
-              open(os.path.join(out, "batch.json"), "w"), indent=1)
+    with open(os.path.join(out, "batch.json"), "w") as f:
+        json.dump(env.batch_file(spec, questions), f, indent=1)
     json.dump(record, open(os.path.join(out, "pieces.json"), "w"), indent=1)
     if regions:
         lm = {k: spec[k] for k in ("batch", "volume", "section", "project", "owner", "dispatcher_item") if k in spec}
