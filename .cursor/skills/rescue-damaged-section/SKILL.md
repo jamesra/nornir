@@ -362,7 +362,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` names the images and
   masks by the volume's web address (Y:\Volumes and /storage4 on rogue1, storage2 Data\Volumes on its https) and
   uploads only the `.stos` text. Never upload images as blobs for a registration (James, 2026-12-02: "Lets not use
-  blob images for manual stos registrations"); the server refuses them. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
+  blob images for manual stos registrations"); the server refuses them. Nor the **Blob filter's** images (James,
+  2026-12-03, q000319): use Leveled or Quantized with their masks unless he asks for Blob; the server refuses
+  `_Blob` / `/Blob/` image names in pyre questions. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
   answers `registered` with the `.stos`. Write it back with your own paths:
   `review_client.py stos-answer <qid> <StosGroup>/Manual/<name>.stos`, then re-run the pipeline. Use the section's
   Leveled or Quantized images with their Assemble masks (Stos-overlay-contrast rule), at a downsample small enough
