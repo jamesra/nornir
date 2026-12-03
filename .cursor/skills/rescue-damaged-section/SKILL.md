@@ -328,7 +328,7 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   has more than one part. Never post a question that moves several disconnected parts as one image.
 - **One layout question per section** (James, 2026-12-03: "There should only be one, with all accumulated layouts
   that need manual alignment"; 1506 and 516 had 7 each): put every piece of a section that needs manual alignment
-  into a single `layout_merge` question (one region in `layout_merge_spec.json`, up to 200 pieces), superseding the
+  into a single `layout_merge` question (one region in `layout_merge_spec.json`, up to 400 pieces), superseding the
   section's open layout and piece questions. A new round replaces that question; it never adds a second one beside
   it. Single tiles or pairs that need a separate view (`image_overlap` against versions, prune) are not layout
   questions and stay separate.

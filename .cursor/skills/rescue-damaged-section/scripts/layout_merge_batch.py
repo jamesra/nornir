@@ -39,7 +39,7 @@ from review_kit import envelope as env
 # 2026-12-02: 203-247 MB fixed bodies). A piece image over this is rendered coarser (ds doubled) until it fits, and a
 # hires copy over it is dropped.
 MAX_IMAGE_BYTES = 48 * 1024 * 1024
-MAX_PIECES = 200  # schema/types/layout_merge.json payload.pieces maxItems
+MAX_PIECES = 400  # schema/types/layout_merge.json payload.pieces maxItems
 
 
 def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
