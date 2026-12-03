@@ -27,5 +27,5 @@ packages:
     docker: true
   pyre:
     path: nornir-pyre
-    version: "1.8.16"
+    version: "1.8.17"
     docker: false

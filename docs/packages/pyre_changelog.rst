@@ -12,9 +12,37 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.15 — not yet released
+1.8.16 — not yet released
 -------------------------
 
+* **New: review mode for the review site.** **Open in Pyre** on a review question now downloads the pair's `.stos`, images and masks from the web and opens them; nothing needs to be on a mapped drive. Register as usual (**Ctrl+S** still saves a copy wherever you like), then **File → Submit to Review** sends the registration back as the question's answer. The menu item shows only in a Pyre started from such a link.
+<!-- 2026-12-01, James 96/97: Pyre pulls images and masks from any http(s) URL; the asking session gives the .stos URL; the answer carries the .stos and the session maps URLs back (review_client.py stos-answer). pyre://review?stos=<url>&submit=<url>; pyre/review_session.py, pyre/ui/review_mode.py. -->
+* **Review links open .stos files that name images relative to themselves.** A review question whose `.stos` names its images as `../images/...` (relative to where the `.stos` is served) now opens; before, Pyre refused it with "names its control image by a path, not an http(s) URL". Drive and network paths are still refused, since they cannot be downloaded.
+<!-- 2026-12-03, James on q000319; nornir-pyre e8fa9b9, review_session.resolve_line. -->
+
+1.8.15 — 2026-12-01
+-------------------
+
+* **New: open .stos files from Explorer and from web links.** Double-click a `.stos` file (or right-click → **Open with → Pyre**) to open it in Pyre. Pyre becomes the default for `.stos` only if no other program had claimed it. Links of the form `pyre://open?stos=<path>`, such as **Open in Pyre** on the review site, open that file too; the browser asks first. Pyre opens only an existing `.stos` on a drive or network path and shows a message for anything else. Each file or link opens in a new Pyre window.
+<!-- 2026-12-01, James asked for it for the review kit. Installer registers ProgID Nornir.Pyre.stos and the pyre: scheme (pyre.exe --url "%1"); parsing in pyre/open_request.py. -->
+* **New: Registration → Estimate Scale** (rigid transforms). Measures the scale between the two images at the current angle and sets it, keeping the angle and the rotation centre in place. **Ctrl+Z** undoes it. The measurement is new and rough: on some pairs it stays close to the scale you start from, so check the result by eye.
+<!-- 2026-11-20, James asked for it. Uses RefineRigidTransformLocal's scale; on 4 RC3 pairs it stayed near its seed or hit the [0.90, 1.12] search edge (.cursor/issue-handoff/pyre-estimate-scale.md). -->
+* **Contrast is kept per image.** Each image remembers its own contrast, so opening another pair no longer shows the last pair's settings on the new images. An image you have not adjusted opens at the normal contrast (Auto for noise-crushed images).
+<!-- 2026-11-20, James "97) Yes": RC3 1025 showed 0325's 169.6/218.9 because Source/Target contrast was global. UISettings.image_contrasts keyed by contrast_key(path). -->
+* **Auto contrast ignores the masked border.** Auto used to count the black border around the section, which set Min near 0 and the gamma to its limit. The histogram now also shows the gamma curve and the mid-grey intensity, as in Viking.
+* **Brute Force asks how much to search.** **Rotate/Translate → Brute Force** opens a window for the angles, scale search, flipped check and image size, shows how big the search is, and keeps your choice for next time. **Defaults** goes back to the full search. Its progress bar now runs once from start to end instead of restarting for every scale.
+* **Right-drag pans Source and Target at cursor speed again.** After a registration or other change replaced the transform, those panels could end up with two active mouse handlers and pan twice as far as the mouse moved.
+* **Spacebar registers much better near tissue edges.** Masked areas are now left out of the match instead of being filled with random noise, so a point next to the edge of the section, a fold or a hole no longer locks onto the noise or the edge. On four RC3 pairs, points with half their window off the tissue landed correctly about 3-4 times as often, interior points 1.5 times as often, and each point is a little faster.
+<!-- 2026-11-19 nornir-imageregistration masked_correlation (band-pass by normalized convolution + Padfield masked NCC, peaks ranked by atanh(r)*sqrt(overlap)); AttemptAlignPoint target_mask/source_mask; Pyre passes BlendedMask. A/B numbers in the imageregistration stage 2 commit. -->
+
+* **Fix: Ctrl+Z did not undo a Spacebar registration.** Space-registered points (and the grid points that settle after them) are undone with one Ctrl+Z again. The masked-tissue setting for skipping Space on mostly masked points is also read again; it had always used the default 25%.
+<!-- 2026-11-19, reported by James. The undo was saved through an @inject closure defined inside TransformController methods; dependency_injector injects only functions that exist when the pyre package is wired, so the closure got the Provide marker, SaveState raised, and the exception was logged at debug. Now module-level pyre.commands.transform_undo.save_points_undo_to_history and masked_grid_relax._min_unmasked_from_settings; failures log a warning. Guard: tests/test_undo_history_injection.py. -->
+
+* **Fix: reopening the open STOS loaded its images again.** File > Open on the pair you are editing, or a next pair that shares an image, now reuses the images already loaded instead of reading and decoding them again. Pyre also frees the previous pair's images on the graphics card when you open another pair; before, each open left them behind.
+<!-- 2026-11-19, reported by James ("the images disappeared instead of being re-used"). StosContainer.image_loader was a providers.Factory, so every Provide[IContainer.image_loader] made a new ImageLoader with empty filepath and viewmodel caches; the dropped viewmodels were marked managed_by_filepath_cache, so __del__ never freed their textures. Now a ThreadSafeSingleton (IContainer: AbstractSingleton), and apply_stos_load_result calls release_unused_cache_entries to keep only the open pair. A scripted second Pyre: viewmodel ids unchanged after reopen (were replaced). The blank panels did not reproduce there; texture leak over a long session is the likely cause. Guard: tests/test_image_loader_cache.py. -->
+
+* **Gamma can follow Min and Max, as in Viking.** The Contrast Adjustment window has an **Auto** box next to Gamma. While it is checked, Pyre keeps the gamma that shows the median pixel between Min and Max at mid grey, and moves it as you move Min or Max; the Gamma control is greyed out. Clear the box to set the gamma yourself, starting from that value. The **Auto** button now also checks the box, so it sets the gamma along with Min and Max.
+<!-- 2026-11-19, copied from Viking's CrushContrastWindow / CrushInfo.AutoGamma: median of the histogram inside [min, max] with bin 0 skipped, gamma = log(t)/log(0.5) with t clamped to [0.02, 0.98] and gamma to [0.25, 4]. Stored as ImageDisplayContrast.auto_gamma (default off, so existing settings keep their gamma). Guards: tests/test_image_contrast.py TestAutoGamma, test_auto_contrast_spans_the_codes_and_locks_gamma. -->
 
 1.8.14 — 2026-11-17
 -------------------
@@ -25,7 +53,7 @@ Older installers remain on the repository
 1.8.13 — 2026-11-15
 -------------------
 
-* **Quantized images open with Auto contrast.** Images from Nornir's crushed (Quantized) filter store small codes, so they used to look almost black. When a STOS file opens a Quantized image, Pyre now sets that image's contrast the way the **Auto** button in the Contrast Adjustment window does, keeping your gamma. Other images keep the contrast you set.
+* **Quantized images open with Auto contrast.** Images from Nornir's crushed (Quantized) filter store small codes, so they used to look almost black. When a STOS file opens a Quantized image, Pyre now sets that image's contrast the way the **Auto** button in the Contrast Adjustment window does, gamma included. Other images keep the contrast you set.
 <!-- Detection: the PNG's nornir_crush text chunk (pyre.image_contrast.image_file_is_crushed). Applied in StosWindow.apply_stos_load_result, so browser loads and File > Open both get it. Registration uses the same contrast, as with manual Auto. Guard: tests/test_image_contrast.py TestCrushedImageAutoContrast. -->
 
 * **Fix: Save STOS could save the previous pair after switching Stos Directory folders.** While the Stos Directory is still opening a pair, the STOS windows' status bars show **Loading <name>…** and **File > Save STOS File…** (Ctrl+S) is unavailable until the pair is on screen. If a pair cannot be opened, Pyre now says so and tells you the previously open pair is still shown, instead of failing silently. Changing the Stos Directory folder clears the highlighted row and the window title until you open a pair from the new folder. When you save a STOS into a different volume than the one its images come from, Pyre asks before saving (**Save anyway** or **Cancel**).
