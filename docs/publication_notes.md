@@ -32,6 +32,12 @@ Section $\hat\sigma$ is the median over up to 16 evenly sampled tiles. Crush: $\
 $q = \min(\lfloor \max(x - o, 0)/\Delta \rfloor, 2^b - 1)$, $o = \min(0, \lfloor x_{\min} \rfloor)$ for signed data else 0;
 recovery $\hat x = q\Delta + \Delta/2 + o$. Added error: RMS $\Delta/\sqrt{12}$ ($0.72\hat\sigma$ at $k = 2.5$).
 
+Coarser levels of a crushed section (level rule 1, `noise_crush.level_params`): with $\ell, h$ the counts
+(bin centres) of the level-1 code histogram's 0.1th and 99.9th percentile codes, bin 0, the top code and the camera's
+clip code left out, level $d > 1$ has $\Delta_d = \max(k\hat\sigma/d, (h - \ell)/255)$, $o_d = \ell$, 8 bits:
+$q_d = \min(\max(\lfloor (x - o_d)/\Delta_d \rfloor, 0), 255)$, $\hat x = (q_d + 1/2)\Delta_d + o_d$. Each level is the
+level above decoded to counts (code 0 at its bin's lower edge $o$), shrunk in float (Lanczos), then quantized once.
+
 Circle carry, five-point mean scale (Sam2Trainer `docs/depth_relative_trust.md`, section 7):
 $c' = \Phi(c)$, $R' = R \cdot \frac{1}{4} \sum_{k=1}^{4} \lVert \Phi(c + R e_k) - \Phi(c) \rVert / R$, with
 $\Phi = T_t^{-1} \circ C \circ T_s$.
@@ -81,6 +87,16 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   band-pass, so brightness gradients and large structures dominate the peak). Rolled out per path (Pyre Space,
   StosBrute, refine grid, mosaic translate/refine), recalibrating each path's gates on named pairs. The log-polar
   angle/scale estimate keeps noise fill (a Fourier magnitude has no masked form); its candidates are scored masked.
+- **2026-12-03 Each coarser level of a crushed section gets its own 8-bit step.** Why: every level was shrunk from
+  the level above and rounded back to the level-1 step $k\hat\sigma$; averaging $d^2$ pixels removes the noise that
+  dithered those codes, so tissue kept 5-15 levels at ds16-64 (RC3-v2: median 13 codes at ds64, 1496 of 1592
+  sections under 32). Float averages restored masked NCC (RC3 521-522 0.015 to 0.130, 522-524 0.108 to 0.177).
+  The step is never finer than the averaged noise $k\hat\sigma/d$ and never needs more than 8 bits. Synthetic test
+  (tissue 17$\sigma$ wide): distinct tissue values 9 to 126 at ds16, 7 to 170 at ds64; level 1 byte-identical.
+  Levels record `CrushStep`/`CrushOffset`, pyramids and tilesets `CrushLevelRule="1"`; levels without them are
+  rebuilt by the pipeline. Prune scores are rescaled to level-1 steps (units `Level1NoiseSteps`) so the threshold
+  keeps its meaning. Rejected: bumping `CRUSH_VERSION` (it would re-import level 1). James approved 2026-12-03.
+  Where: `nornir_imageregistration/noise_crush.py` (`level_params`), `nornir_buildmanager/operations/crushlevels.py`.
 - **2026-11-16 Crushed prune scores are in noise steps, threshold 400.** Why: scores (sums of block standard
   deviations in the tile overlaps, Lev4, overlap 0.1) used to be rescaled by 255 / CrushCodeSpan to imitate
   the legacy 8-bit scale. On RC3 the code span (0.01-99.99% of the section's codes) was 3-5x wider than the 2022
