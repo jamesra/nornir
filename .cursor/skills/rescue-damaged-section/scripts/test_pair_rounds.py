@@ -5,6 +5,7 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -226,6 +227,83 @@ def test_offsets_rows_replace_their_own_and_keep_hand_rows(tmp_path):
     assert rows[(8, 13)].IsNoOverlap and rows[(8, 13)].Comment == "no overlap pair_rounds q3"
 
 
+def write_csv(path: str, rows: list[tuple]) -> None:
+    """A ManualOffsets CSV of (A, B, Y, X, comment) rows; Y, X None for "nan nan"."""
+    from nornir_imageregistration.settings import SaveMosaicOffsets, TileOffset
+    SaveMosaicOffsets([TileOffset(a, b, y, x, c) for a, b, y, x, c in rows], path)
+
+
+def test_csv_rows_count_as_answers_and_a_cut_pair_is_never_asked(tmp_path, stage):
+    csv = str(tmp_path / "Translated_Prune_ManualOffsets.csv")
+    off = lambda a, b: pr.offset(stage, a, b) + (5, -3)
+    write_csv(csv, [(2, 3, *off(2, 3), "James q000636"), (17, 18, *off(17, 18), "James q000637"),
+                    (14, 19, None, None, "cut by James q000700")])
+    answers: dict = {"pairs": {}}
+    assert pr.add_csv_pairs(answers, csv) == 3
+    p = answers["pairs"]
+    assert p["2|3"] == {"a": 2, "b": 3, "source": "csv", "comment": "James q000636", "status": "placed",
+                        "offset": [float(v) for v in off(2, 3)], "qid": "q000636"}
+    assert p["14|19"]["status"] == "cut" and p["14|19"]["comment"] == "cut by James q000700"
+    sec = section(stage, answers)
+    b = sec.boundaries[(0, 1)]
+    assert b["settled"] and b["independent"] == 2  # the two placed rows link the fragment to the body
+    assert sec.linked_tiles() == 19
+    picked = pr.choose(sec, {})
+    assert [(q["a"], q["b"]) for q in picked] == [(18, 19)]  # 14|19 is cut, 2|3 and 17|18 are answered
+
+
+def test_answers_in_the_file_win_over_csv_rows_and_csv_rows_are_not_saved(tmp_path, stage):
+    csv = str(tmp_path / "offsets.csv")
+    write_csv(csv, [(2, 3, 0.0, 900.0, "pair_rounds q5"), (7, 8, None, None, "no overlap by hand")])
+    answers = {"pairs": {"2|3": {"a": 2, "b": 3, "status": "asked"}}}
+    assert pr.add_csv_pairs(answers, csv) == 1
+    assert answers["pairs"]["2|3"] == {"a": 2, "b": 3, "status": "asked"}
+    assert answers["pairs"]["7|8"]["status"] == "no_overlap"
+    assert list(pr.without_csv(answers)["pairs"]) == ["2|3"]
+
+
+def test_a_cut_inside_a_fragment_splits_it_and_is_never_asked(tmp_path, stage):
+    csv = str(tmp_path / "offsets.csv")
+    write_csv(csv, [(6, 7, None, None, "# cut by James q000701")])
+    answers: dict = {"pairs": {}}
+    pr.add_csv_pairs(answers, csv)
+    sec = section(stage, answers, groups=(BODY | FRAG,))
+    assert sec.owner[6] != sec.owner[7]
+    assert [7] in sec.frags  # 7 has fewer links left (2 and 12) than 6 (1, 5 and 11)
+    asked = set()
+    for n in range(1, 20):
+        sec = section(stage, answers, groups=(BODY | FRAG,))
+        assert sec.owner[6] != sec.owner[7]
+        picked = pr.choose(sec, {})
+        if not picked:
+            break
+        asked |= {pr.key(q["a"], q["b"]) for q in picked}
+        ask(sec, picked, n)
+        answer(answers, [placed_line(q["a"], q["b"], (0, 0), 100 * n + i, answer="unsure", data={})
+                         for i, q in enumerate(picked)])
+    assert "6|7" not in asked and any(7 in (int(t) for t in k.split("|")) for k in asked)
+
+
+def test_offsets_twice_keeps_csv_rows_as_they_are_and_adds_answers_once(tmp_path, stage):
+    from nornir_imageregistration.settings import LoadMosaicOffsets
+    csv = str(tmp_path / "offsets.csv")
+    write_csv(csv, [(2, 3, 5.0, 905.0, "James q000636"), (14, 19, None, None, "cut by James q000700")])
+    answers: dict = {"pairs": {"7|8": {"a": 7, "b": 8, "status": "placed", "offset": [1.0, 899.0], "qid": "q10"}}}
+    pr.add_csv_pairs(answers, csv)  # as plan loads them; even saved, csv pairs are not written again
+    cfg = {"answers": str(tmp_path / "answers.json"), "offsets_csv": csv}
+    pr.save_json(cfg["answers"], answers)
+    pr.offsets(cfg)
+    first = Path(csv).read_text(encoding="utf-8")
+    pr.offsets(cfg)
+    assert Path(csv).read_text(encoding="utf-8") == first
+    rows = LoadMosaicOffsets(csv)
+    assert [o.ID for o in rows] == [(2, 3), (7, 8), (14, 19)]
+    by_id = {o.ID: o for o in rows}
+    assert by_id[(2, 3)].Comment == "James q000636" and by_id[(2, 3)].Offset == (5.0, 905.0)
+    assert by_id[(14, 19)].IsNoOverlap and by_id[(14, 19)].Comment == "cut by James q000700"
+    assert by_id[(7, 8)].Comment == "pair_rounds q10"
+
+
 class TestSignEndToEnd:
     """An answer (B's image origin in A's image frame) -> answers file -> ManualOffsets.csv -> translate places the
     two tiles' FixedBoundingBoxes exactly that far apart, from a layout where the column started 4,000 px away."""
@@ -280,8 +358,8 @@ class TestSignEndToEnd:
         for t in range(9):  # the whole moved column comes back with it
             np.testing.assert_allclose(origin(t) - origin(0), self.true_origin(t), atol=2.0)
 
-    def test_plan_writes_a_build_questions_spec(self, tmp_path):
-        import review_kit.build_questions as bq
+    def plan_config(self, tmp_path) -> dict:
+        """A pair_rounds config over the moved-column tile set: layout, Stage, crosscheck TSV and question fields."""
         layout_path, stage_path = str(tmp_path / "Translated.mosaic"), str(tmp_path / "Stage.mosaic")
         self.tileset(tmp_path).SaveMosaic(layout_path)
         self.tileset(tmp_path, moved=False).SaveMosaic(stage_path)
@@ -297,10 +375,29 @@ class TestSignEndToEnd:
                 r["ncc_at_layout"], r["best_dy"], r["best_dx"] = 0.0, r["best_dy"] - self.FAR, r["best_dx"]
         tsv.write_text("\n".join(["\t".join(cols)] + ["\t".join(str(r[c]) for c in cols) for r in rows]) + "\n",
                        encoding="ascii")
-        cfg = {"layout": layout_path, "stage": stage_path, "crosscheck": str(tsv), "answers": str(tmp_path / "ans.json"),
-               "offsets_csv": str(tmp_path / "offsets.csv"), "out": str(tmp_path / "rounds"), "batch": "t-pairs",
-               "questions": {"volume": "T", "section": 1, "project": {"name": "t", "title": "t", "goal": "test"},
-                             "tile_image": str(tmp_path / "{tile:03d}.png"), "image_ds": 1}}
+        return {"layout": layout_path, "stage": stage_path, "crosscheck": str(tsv), "answers": str(tmp_path / "ans.json"),
+                "offsets_csv": str(tmp_path / "offsets.csv"), "out": str(tmp_path / "rounds"), "batch": "t-pairs",
+                "questions": {"volume": "T", "section": 1, "project": {"name": "t", "title": "t", "goal": "test"},
+                              "tile_image": str(tmp_path / "{tile:03d}.png"), "image_ds": 1}}
+
+    def test_plan_reads_the_offsets_csv(self, tmp_path):
+        cfg = self.plan_config(tmp_path)
+        step = float(self.STEP)
+        write_csv(cfg["offsets_csv"], [(1, 2, 0.0, step, "James q000636"), (4, 5, None, None, "cut by James q000700")])
+        spec = pr.load_json(pr.plan(cfg))
+        # 1|2 placed (one of the two pairs the boundary needs), 4|5 cut: only 7|8 is left to ask
+        assert [(q["a"], q["b"]) for q in spec["questions"]] == [(7, 8)]
+        assert sorted(pr.load_json(cfg["answers"])["pairs"]) == ["7|8"]  # csv rows stay in the CSV only
+        sec = pr.section_of(cfg)[0]
+        assert sec.pairs["1|2"]["source"] == "csv" and sec.pairs["4|5"]["status"] == "cut"
+        pr.offsets(cfg)  # 7|8 is only asked: the CSV keeps its two rows, nothing added
+        from nornir_imageregistration.settings import LoadMosaicOffsets
+        assert [(o.ID, o.Comment) for o in LoadMosaicOffsets(cfg["offsets_csv"])] == \
+            [((1, 2), "James q000636"), ((4, 5), "cut by James q000700")]
+
+    def test_plan_writes_a_build_questions_spec(self, tmp_path):
+        import review_kit.build_questions as bq
+        cfg = self.plan_config(tmp_path)
         spec = pr.load_json(pr.plan(cfg))
         # the moved column {2, 5, 8} is one fragment (its own joins are trusted): two independent pairs to the body,
         # at the two ends of the boundary

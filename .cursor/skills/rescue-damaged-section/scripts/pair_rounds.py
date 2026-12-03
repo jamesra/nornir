@@ -29,6 +29,14 @@ Rules:
   joins (breakdown.trusted, at the section's calibrated threshold when its TSV has a usable null: calibrate.py; the
   Stage mosaic fills stage_dist into older TSVs) in the crosscheck TSV. Tiles in no fragment are single tiles. The main body is the
   largest fragment.
+- Rows already in offsets_csv (answers applied by hand, cuts) count as answers: plan and status read every row whose
+  pair is not in the answers file, as an answer with source "csv" and the row's comment ("James q000636", "cut by
+  James qNNN"). A placed row (A B Y X) is a placed answer and counts towards its boundary; an "A B nan nan" row is
+  "no overlap", or a cut when its comment starts with "cut". They are never asked and never written to the answers
+  file, so the CSV stays their only record (RC2 11, 2026-12-03: earlier answers and cuts in the CSV were re-asked and
+  their links did not count). A cut also keeps its two tiles in different fragments: the link between them is
+  dropped, and when other links still join them, the one of the two with fewer links left becomes its own fragment
+  (as breakdown.py split <name>:<tile>).
 - Candidate pairs are Stage neighbours that overlap in the capture grid and are not diagonal (each tile's centre lies
   within the other's span along Y or X), with the two tiles in different fragments, not yet answered. A pair answered
   unsure (or anything that is not a placement or "no overlap") is asked again in a later round, at most MAX_REASKS
@@ -93,7 +101,9 @@ Rules:
 Offsets: an image_overlap answer is B's image origin in A's image frame, full-res [dy, dx]; for same-size tiles that
 is B's position minus A's, which is what a ManualOffsets row A B Y X holds (TileOffset). "no overlap" is the row
 A B nan nan. A version answer uses that version's offset. Placements are used as James left them: in translate the
-pair is a 10x spring, and the grid refine afterwards takes out the last pixels.
+pair is a 10x spring, and the grid refine afterwards takes out the last pixels. offsets rewrites only the rows it
+wrote before (comment "pair_rounds ..."): every other row stays as it is unless an answer in the answers file now
+covers its pair, and rows read from the CSV are never written again.
 """
 from __future__ import annotations
 
@@ -185,16 +195,51 @@ def adjacent_pairs(stage: dict[int, Box], tiles: set[int]) -> list[tuple[int, in
 
 
 def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None,
-                   cal: calibrate.Calibration | None = None) -> list[list[int]]:
-    """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins."""
+                   cal: calibrate.Calibration | None = None, stage: dict[int, Box] | None = None,
+                   cuts: set[tuple[int, int]] | None = None) -> list[list[int]]:
+    """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins; then split so
+    no cut pair (a, b), a < b, has both tiles in one fragment (split_cuts)."""
+    links = {(min(j["A"], j["B"]), max(j["A"], j["B"])) for j in joins if breakdown.trusted(j, cal)}
     if fragments is not None:
         groups = [[t for t in f["tiles"] if t in tiles] for f in fragments["fragments"].values()
                   if f.get("status", "open") == "open"]
         groups = [g for g in groups if g]
         seen = {t for g in groups for t in g}
         groups += [[t] for t in sorted(tiles - seen)]
-        return sorted((sorted(g) for g in groups), key=lambda g: (-len(g), g[0]))
-    return breakdown.components(tiles, [(j["A"], j["B"]) for j in joins if breakdown.trusted(j, cal)])
+        links |= set(adjacent_pairs(stage, tiles)) if stage else set()
+    else:
+        groups = breakdown.components(tiles, sorted(links))
+    groups = split_cuts(groups, links, cuts or set())
+    return sorted((sorted(g) for g in groups), key=lambda g: (-len(g), g[0]))
+
+
+def split_cuts(groups: list[list[int]], links: set[tuple[int, int]], cuts: set[tuple[int, int]]) -> list[list[int]]:
+    """Groups with the two tiles of every cut pair apart.
+
+    A group holding a cut pair loses the cut links and splits where that disconnects it (only when its links held it
+    together before the cut; else it stays whole). A cut pair still joined then loses the one of its two tiles with
+    fewer links left in its part (ties: the higher id) to a fragment of its own; the rest of the part stays whole."""
+    out: list[list[int]] = []
+    for g in groups:
+        inside = set(g)
+        mine = sorted(c for c in cuts if c[0] in inside and c[1] in inside)
+        if not mine:
+            out.append(g)
+            continue
+        own = [lk for lk in links if lk[0] in inside and lk[1] in inside]
+        kept = [lk for lk in own if lk not in mine]
+        whole = len(breakdown.components(inside, own)) == 1
+        parts = [set(p) for p in breakdown.components(inside, kept)] if whole else [inside]
+        for a, b in mine:
+            part = next(p for p in parts if a in p)
+            if b not in part:
+                continue
+            degree = {t: sum(t in lk and lk[0] in part and lk[1] in part for lk in kept) for t in (a, b)}
+            loner = min((a, b), key=lambda t: (degree[t], -t))
+            part.discard(loner)
+            parts.append({loner})
+        out += [sorted(p) for p in parts]
+    return out
 
 
 def offset(boxes: dict[int, Box], a: int, b: int) -> np.ndarray:
@@ -290,7 +335,8 @@ class Section:
         self.tiles = set(layout) - removed
         calibrate.add_stage_dist(joins, {t: (box[0], box[1]) for t, box in stage.items()})
         self.joins, self.cal = joins, calibrate.from_joins(joins)
-        self.frags = base_fragments(self.tiles, joins, fragments, self.cal)
+        cuts = {(min(p["a"], p["b"]), max(p["a"], p["b"])) for p in self.pairs.values() if p["status"] == "cut"}
+        self.frags = base_fragments(self.tiles, joins, fragments, self.cal, stage, cuts)
         self.owner = {t: i for i, g in enumerate(self.frags) for t in g}
         self.adjacent = adjacent_pairs(stage, self.tiles)
         self.pitch = self._pitch()
@@ -605,9 +651,57 @@ def save_json(path: str, data: object) -> None:
         json.dump(data, f, indent=1)
 
 
+def csv_pairs(path: str | None) -> dict[str, dict]:
+    """The pairs a ManualOffsets CSV holds, as answers-file entries with source "csv" and the row's comment.
+
+    A placed row is "placed" at its offset (B's origin in A's frame, as an answer); a "nan nan" row is "cut" when its
+    comment starts with "cut" (a leading "#" ignored), else "no_overlap". qid is the first qNNN in the comment."""
+    if not path or not os.path.exists(path):
+        return {}
+    from nornir_imageregistration.settings import LoadMosaicOffsets
+    out: dict[str, dict] = {}
+    for o in LoadMosaicOffsets(path):
+        comment = (o.Comment or "").strip()
+        p: dict = {"a": o.A, "b": o.B, "source": "csv", "comment": comment}
+        if not o.IsNoOverlap:
+            p |= {"status": "placed", "offset": [float(o.Y), float(o.X)]}
+        else:
+            p["status"] = "cut" if comment.lstrip("#").strip().lower().startswith("cut") else "no_overlap"
+        m = re.search(r"\bq\d+", comment)
+        if m:
+            p["qid"] = m.group(0)
+        out[key(o.A, o.B)] = p
+    return out
+
+
+def add_csv_pairs(answers: dict, path: str | None) -> int:
+    """Add the CSV's pairs that the answers file does not hold (csv_pairs); returns how many."""
+    pairs = answers.setdefault("pairs", {})
+    new = {k: p for k, p in csv_pairs(path).items() if k not in pairs}
+    pairs |= new
+    return len(new)
+
+
+def without_csv(answers: dict) -> dict:
+    """The answers file to save: the pairs read from the CSV left out (the CSV stays their record)."""
+    return {**answers, "pairs": {k: p for k, p in answers.get("pairs", {}).items() if p.get("source") != "csv"}}
+
+
+def csv_line(sec: Section) -> str:
+    """One line on the pairs read from the offsets CSV."""
+    n: dict[str, int] = defaultdict(int)
+    for p in sec.pairs.values():
+        if p.get("source") == "csv":
+            n[p["status"]] += 1
+    return (f"offsets CSV: {sum(n.values())} rows not in the answers file used as answers ({n['placed']} placed, "
+            f"{n['no_overlap']} no overlap, {n['cut']} cut)")
+
+
 def section_of(cfg: dict) -> tuple[Section, dict, dict]:
-    """Load the section's state from the config: (section, answers, crosscheck rows)."""
+    """Load the section's state from the config: (section, answers with the offsets CSV's other rows, crosscheck
+    rows)."""
     answers = load_json(cfg["answers"], {"rounds": [], "pairs": {}, "removed": []})
+    add_csv_pairs(answers, cfg.get("offsets_csv"))
     joins = breakdown.read_joins(cfg["crosscheck"])
     shape = tile_shape(cfg["questions"], sorted({j["A"] for j in joins} | {j["B"] for j in joins}))
     sec = Section(load_boxes(cfg["layout"], shape), load_boxes(cfg["stage"], shape), joins,
@@ -656,6 +750,7 @@ def plan(cfg: dict) -> str | None:
     """Choose the next round and write its spec; returns the spec path (None when nothing is left to ask)."""
     sec, answers, rows = section_of(cfg)
     print(sec.cal.summary())
+    print(csv_line(sec))
     picked = choose(sec, rows)
     if not picked:
         print("nothing to ask this round")
@@ -676,7 +771,7 @@ def plan(cfg: dict) -> str | None:
     os.makedirs(cfg["out"], exist_ok=True)
     path = os.path.join(cfg["out"], f"round_{n:02d}.spec.json")
     save_json(path, spec)
-    save_json(cfg["answers"], answers)
+    save_json(cfg["answers"], without_csv(answers))
     groups = len({p["group"] for p in picked})
     print(f"round {n}: {len(picked)} pairs for {groups} unlinked groups -> {path}")
     print(f"next: build_questions.py {path}; review_client.py submit {spec['out']}")
@@ -737,10 +832,12 @@ def collect(cfg: dict, lines_path: str) -> None:
 
 
 def offset_rows(answers: dict) -> list:
-    """TileOffset rows for every placed or no-overlap pair."""
+    """TileOffset rows for every placed or no-overlap pair answered here (not the rows read from the CSV)."""
     from nornir_imageregistration.settings import TileOffset
     out = []
     for p in sorted(answers.get("pairs", {}).values(), key=lambda p: (min(p["a"], p["b"]), max(p["a"], p["b"]))):
+        if p.get("source") == "csv":
+            continue
         tag = f"pair_rounds {p.get('qid', '')}".strip()
         if p["status"] == "placed":
             out.append(TileOffset(A=p["a"], B=p["b"], Y=float(p["offset"][0]), X=float(p["offset"][1]), Comment=tag))
@@ -785,6 +882,7 @@ def status_of(sec: Section) -> dict:
     print(f"linked to the body: {sec.linked_tiles()}/{total} tiles; {len(left)} groups open; {waiting} pairs asked, "
           f"not answered")
     print(f"{sec.cal.summary()} | {calibrate.answers_line(*calibrate.check_answers(sec.cal, sec.joins, sec.pairs))}")
+    print(csv_line(sec))
     for r in rows[:20]:
         print(f"  open: {r['tiles']} tile(s) {r['first']}{'' if r['askable'] else ' (nothing left to ask)'}")
     for (fa, fb), spread in disagree:
