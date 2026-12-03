@@ -11,6 +11,12 @@ alone, cropped to their bounding box, as a PNG that is transparent where no tile
 A's frame where the layout has it now (full-res px [dy, dx]). A `placed` answer's translate minus `start` is the rigid
 move for all the piece's tiles (written to <out>/pieces.json). Writes <out>/batch.json for review_client.py submit.
 RESCUE_SECTION_DIR as for the other scripts.
+
+Disconnected parts are always movable on their own (James, 2026-12-02, q000562: "Break each disconnected fragment of
+the magenta mosaic into a separate movable part"). image_overlap moves only B, as one image, so a piece whose B has
+several connected parts, or whose A window shows more than one part of the rest of the layout, is not asked here: it
+goes to <out>/layout_merge_spec.json (the largest part of the rest fixed, every other part movable) for
+layout_merge_batch.py, and the script says so.
 """
 import json
 import os
@@ -20,6 +26,7 @@ import numpy as np
 from nornir_imageregistration import Mosaic
 from PIL import Image
 
+import mosaic_parts as mp
 import place_tiles as pt
 import render_context as rc
 
@@ -47,15 +54,30 @@ def main() -> None:
     layout = spec["layout"]
     ts = pt.tiles_of(layout)
     every = {"%03d.png" % t for t in ts}
-    questions, record = [], {}
+    questions, record, regions = [], {}, []
     for p in spec["pieces"]:
         name, tiles = p["name"], [int(t) for t in p["tiles"]]
         keep = {"%03d.png" % t for t in tiles}
-        boxes = np.array([[ts[t].TargetSpaceBoundingBox.MinY, ts[t].TargetSpaceBoundingBox.MinX,
-                           ts[t].TargetSpaceBoundingBox.MaxY, ts[t].TargetSpaceBoundingBox.MaxX] for t in tiles])
+        boxes = mp.tile_boxes(ts, tiles)
         lo, hi = boxes[:, :2].min(0), boxes[:, 2:].max(0)
         b_centre, b_half = (lo + hi) / 2, float(np.max(hi - lo) / 2)
         a_half = b_half + spec.get("margin", 5000)
+        rest = mp.connected_parts(ts, [t for t in ts if t not in set(tiles)])
+        in_a = [g for g in rest if mp.touches(ts, g, b_centre - a_half, b_centre + a_half)]
+        if len(mp.connected_parts(ts, tiles)) > 1 or len(in_a) > 1:
+            # disconnected parts must each move: a layout_merge question instead (layout_merge_batch splits B's parts)
+            body = rest[0]
+            pieces = [{"name": "body", "tiles": body, "fixed": True}]
+            pieces += [{"name": f"part{k + 2:02d}", "tiles": g} for k, g in enumerate(g for g in in_a if g is not body)]
+            pieces.append({"name": name, "tiles": tiles})
+            region = {"name": name, "prompt": f"Where does {name} go? Every disconnected part moves on its own.",
+                      "description": p["description"], "pieces": pieces}
+            if p.get("supersedes"):
+                region["supersedes"] = p["supersedes"]
+            regions.append(region)
+            print(f"{name}: B has {len(mp.connected_parts(ts, tiles))} part(s), A shows {len(in_a)}: "
+                  "moved to layout_merge_spec.json", flush=True)
+            continue
         images, frames = {}, {}
         levels = [8] + ([4] if len(tiles) <= spec.get("hires_max_tiles", 20) else [])
         for ds in levels:
@@ -89,6 +111,12 @@ def main() -> None:
     json.dump({"questions": questions, "projects": {spec["project"]["name"]: {k: v for k, v in spec["project"].items() if k != "name"} | {"volume": spec["volume"]}}},
               open(os.path.join(out, "batch.json"), "w"), indent=1)
     json.dump(record, open(os.path.join(out, "pieces.json"), "w"), indent=1)
+    if regions:
+        lm = {k: spec[k] for k in ("batch", "volume", "section", "project", "owner", "dispatcher_item") if k in spec}
+        lm |= {"out": os.path.join(out, "layout_merge"), "layout": layout, "regions": regions}
+        json.dump(lm, open(os.path.join(out, "layout_merge_spec.json"), "w"), indent=1)
+        print(f"{len(regions)} piece(s) need layout_merge: run layout_merge_batch.py {os.path.join(out, 'layout_merge_spec.json')}"
+              " and submit its batch.json too")
 
 
 if __name__ == "__main__":

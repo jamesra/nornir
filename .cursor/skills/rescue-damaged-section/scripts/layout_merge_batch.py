@@ -9,6 +9,12 @@ spec: {"out": folder, "batch", "volume", "section", "project": {name, title, goa
                                {"name": "piece02", "tiles": [...], "offset"?: [dy, dx]}],
                     "versions"?: [{"label": "translate", "moves": {}}, {"label": "his unsure", "moves": {"piece02": [dy, dx]}}]}]}
 
+Disconnected parts are always movable on their own (James, 2026-12-02): every piece is split into its connected parts
+(mosaic_parts.connected_parts: tiles joined by overlapping in the layout). A movable piece's extra parts become
+<name>_2, <name>_3, ...; a fixed piece keeps only its largest part that reaches into the region fixed, and its other
+parts there become movable <name>_2, ...; its parts outside the region are left out (they stay where they are).
+A version's move for a piece applies to all its parts. pieces.json records "split_from" for every extra part.
+
 Use the translated (rigid) layout, never Grid (James, 2026-12-02). Every piece is rendered from that layout around its
 own tiles (a fixed piece only within the region: the movable pieces' box + margin), as a PNG transparent outside its
 tiles. A piece's `start` is its image origin in full-res mosaic px [y, x], moved by its `offset` (e.g. where an
@@ -24,6 +30,7 @@ import sys
 import numpy as np
 from PIL import Image
 
+import mosaic_parts as mp
 import piece_overlap_batch as pob
 import place_tiles as pt
 
@@ -40,6 +47,37 @@ def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
     return b[:, :2].min(0), b[:, 2:].max(0)
 
 
+def region_box(ts: dict, pieces: list[dict], margin: float) -> tuple[np.ndarray, np.ndarray]:
+    """The region: the movable pieces' box plus the margin."""
+    movable = [p for p in pieces if not p.get("fixed")]
+    if not movable:
+        raise SystemExit("a region needs a movable piece")
+    lo, hi = box(ts, [int(t) for p in movable for t in p["tiles"]])
+    return lo - margin, hi + margin
+
+
+def split_parts(ts: dict, reg: dict, margin: float) -> list[dict]:
+    """The region's pieces with every disconnected part a piece of its own (see the module docstring)."""
+    lo, hi = region_box(ts, reg["pieces"], margin)
+    out = []
+    for p in reg["pieces"]:
+        parts = mp.connected_parts(ts, [int(t) for t in p["tiles"]])
+        if p.get("fixed"):
+            parts = [g for g in parts if mp.touches(ts, g, lo, hi)]
+            if not parts:
+                continue  # the fixed piece does not reach the region: nothing of it to show
+        for k, g in enumerate(parts):
+            q = dict(p, tiles=g)
+            if k:
+                q["name"], q["split_from"] = f"{p['name']}_{k + 1}", p["name"]
+                q.pop("fixed", None)
+            out.append(q)
+        if len(parts) > 1:
+            print(f"{reg['name']} {p['name']}: {len(parts)} disconnected parts, each movable"
+                  + (" (largest stays fixed)" if p.get("fixed") else ""))
+    return out
+
+
 def main() -> None:
     """Render every region's pieces and write batch.json and pieces.json."""
     spec = json.load(open(sys.argv[1]))
@@ -48,11 +86,11 @@ def main() -> None:
     ts = pt.tiles_of(layout)
     questions, record = [], {}
     for reg in spec["regions"]:
-        movable = [p for p in reg["pieces"] if not p.get("fixed")]
-        if not movable:
-            raise SystemExit(f"region {reg['name']}: no movable piece")
-        lo, hi = box(ts, [int(t) for p in movable for t in p["tiles"]])
-        lo, hi = lo - spec.get("margin", 3000), hi + spec.get("margin", 3000)
+        missing = [t for p in reg["pieces"] for t in p["tiles"] if int(t) not in ts]
+        if missing:
+            raise SystemExit(f"region {reg['name']}: tiles not in {layout}: {missing}")
+        reg = dict(reg, pieces=split_parts(ts, reg, spec.get("margin", 3000)))
+        lo, hi = region_box(ts, reg["pieces"], spec.get("margin", 3000))
         n_tiles = sum(len(p["tiles"]) for p in reg["pieces"])
         levels = [ds] + ([4] if ds > 4 and n_tiles <= spec.get("hires_max_tiles", 40) else [])
         images, pieces, rec = {}, [], {}
@@ -100,11 +138,17 @@ def main() -> None:
                 piece["fixed"] = True
             pieces.append(piece)
             rec[p["name"]] = {"tiles": tiles, "layout_origin": layout_origin, "start": start, "fixed": bool(p.get("fixed"))}
+            if p.get("split_from"):
+                rec[p["name"]]["split_from"] = p["split_from"]
         payload = {"pieces": pieces}
         if reg.get("versions"):
             origins = {k: v["layout_origin"] for k, v in rec.items()}
+            parts_of = {}  # a version's move for a piece moves all its parts
+            for name, r in rec.items():
+                parts_of.setdefault(r.get("split_from", name), []).append(name)
             payload["versions"] = [{"label": v["label"], "offsets": {
-                name: [round(origins[name][k] + float(m[k]), 1) for k in (0, 1)] for name, m in v.get("moves", {}).items()}}
+                part: [round(origins[part][k] + float(m[k]), 1) for k in (0, 1)]
+                for name, m in v.get("moves", {}).items() for part in parts_of.get(name, [])}}
                 for v in reg["versions"]]
         if reg.get("focus"):
             payload["focus"] = reg["focus"]
