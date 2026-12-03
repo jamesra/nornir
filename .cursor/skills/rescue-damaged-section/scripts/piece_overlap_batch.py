@@ -100,7 +100,7 @@ def main() -> None:
              "dispatcher_item": spec["dispatcher_item"],
              "subject": {"volume": spec["volume"], "sections": [spec["section"]],
                          "transform": {"kind": "mosaic", "name": layout},
-                         "items": [name] + [f"tile {t}" for t in tiles[:30]]},
+                         "items": ([name] + [f"tile {t}" for t in tiles])[:200]},  # every tile: the service supersedes by them
              "prompt": f"Where does {name} go on the main body?", "description": p["description"],
              "images": images, "payload": {"a": fa, "b": fb, "start": {"translate": start}, "allow": ["translate"]}}
         if p.get("supersedes"):

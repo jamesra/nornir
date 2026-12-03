@@ -5,7 +5,7 @@ usage:
   review_client.py answers [--since N] [--batch B] [--volume V] [--project P] [--owner O] [--wait]
   review_client.py status <batch>                              open / answered counts and each latest answer
   review_client.py withdraw <qid> ...
-  review_client.py finalize <volume> <transform kind> <transform name>
+  review_client.py finalize <volume> <transform kind> <transform name> --sections 11[,12]   (--sections "" volume-wide)
   review_client.py volume <name> <title> <description>
   review_client.py project <name> <title> <goal> [--volume V] [--done]
   review_client.py pyre-stos <local .stos>                     name its images by web address, upload the .stos; print "pyre"
@@ -68,6 +68,8 @@ def call(path: str, body: object = None, method: str | None = None, ctype: str =
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         raise SystemExit(f"{method or 'POST' if data else 'GET'} {path}: {e.code} {e.read().decode('utf-8', 'replace')[:500]}") from e
+    except urllib.error.URLError as e:
+        raise SystemExit(f"{SERVER} unreachable ({e.reason}); from build2 use the storage2 relay (see the usage)") from e
 
 
 def stos_path_lines(lines: list[str]) -> list[int]:
@@ -173,7 +175,7 @@ def submit(target: str) -> None:
 
 def answers(args: argparse.Namespace) -> None:
     """Print answers after a cursor as JSON lines; with --wait, until every question of --batch is closed."""
-    filters = "".join(f"&{k}={getattr(args, k)}" for k in ("batch", "volume", "project", "owner") if getattr(args, k))
+    filters = "".join(f"&{k}={urllib.parse.quote(getattr(args, k))}" for k in ("batch", "volume", "project", "owner") if getattr(args, k))
     since = args.since
     while True:
         r = call(f"/api/answers?since={since}{filters}")
@@ -236,6 +238,8 @@ def main() -> None:
     f = sub.add_parser("finalize")
     for k in ("volume", "kind", "name"):
         f.add_argument(k)
+    # transform names repeat across sections (Grid.mosaic everywhere): finalize only the given sections' questions
+    f.add_argument("--sections", required=True, help='comma-separated section numbers; "" for a volume-wide transform')
     v = sub.add_parser("volume")
     for k in ("name", "title", "description"):
         v.add_argument(k)
@@ -263,7 +267,9 @@ def main() -> None:
         for qid in args.ids:
             print(call(f"/api/questions/{qid}/withdraw", {}))
     elif args.cmd == "finalize":
-        print(call("/api/finalize", {"volume": args.volume, "transform": {"kind": args.kind, "name": args.name}}))
+        sections = [int(x) for x in args.sections.split(",") if x.strip()]
+        print(call("/api/finalize", {"volume": args.volume, "sections": sections,
+                                     "transform": {"kind": args.kind, "name": args.name}}))
     elif args.cmd == "pyre-stos":
         print(json.dumps({"pyre": pyre_stos(args.stos)}, indent=1))
     elif args.cmd == "stos-answer":

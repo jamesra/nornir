@@ -418,7 +418,7 @@ Every question belongs to a **project** whose `goal` says what answering achieve
    - `version` names the right version.
    - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
      question with `parent` set to the question id.
-4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name>`. This removes the
+4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name> --sections <section>`. This removes the
    answered questions about it. Answered questions are removed after 7 days anyway; open ones never expire.
 
 The v1 sets (`MosaicRecovery/RC2/11/2026-12-01-*`) stay at their old URLs until #204 is resubmitted as questions.
