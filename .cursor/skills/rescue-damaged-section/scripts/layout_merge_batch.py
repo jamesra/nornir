@@ -113,9 +113,11 @@ def main() -> None:
              "dispatcher_item": spec.get("dispatcher_item"),
              "subject": {"volume": spec["volume"], "sections": [spec["section"]],
                          "transform": {"kind": "mosaic", "name": layout},
-                         # "tile N" items let the service supersede older open questions about these tiles
+                         # "tile N" items let the service supersede older open questions about these tiles. Only the
+                         # movable pieces': the fixed body is context, shared by every region of a section (RC2 825:
+                         # region r2 superseded r1 through the body's tiles).
                          "items": ([reg["name"]] + [p["name"] for p in reg["pieces"]]
-                                   + [f"tile {t}" for p in reg["pieces"] for t in p["tiles"]])[:200]},
+                                   + [f"tile {t}" for p in reg["pieces"] if not p.get("fixed") for t in p["tiles"]])[:200]},
              "prompt": reg.get("prompt", f"Line up the pieces of {reg['name']}"), "description": reg["description"],
              "images": images, "payload": payload}
         if reg.get("supersedes"):
