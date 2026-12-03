@@ -502,8 +502,12 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
      is right, else the largest.
      A single tile cannot be misjoined, so the loop always ends; a single tile goes to the pair rounds.
      When his answer shows where it is wrong (the question's region, or bad-seam marks: `data.marks[].tiles`), pass
-     those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the trusted joins touching
+     those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the links touching
      them and leaves the rest whole (James, 2026-12-03). Don't keep a marked join because it scores well: he saw it wrong.
+     A fragment's links are all its neighbour pairs (layout or Stage, no diagonals), not only trusted joins: its
+     membership says its tiles are right together. So cutting a few `a-b` joins usually leaves it one fragment (the
+     `nan` rows still drop those offsets); a real cut needs a line across it. Breakdown finds the Stage mosaic in a
+     pair_rounds config naming the TSV, or `RESCUE_SECTION_DIR/Stage.mosaic`, and fills `stage_dist` from it.
   7. "Cut at marks and redo" (`approve_images` `cut`, or marks/lines on `needs work`; James, 2026-12-03, q000702):
      save the question (`curl <server>/api/questions/<qid>` or an `answers --context` line) and run
      `breakdown.py seams <tsv> fragments.json <answer.json>`. It cuts `data.cuts` (his marks' two nearest tiles and

@@ -21,13 +21,26 @@ split, no fragments.json yet: fragments = connected groups of trusted joins over
 split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
   ncc_at_layout) until no part holds more than half its tiles: a binary search for the bad seams. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
   misjoined.
+Links: a fragment's membership asserts its tiles are right among themselves (James grouped or placed them, or trust
+  joined them), so its links are every pair of its tiles that are neighbours: overlapping and not diagonal
+  (pair_rounds.adjacent_pairs) in the layout (the TSV's layout offsets) or in the Stage capture grid. Trusted-only
+  links lost every link James made: RC3 p001 (178 tiles seeded from his pair answers) fell into 83 pieces on a cut
+  of 3 joins (2026-12-03). A fragment whose tiles are not all linked before any cut (no Stage mosaic found and a
+  layout that does not hold them together) is not cut, and says so.
+Stage mosaic: the "stage" of a pair_rounds config in the TSV's or fragments.json's folder (or its parent) whose
+  "crosscheck" is this TSV, else RESCUE_SECTION_DIR/Stage.mosaic. It also fills stage_dist into TSVs older than the
+  column, as pair_rounds does, so trust is calibrated; without one, trust stays at the fixed MIN_NCC.
 split <name>:<tiles>: James showed where it is wrong (the tiles of the region the question showed, or the two
-  nearest tiles of each bad-seam mark, data.marks[].tiles). Only the trusted joins touching those tiles are cut: each
+  nearest tiles of each bad-seam mark, data.marks[].tiles). Only the links touching those tiles are cut: each
   listed tile becomes its own fragment and the rest of the fragment stays whole (it splits only where a listed tile
   was its one link). James, 2026-12-03 (Pending 108): "cut only the joins touching those tiles, leaving the rest of
   the body whole".
-split <name>:<a>-<b>,...: cut only those joins (tile pairs) inside the fragment; it splits where they were its only
-  links. Tile and join items can be mixed.
+split <name>:<a>-<b>,...: cut only those links (tile pairs) inside the fragment; it splits only where they
+  disconnect it. A few joins in a 2-D grid of tiles usually don't: it stays one fragment, and the ManualOffsets rows
+  "a b nan nan" still drop those offsets in Translate. A real cut needs a cut line across it (data.lines in a seams
+  answer). Tile and join items can be mixed.
+fragments.json written by another script may lack "next" (taken as the highest fragment number + 1), a fragment's
+  "status" (open) or "parent"; a fragment may be a bare tile list.
 seams: apply James's "where to cut" answer (approve_images "cut" or "needs work", James 2026-12-03, q000702; see the
   type's cut_convention). <answer.json> is the question as GET /api/questions/<id> returns it (latest answer) or one
   line of review_client.py answers --context. Joins cut: data.cuts (the page's resolution of his marks and lines),
@@ -52,9 +65,12 @@ not aligned -> repeat. fragments.json keeps each fragment's tiles, parent and hi
 from __future__ import annotations
 
 import csv
+import glob
 import itertools
 import json
+import math
 import os
+import re
 import sys
 from collections import defaultdict
 from typing import TYPE_CHECKING
@@ -69,6 +85,9 @@ MAX_PEAK_SHIFT = 96.0  # full-res px; peak and layout (or two joins' implied mov
 MIN_AGREEING = 2       # independent joins that must agree before a merge is proposed
 MAX_OVERLAP = 0.5      # overlap_frac (overlap px / a 255x255 ds16 tile) above this contradicts the capture
 LONG_MOVE_EXTRA = 1    # extra independent joins needed when the move is longer than a tile pitch
+TILE_PX = 255.0 * 16   # full-res tile side when no config gives it: crosscheck's overlap_frac tile (255 px at ds16)
+
+Box = tuple[float, float, float, float]  # minY, minX, maxY, maxX (full-res px), as pair_rounds.Box
 
 
 def read_joins(tsv: str) -> list[dict]:
@@ -142,19 +161,139 @@ def cut(tiles: list[int], joins: list[dict], cal: Calibration | None = None) -> 
     return [[t] for t in tiles]
 
 
-def cut_at(tiles: list[int], joins: list[dict], marked: set[int], cal: Calibration | None = None) -> list[list[int]]:
-    """Cut a fragment only at the trusted joins touching the *marked* tiles; largest part first."""
-    inside = set(tiles)
-    return components(inside, [(j["A"], j["B"]) for j in joins if j["A"] in inside and j["B"] in inside
-                               and trusted(j, cal) and j["A"] not in marked and j["B"] not in marked])
+def _existing(path: str, base: str) -> str | None:
+    """*path* as given when it exists, else relative to *base*, else None."""
+    for p in (path, os.path.join(base, path)):
+        if os.path.exists(p):
+            return p
+    return None
 
 
-def cut_joins(tiles: list[int], joins: list[dict], pairs: set[tuple[int, int]],
-              cal: Calibration | None = None) -> list[list[int]]:
-    """Cut a fragment only at the given joins (tile pairs, smaller id first); largest part first."""
+def find_stage(tsv: str, state_path: str) -> tuple[str | None, dict | None, str]:
+    """The section's Stage mosaic: (path, the config's "questions" or None, where it came from or why there is none).
+
+    A pair_rounds config in the TSV's folder, fragments.json's folder or its parent whose "crosscheck" is this TSV,
+    else RESCUE_SECTION_DIR/Stage.mosaic."""
+    folders: list[str] = []
+    for d in (os.path.dirname(os.path.abspath(tsv)), os.path.dirname(os.path.abspath(state_path))):
+        for f in (d, os.path.dirname(d)):
+            if f not in folders:
+                folders.append(f)
+    for folder in folders:
+        for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
+            if os.path.getsize(path) > 1 << 20:
+                continue
+            try:
+                with open(path, encoding="utf-8") as f:
+                    cfg = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not (isinstance(cfg, dict) and isinstance(cfg.get("stage"), str)
+                    and isinstance(cfg.get("crosscheck"), str)):
+                continue
+            named = _existing(cfg["crosscheck"], folder)
+            if named is None or not os.path.samefile(named, tsv):
+                continue
+            stage = _existing(cfg["stage"], folder)
+            if stage is None:
+                print(f"WARNING: {path} names Stage mosaic {cfg['stage']}, which does not exist")
+                continue
+            return stage, cfg.get("questions"), path
+    env = os.environ.get("RESCUE_SECTION_DIR")
+    if env and os.path.exists(os.path.join(env, "Stage.mosaic")):
+        return os.path.join(env, "Stage.mosaic"), None, "RESCUE_SECTION_DIR"
+    return None, None, (f"none (no pair_rounds config naming this TSV in {folders}; RESCUE_SECTION_DIR/Stage.mosaic "
+                        "not found)")
+
+
+def stage_boxes(tsv: str, state_path: str, tiles: set[int]) -> tuple[dict[int, Box] | None, tuple[float, float]]:
+    """Tile id -> Stage box (None without a Stage mosaic), and the full-res tile shape (the config's tile images,
+    else TILE_PX). Prints where the Stage mosaic came from."""
+    path, questions, where = find_stage(tsv, state_path)
+    shape = (TILE_PX, TILE_PX)
+    if path is None:
+        print(f"Stage mosaic: {where}")
+        return None, shape
+    import pair_rounds
+    if questions:
+        try:
+            shape = pair_rounds.tile_shape(questions, sorted(tiles))
+        except (SystemExit, KeyError, OSError):
+            pass
+    print(f"Stage mosaic: {path} (from {where}); tile {shape[0]:.0f} x {shape[1]:.0f} px")
+    return pair_rounds.load_boxes(path, shape), shape
+
+
+def load_section(tsv: str, state_path: str, need_stage: bool
+                 ) -> tuple[list[dict], Calibration, dict[int, Box] | None, tuple[float, float]]:
+    """The crosscheck rows, the trust rule, and (when needed, or to fill stage_dist into a TSV older than the column,
+    as pair_rounds does) the Stage boxes and tile shape."""
+    import calibrate
+    joins = read_joins(tsv)
+    lacks = any("stage_dist" not in j for j in joins)
+    stage, shape = None, (TILE_PX, TILE_PX)
+    if need_stage or lacks:
+        stage, shape = stage_boxes(tsv, state_path, {j["A"] for j in joins} | {j["B"] for j in joins})
+        if stage is not None and lacks:
+            calibrate.add_stage_dist(joins, {t: (b[0], b[1]) for t, b in stage.items()})
+            print("stage_dist filled from the Stage mosaic")
+    return joins, calibration(joins), stage, shape
+
+
+def fragment_links(tiles: list[int], joins: list[dict], stage: dict[int, Box] | None,
+                   shape: tuple[float, float]) -> set[tuple[int, int]]:
+    """A fragment's links: its tile pairs that are neighbours (overlapping, not diagonal: pair_rounds.adjacent_pairs)
+    in the layout (the TSV's layout offsets) or in the Stage capture grid; smaller id first."""
+    import pair_rounds
     inside = set(tiles)
-    return components(inside, [(j["A"], j["B"]) for j in joins if j["A"] in inside and j["B"] in inside
-                               and trusted(j, cal) and (min(j["A"], j["B"]), max(j["A"], j["B"])) not in pairs])
+    h, w = shape
+    links = set(pair_rounds.adjacent_pairs(stage, inside)) if stage else set()
+    for j in joins:
+        a, b = int(j["A"]), int(j["B"])
+        if a in inside and b in inside and (min(a, b), max(a, b)) not in links:
+            dy, dx = j["layout_dy"], j["layout_dx"]
+            if math.isfinite(dy) and math.isfinite(dx) and \
+                    pair_rounds.adjacent_pairs({a: (0.0, 0.0, h, w), b: (dy, dx, dy + h, dx + w)}, {a, b}):
+                links.add((min(a, b), max(a, b)))
+    return links
+
+
+def cut_links(tiles: list[int], links: set[tuple[int, int]], marked: set[int],
+              pairs: set[tuple[int, int]]) -> list[list[int]]:
+    """A fragment's parts once the links touching *marked* tiles and the *pairs* are removed; largest first."""
+    return components(set(tiles), [(a, b) for a, b in links
+                                   if a not in marked and b not in marked and (a, b) not in pairs])
+
+
+def load_state(path: str) -> dict:
+    """fragments.json, with what another script may leave out filled in: "next" (highest fragment number + 1), each
+    fragment's "status" (open) and "parent" (None); a bare tile list becomes {"tiles": [...]}."""
+    with open(path, encoding="utf-8") as f:
+        state = json.load(f)
+    frags = state.get("fragments") if isinstance(state, dict) else None
+    if not isinstance(frags, dict):
+        raise SystemExit(f'{path}: no "fragments" object (name -> {{"tiles": [...]}})')
+    for name, frag in frags.items():
+        if isinstance(frag, list):
+            frag = frags[name] = {"tiles": frag}
+        if not isinstance(frag, dict) or not isinstance(frag.get("tiles"), list):
+            raise SystemExit(f'{path}: fragment {name} has no "tiles" list')
+        frag["tiles"] = sorted(int(t) for t in frag["tiles"])
+        frag.setdefault("parent", None)
+        frag.setdefault("status", "open")
+    if not isinstance(state.get("next"), int):
+        nums = [int(m.group(1)) for m in (re.search(r"(\d+)$", k) for k in frags) if m]
+        state["next"] = max(nums, default=0) + 1
+    return state
+
+
+def add_fragment(state: dict, tiles: list[int], parent: str | None) -> str:
+    """Add an open fragment under the next free name f<NNN>; returns the name."""
+    while (name := f"f{state['next']:03d}") in state["fragments"]:
+        state["next"] += 1
+    state["next"] += 1
+    state["fragments"][name] = {"tiles": tiles, "parent": parent, "status": "open"}
+    return name
 
 
 def parse_target(arg: str) -> tuple[str, set[int] | None, set[tuple[int, int]]]:
@@ -181,23 +320,18 @@ def parse_target(arg: str) -> tuple[str, set[int] | None, set[tuple[int, int]]]:
 
 def split(tsv: str, state_path: str, names: list[str]) -> None:
     """Create fragments.json, or re-cut the named fragments James answered "not aligned" (at his tiles, if given)."""
-    joins = read_joins(tsv)
-    cal = calibration(joins)
+    targets = [parse_target(arg) for arg in names]
+    joins, cal, stage, shape = load_section(tsv, state_path, any(m is not None for _, m, _ in targets))
     if not os.path.exists(state_path):
         if names:
             raise SystemExit(f"{state_path} does not exist yet; run split without fragment names first")
         tiles = {j["A"] for j in joins} | {j["B"] for j in joins}
-        groups = components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j, cal)])
         state = {"next": 1, "fragments": {}}
-        for g in groups:
-            name = f"f{state['next']:03d}"
-            state["next"] += 1
-            state["fragments"][name] = {"tiles": g, "parent": None, "status": "open"}
+        for g in components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j, cal)]):
+            add_fragment(state, g, None)
     else:
-        with open(state_path, encoding="utf-8") as f:
-            state = json.load(f)
-        for arg in names:
-            name, marked, pairs = parse_target(arg)
+        state = load_state(state_path)
+        for name, marked, pairs in targets:
             frag = state["fragments"].get(name)
             if frag is None or frag["status"] != "open":
                 raise SystemExit(f"{name} is not an open fragment in {state_path}")
@@ -210,20 +344,28 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
                 outside = sorted((marked | {t for p in pairs for t in p}) - set(frag["tiles"]))
                 if outside:
                     raise SystemExit(f"{name} does not hold tiles {outside}")
-                parts = cut_at(frag["tiles"], joins, marked, cal)
-                if pairs:
-                    parts = [p for part in parts for p in cut_joins(part, joins, pairs, cal)]
-                    parts.sort(key=lambda g: (-len(g), g[0]))
+                links = fragment_links(frag["tiles"], joins, stage, shape)
+                whole = components(set(frag["tiles"]), list(links))
+                if len(whole) > 1:
+                    print(f"{name}: not cut. Its {len(frag['tiles'])} tiles are not all neighbours in the layout"
+                          f"{'' if stage else ' (and no Stage mosaic was found)'}: {len(whole)} groups before any cut,"
+                          f" largest {[len(g) for g in whole[:5]]}. Give breakdown the Stage mosaic (see the docstring)")
+                    continue
+                lone = sorted(p for p in pairs if p not in links)
+                if lone:
+                    print(f"{name}: {[f'{a}-{b}' for a, b in lone]} are not neighbours there; nothing to cut")
+                parts = cut_links(frag["tiles"], links, marked, pairs)
                 what = " and ".join(x for x in (f"tiles {sorted(marked)}" if marked else "",
                                                 f"joins {[f'{a}-{b}' for a, b in sorted(pairs)]}" if pairs else "") if x)
                 if len(parts) == 1:
                     print(f"{name}: cutting {what} leaves it connected; it stays one fragment")
+                    if pairs:
+                        print("  The ManualOffsets rows 'a b nan nan' for those joins still drop their offsets in "
+                              "Translate. A real cut needs a cut line across the fragment (data.lines in a seams answer).")
                     continue
                 frag["status"] = f"split at {what}"
             for g in parts:
-                child = f"f{state['next']:03d}"
-                state["next"] += 1
-                state["fragments"][child] = {"tiles": g, "parent": name, "status": "open"}
+                add_fragment(state, g, name)
     with open(state_path, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1)
     open_frags = {k: v for k, v in state["fragments"].items() if v["status"] == "open"}
@@ -304,8 +446,7 @@ def seams(tsv: str, state_path: str, answer_path: str) -> dict[str, list[str]]:
         return {}
     if not os.path.exists(state_path):
         split(tsv, state_path, [])
-    with open(state_path, encoding="utf-8") as f:
-        state = json.load(f)
+    state = load_state(state_path)
     owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
     targets: dict[str, list[str]] = defaultdict(list)
     qid = doc.get("id", "q?")
@@ -342,10 +483,8 @@ def tile_pitch(joins: list[dict]) -> float:
 
 def propose(tsv: str, state_path: str, out: str) -> None:
     """Merges of two fragments that at least MIN_AGREEING strong joins agree on, and none contradicts."""
-    joins = read_joins(tsv)
-    cal = calibration(joins)
-    with open(state_path, encoding="utf-8") as f:
-        state = json.load(f)
+    joins, cal, _, _ = load_section(tsv, state_path, False)
+    state = load_state(state_path)
     owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
     between = defaultdict(list)  # (fixed, moving) -> (implied move of `moving`, tile in fixed, tile in moving)
     pitch = tile_pitch(joins)

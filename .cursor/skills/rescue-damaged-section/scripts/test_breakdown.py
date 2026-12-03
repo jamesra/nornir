@@ -127,3 +127,58 @@ def test_mark_without_tile_centres_refused(grid):
     tmp_path, tsv, state, _ = grid
     with pytest.raises(SystemExit, match="no tile_centres"):
         breakdown.seams(tsv, state, answer(tmp_path, {}, {"marks": [{"point": [1, 1], "frame": "v9"}]}))
+
+
+# ---- a fragment's links are its neighbours, not only its trusted joins (RC3 p001, 2026-12-03) ----------------------
+PITCH = 3600.0  # capture pitch; tiles are breakdown.TILE_PX (4080) wide, so neighbours overlap by ~12%
+
+
+@pytest.fixture(autouse=True)
+def no_section_dir(monkeypatch):
+    """No Stage mosaic from the environment: the tests' links come from the TSV's layout alone."""
+    monkeypatch.delenv("RESCUE_SECTION_DIR", raising=False)
+
+
+@pytest.fixture
+def seeded(tmp_path):
+    """A 10x10 grid (tile r*10+c at [r, c] * PITCH) whose crosscheck joins are all weak (none trusted), with every
+    pair within two pitches (diagonals and non-overlapping pairs included), and a fragments.json written by another
+    script: one fragment p001 of all 100 tiles, no "next", no "status"."""
+    rows = ["\t".join(COLUMNS)]
+    for a in range(100):
+        for b in range(a + 1, 100):
+            dr, dc = b // 10 - a // 10, b % 10 - a % 10
+            if abs(dr) <= 2 and abs(dc) <= 2:
+                rows.append(f"{a}\t{b}\t0.2\t0\t0\t0.1\t0.2\t{dr * PITCH}\t{dc * PITCH}\t10\t10")
+    tsv = tmp_path / "seed.tsv"
+    tsv.write_text("\n".join(rows) + "\n", encoding="ascii")
+    state = tmp_path / "pairs" / "fragments_seed.json"
+    state.parent.mkdir()
+    state.write_text(json.dumps({"fragments": {"p001": {"tiles": list(range(100))}}, "marks": []}), encoding="utf-8")
+    return str(tsv), str(state)
+
+
+def test_seeded_fragment_stays_one_after_scattered_joins(seeded, capsys):
+    tsv, state = seeded
+    breakdown.split(tsv, state, ["p001:0-1,44-54,88-89"])
+    out = capsys.readouterr().out
+    assert "stays one fragment" in out and "ManualOffsets" in out
+    assert open_fragments(state) == {"p001": list(range(100))}
+
+
+def test_seeded_fragment_splits_along_a_full_line_of_joins(seeded):
+    tsv, state = seeded
+    line = ",".join(f"{r * 10 + 4}-{r * 10 + 5}" for r in range(10))  # every join across columns 4 | 5
+    breakdown.split(tsv, state, [f"p001:{line}"])
+    parts = sorted(open_fragments(state).values())
+    assert parts == [[r * 10 + c for r in range(10) for c in range(5)], [r * 10 + c for r in range(10) for c in range(5, 10)]]
+
+
+def test_fragments_json_without_next(seeded):
+    tsv, state = seeded
+    breakdown.split(tsv, state, ["p001:0"])  # a marked tile comes off alone; its neighbours keep the rest whole
+    frags = open_fragments(state)
+    assert sorted(frags.values(), key=len) == [[0], list(range(1, 100))]
+    with open(state, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert saved["next"] == 4 and set(frags) == {"f002", "f003"} and saved["fragments"]["p001"]["status"] != "open"

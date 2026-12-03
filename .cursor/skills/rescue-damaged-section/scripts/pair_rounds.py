@@ -188,7 +188,8 @@ def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None,
                    cal: calibrate.Calibration | None = None) -> list[list[int]]:
     """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins."""
     if fragments is not None:
-        groups = [[t for t in f["tiles"] if t in tiles] for f in fragments["fragments"].values() if f["status"] == "open"]
+        groups = [[t for t in f["tiles"] if t in tiles] for f in fragments["fragments"].values()
+                  if f.get("status", "open") == "open"]
         groups = [g for g in groups if g]
         seen = {t for g in groups for t in g}
         groups += [[t] for t in sorted(tiles - seen)]
