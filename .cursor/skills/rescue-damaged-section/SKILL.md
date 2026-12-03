@@ -317,7 +317,8 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
 - **Removal, groups and seam marks** (James, 2026-12-02): `image_overlap` answer `remove` = leave B's tiles out
   of the mosaic and never ask about them again; `layout_merge` `data.removed` = the same for those pieces;
   `data.groups` = pieces he joined (one fragment from now on; a group with a fixed piece joins that body);
-  `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there).
+  `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there);
+  on `layout_merge` answers each mark names its piece, point (start frame), at (saved layout) and nearest tiles.
 - **Disconnected parts always move on their own (hard rule)** (James, 2026-12-02: "I 100% need a rule that
   disconnected portions of a .mosaic (not overlapping layouts) are always movable independently in the views"):
   tiles that do not overlap the rest of their piece or body in the layout are a separate part, and every part is a
@@ -325,6 +326,12 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   (`scripts/mosaic_parts.py`): `layout_merge_batch.py` splits every piece and the fixed body into parts, and
   `piece_overlap_batch.py` sends a piece to `layout_merge_spec.json` instead of an image_overlap question when B or A
   has more than one part. Never post a question that moves several disconnected parts as one image.
+- **One layout question per section** (James, 2026-12-03: "There should only be one, with all accumulated layouts
+  that need manual alignment"; 1506 and 516 had 7 each): put every piece of a section that needs manual alignment
+  into a single `layout_merge` question (one region in `layout_merge_spec.json`, up to 200 pieces), superseding the
+  section's open layout and piece questions. A new round replaces that question; it never adds a second one beside
+  it. Single tiles or pairs that need a separate view (`image_overlap` against versions, prune) are not layout
+  questions and stay separate.
 - **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
   a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
   it as an instruction before applying the placement; it can change what the placement means.
