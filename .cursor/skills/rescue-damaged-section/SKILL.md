@@ -352,6 +352,9 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
      bad seams). In the next round's question all its parts are movable except one anchor: the part his note says
      is right, else the largest.
      A single tile cannot be misjoined, so the loop always ends; a single tile goes to an `image_overlap` question.
+     When his answer shows where it is wrong (the question's region, or bad-seam marks: `data.marks[].tiles`), pass
+     those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the trusted joins touching
+     them and leaves the rest whole (James, 2026-12-03). Don't keep a marked join because it scores well: he saw it wrong.
   Same rules for every section; report each round as open fragments, largest sizes and proposals accepted.
 - **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
   should never use grid for these question related to translating a tile into position"). `image_overlap`,

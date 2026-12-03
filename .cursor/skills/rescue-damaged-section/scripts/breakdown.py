@@ -4,7 +4,7 @@ break down the problem until we can start rebuilding, with as much automation he
 mistakes in these very difficult cases").
 
 usage:
-  breakdown.py split   <crosscheck.tsv> <fragments.json> [<fragment> ...]
+  breakdown.py split   <crosscheck.tsv> <fragments.json> [<fragment>[:<tile>,<tile>...] ...]
   breakdown.py propose <crosscheck.tsv> <fragments.json> <proposals.json>
 
 A join is a tile pair from crosscheck_pairs.py (scored at the layout being tested). It is TRUSTED when the NCC peak
@@ -17,6 +17,11 @@ split, no fragments.json yet: fragments = connected groups of trusted joins over
 split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
   ncc_at_layout) until no part holds more than half its tiles: a binary search for the bad seams. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
   misjoined.
+split <name>:<tiles>: James showed where it is wrong (the tiles of the region the question showed, or the two
+  nearest tiles of each bad-seam mark, data.marks[].tiles). Only the trusted joins touching those tiles are cut: each
+  listed tile becomes its own fragment and the rest of the fragment stays whole (it splits only where a listed tile
+  was its one link). James, 2026-12-03 (Pending 108): "cut only the joins touching those tiles, leaving the rest of
+  the body whole".
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
   least MIN_AGREEING independent joins (no tile shared between them, on either side) agree on that move within
@@ -100,8 +105,29 @@ def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
     return [[t] for t in tiles]
 
 
+def cut_at(tiles: list[int], joins: list[dict], marked: set[int]) -> list[list[int]]:
+    """Cut a fragment only at the trusted joins touching the *marked* tiles; largest part first."""
+    inside = set(tiles)
+    return components(inside, [(j["A"], j["B"]) for j in joins if j["A"] in inside and j["B"] in inside
+                               and trusted(j) and j["A"] not in marked and j["B"] not in marked])
+
+
+def parse_target(arg: str) -> tuple[str, set[int] | None]:
+    """'f002' -> ('f002', None); 'f002:55,56,87' -> ('f002', {55, 56, 87})."""
+    name, sep, rest = arg.partition(":")
+    if not sep:
+        return name, None
+    try:
+        marked = {int(t) for t in rest.split(",") if t.strip()}
+    except ValueError:
+        raise SystemExit(f"{arg}: tiles after ':' are tile numbers separated by commas") from None
+    if not marked:
+        raise SystemExit(f"{arg}: no tiles after ':'")
+    return name, marked
+
+
 def split(tsv: str, state_path: str, names: list[str]) -> None:
-    """Create fragments.json, or re-cut the named fragments James answered "not aligned"."""
+    """Create fragments.json, or re-cut the named fragments James answered "not aligned" (at his tiles, if given)."""
     joins = read_joins(tsv)
     if not os.path.exists(state_path):
         if names:
@@ -116,14 +142,26 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
     else:
         with open(state_path, encoding="utf-8") as f:
             state = json.load(f)
-        for name in names:
+        for arg in names:
+            name, marked = parse_target(arg)
             frag = state["fragments"].get(name)
             if frag is None or frag["status"] != "open":
                 raise SystemExit(f"{name} is not an open fragment in {state_path}")
             if len(frag["tiles"]) == 1:
                 raise SystemExit(f"{name} is a single tile; it cannot be misjoined. Ask where it goes instead.")
-            frag["status"] = "split (not aligned)"
-            for g in cut(frag["tiles"], joins):
+            if marked is None:
+                parts = cut(frag["tiles"], joins)
+                frag["status"] = "split (not aligned)"
+            else:
+                outside = sorted(marked - set(frag["tiles"]))
+                if outside:
+                    raise SystemExit(f"{name} does not hold tiles {outside}")
+                parts = cut_at(frag["tiles"], joins, marked)
+                if len(parts) == 1:
+                    print(f"{name}: no trusted join touches tiles {sorted(marked)}; it stays one fragment")
+                    continue
+                frag["status"] = f"split at tiles {sorted(marked)}"
+            for g in parts:
                 child = f"f{state['next']:03d}"
                 state["next"] += 1
                 state["fragments"][child] = {"tiles": g, "parent": name, "status": "open"}
