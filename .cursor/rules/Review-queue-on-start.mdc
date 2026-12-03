@@ -25,7 +25,7 @@ an earlier session (session-handoff).
    If rogue1 isn't reachable either, ask the Dispatcher to run step 2 for you. To mark answers applied from there,
    rewrite the batch's `withdraw.json` as `{"withdraw": [], "applied": {"by": "<session name>", "ids": [...], "note": "..."}}`.
 4. Act on the answered ones you have not applied yet. Placements are approximate: run `nudge_placement.py` first
-   (rescue-damaged-section skill, "Asking James questions"). Finalize a transform's questions once it is installed.
+   (review-service-questions skill, "What the answers mean"). Finalize a transform's questions once it is installed.
    Once an answer is acted on, mark it: `review_client.py applied "<session name>" <qid> ... --note "<what was done>"`,
    so no later session applies it twice. If James answers again, it comes back in `mine`.
    Tell the Dispatcher in one line what you picked up.

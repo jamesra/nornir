@@ -1,17 +1,139 @@
 ---
 name: rescue-damaged-section
 description: >-
-  Rebuild the mosaic of a damaged section (torn, folded, tissue moved so tiles stop overlapping)
-  without touching production until the result is proven: isolated copy, a prune that actually
-  drops blank tiles, translate and per-half grid refine, diagnostics that separate real
-  displacement from noise, then install and lock the result as the section's transforms in the
-  volume and re-assemble its images for manual registration in Pyre. Worked example: RC2 section
-  1240 ("bad tear in section", 2026-11-04). Use when a section's Translated/Grid mosaic has tiles
-  piled up or scattered, large dark folds or white tear regions, or the user asks to rescue a
-  damaged mosaic.
+  Repair the MOSAIC (.mosaic: the tile layout inside one section) of a damaged section (torn, folded,
+  misjoined, fragmented, tissue moved so tiles stop overlapping) without touching production until the
+  result is proven: triage checks, then a damage-type -> method -> tool table (placement-only fixes,
+  breakdown fragments, adjacent tile-pair rounds into ManualOffsets.csv and Translate), isolated copy,
+  prune, diagnostics that separate real displacement from noise, then install and lock the result and
+  re-assemble its images. Worked example: RC2 section 1240. Use when a section's Translated/Grid mosaic
+  has tiles piled up or scattered, misjoined blocks, large dark folds or white tear regions, or the user
+  asks to rescue a damaged mosaic. Not for section-to-section registration (.stos): that is the
+  repair-section-registration skill. Asking James on the review service: review-service-questions skill.
 ---
 
-# Rescue a damaged section's mosaic
+# Rescue a damaged section's mosaic (.mosaic)
+
+This skill fixes the tile layout inside one section. Registration between sections (`.stos`: a whole section rotated
+or folded against its neighbours, stale pairs after a repair, Pyre hand registration) is
+[repair-section-registration](../repair-section-registration/SKILL.md); James, 2026-12-03: "other than using phase
+correlation the overlap is less than one would expect". Questions for James go through
+[review-service-questions](../review-service-questions/SKILL.md); the mosaic-specific question rules are in "Review
+questions for mosaics" below. The build sessions' method reports behind the decision procedure are in
+[`references/method_reports.md`](references/method_reports.md).
+
+## Decision procedure (from the build sessions' method reports, 2026-12-03)
+
+James (2026-12-03) asked for repair to be "fairly algorithmic with a healthy toolset for various edge cases". Run the
+triage, pick the method from the table, and end every round with the same metrics.
+
+### 1. Triage: cheapest checks first
+
+1. **Corrupt or missing raw tiles.** ImportIDoc fails the whole section on one bad tile (RC2-v2: section 3 has 43
+   zlib-corrupt TIFs, section 19 one of 813, corrupt on backup1 too; RC3: 0-byte raw TIFs, 84 tiles rebuilt from 2022
+   Raw8). Read the import log before anything else; no helper here yet.
+2. **Tile sets dropped per stage** (Stage, Prune, Translated, Grid): "Check what was dropped at each stage" below. A
+   section that only lost a few tiles needs those put back, not a rescue.
+3. **Gain clip.** Clipped tiles from a gain over-correction are an import fault, not a placement one (RC3 1666: fixed
+   by TileGains in buildmanager `0eecd77`, then re-import; placement still open after that). Fix the import, then
+   triage again.
+4. **Whole-section rotation means a stos problem** (RC3 258: not misjoined, the whole section is rotated about 110°).
+   Hand it to [repair-section-registration](../repair-section-registration/SKILL.md); no mosaic repair.
+5. **Filter.** Set `RESCUE_FILTER` (Leveled or Quantized; below). A crushed (Quantized) section needs ds4 float means
+   of the tiles (QuantMean) for the crosscheck: on RC3-v2 874 that separated near pairs (0.64-0.78) from far pairs
+   (p95 0.4) where the ds16 codes did not. The QuantMean variant is RC3-v2's build2 script
+   (`/srv/docker/Logs/nornir-build/rescue/`), not yet in this folder.
+6. **Far-pair noise floor vs near pairs.** `crosscheck_pairs.py` + `crosscheck_summary.py` (step 4 below). When the
+   immediate neighbours' NCC at the layout does not separate from the far-pair p95, correlation cannot repair the
+   section: stop and flag it to James early (RC3 516: far p95 0.58, no method separated tissue from noise; James
+   called it unsalvageable and removed it from the metadata).
+7. **Stacking / Stage-pitch pile-up.** `tile_overlap_stats.py` on the layout against the section's own nominal
+   overlap (step 3 below), with the pitch taken from the Stage mosaic, never from a piled layout (RC3 1619: the 2022
+   layout piles tiles too, and a pitch taken from it was a dead end). Run it before building any question: on 1506, 12
+   of 14 kept marks sat where pieces were stacked. `breakdown.py` never trusts a join that stacks two tiles over half
+   of each other.
+
+### 2. Damage type -> method -> tool -> stop check
+
+All moves are placement-only on the Translated layout (James, 2026-11-20: no grid step in repairs).
+
+| Damage | Method | Tool | Stop check |
+|---|---|---|---|
+| Single tile off, its neighbours agree | neighbour-consensus rigid move (2+ agreeing neighbours), or an earlier layout's offset James says was right | `place_tiles.py diagnose` / `apply`; two-tile `image_overlap` when unsure | `seam_table.py`: no other seam of the tile worse |
+| Block misplaced (a confirmed placement breaks the tile's other strong seams) | move its breakdown fragment as a block; **never single-tile conflict moves** (515: 955 and 1170 kept breaking strong seams; fragment f010 931/955/975/989 moved +413,-152 took its 6 external seams from 0 to 0.53-0.94) | `breakdown.py split`, one `layout_merge_batch.py` question (at most 8 multi-tile pieces) | `seam_table.py` on the fragment's external seams |
+| Fragmented or misjoined (many fragments, loose tiles) | breakdown + adjacent-pair rounds | `breakdown.py`, `pair_rounds.py` -> `<OutputTransform>_ManualOffsets.csv` -> Translate | `pair_rounds.py status` "ready", then crosscheck |
+| Capture-column narrow-step gaps (RC1: stage step 2626-2695 px vs a ~3360 px pitch, every peak at the 5% minimum overlap, Grid packs the join 700-1200 px too tight) | ask 2-3 cross-join pairs plus 2-3 block ties on the review site first; cut only the gap edges and check connectivity: if the block stays connected, a rigid move would tear good joins | two-tile `image_overlap`; `block_split.py` (RC1's build2 script, not in this folder) | James's pairs: on RC1 all were correct as installed, no move |
+| Tear with no shared tissue (loose pieces across a tear) | James's placement, or placement from the adjacent sections (147, 825) | `piece_overlap_batch.py` / `layout_merge_batch.py`; **adjacent-section placement tool not built yet** | James's answer; crosscheck |
+| Prune wrong (blank tiles in, live tiles out; translate piles tiles) | re-prune (step 2 below), or a `prune` question | `prune_check.py`, `rebuild_leveled_tiles.py` | Prune mosaic = "score >= cutoff"; `tile_overlap_stats.py` |
+| Holes from tiles correlation could not place | put them back where neighbours agree | `replace_tiles.py plus` / `solve`, `fill_gaps.py`, `islands.py` | crosscheck; no unconfirmed fill tiles |
+| Grid refine "converged" with large max vertex moves (850: mean displacement converged while max vertex moves were 59-85 px) | flag it; choose per seam between the old and the repaired layout | `seam_table.py` on both mosaics; per-seam questions | the seams where the old layout beat the repair are fixed |
+
+### 3. Every round ends with crosscheck + hole-area metric
+
+After every applied answer set, install or Translate rerun: `crosscheck_pairs.py` + `crosscheck_summary.py` on the new
+layout, and the interior hole area (uncovered ds16 px inside the tissue; 515 went from 123k to 276k, which then had to
+be checked as true gaps or not). No hole-area script here yet. Report both with the round.
+
+### 4. Ranking methods
+
+Compute is cheap (crosscheck of ~1800 tiles 2.5 min, `layout_merge_batch.py` 1-3 min); James's attention is the cost.
+Rank methods, and judge a round, by:
+1. James's attention: answers asked, and question churn (superseded or withdrawn questions: 147 had 19 answered and 55
+   superseded, 515 24 answered and ~110 superseded, mostly from wrong question formats);
+2. reruns (installs, Translate runs);
+3. accuracy (seam and crosscheck metrics, hole area);
+4. compute.
+
+Lessons that follow (method reports):
+- Classify flagged pairs as aligned / local fix / cross-tear before asking James; most "misplaced" pairs (far peak
+  over 640 px) are false peaks on repeating texture or seams across tears. Cross-tear needs his placement, not a
+  solver.
+- One region per question with all its related pieces (half a region let him stack pieces; 825's r2 and r3 as
+  separate questions put 11 pairs on the same body tiles). Go straight to breakdown from Translated.
+- Relaxation (Translate with the ManualOffsets) after each manual round.
+- Measure before captioning an image (147's black blocks were uncovered gaps, not dark tiles).
+- Check each candidate mosaic against its `annotation_transfer/Grid_new.mosaic` SHA before calling it the repair
+  (75 and 510 had the wrong version picked once).
+
+## Toolset
+
+Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and `RESCUE_FILTER` set). Stos scripts
+(`rebrute_pairs.py`, `score_stos.py`, `pose_check.py`, `similarity.py`) moved to repair-section-registration.
+
+| Script | Purpose | When |
+|---|---|---|
+| `rescue_images.py` | which filter to read and how (Leveled vs crushed Quantized) | imported by the others |
+| `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16) -> TSV | triage; end of every round |
+| `crosscheck_summary.py` | median NCC at layout, poor edges, misplaced pairs, culprit tiles | after each crosscheck |
+| `tile_overlap_stats.py` | pairs overlapping > 15/25/50/90% | stacking check; after Translate |
+| `prune_check.py` | Prune mosaic vs scores, flat tiles kept, old vs new prune | prune step |
+| `rebuild_leveled_tiles.py` | Leveled tiles for tiles the old prune dropped | before translate/install |
+| `retranslate.py` | Translate on the isolated copy with a report | after prune; after ManualOffsets |
+| `place_tiles.py` | per-neighbour corrections; rigid group moves with the rest pinned | single tile off |
+| `seam_table.py` | seam NCC before/after for a tile set | hard check of every move |
+| `replace_tiles.py` | `plus` (add missing Prune tiles) and `solve` (re-place suspects above the noise floor) | full poor-edge check |
+| `islands.py` | wide search for unresolved tiles; islands laid out below the section | after `solve` |
+| `fill_gaps.py` | fill interior holes with tiles at their `plus` place | holes inside tissue |
+| `rotation_study.py` | detection-only rotation check for loose tiles (log-polar) | pass 2 study |
+| `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment | misjoined sections |
+| `mosaic_parts.py` | connected parts of a layout (disconnected parts move on their own) | used by the builders |
+| `pair_rounds.py` | adjacent tile-pair rounds -> ManualOffsets.csv | fragmented or misjoined sections |
+| `layout_merge_batch.py` | `layout_merge` questions (at most 8 multi-tile pieces) | a few fragments |
+| `piece_overlap_batch.py` | `image_overlap` questions placing a piece on the main body | one piece |
+| `tile_place_frames.py`, `render_context.py` | candidate frames and neighbourhood renders for "where does this tile go?" | `approve_images` questions |
+| `review_page.py` | before/now/fixed seam review page | static review aid |
+| `pyre_merge_pack.py` | per-piece images and identity `.stos` for Pyre | legacy; James rejected Pyre for placement |
+| `refine_half.py`, `refine_mosaic.py` | grid refine of one half / a whole translated mosaic | rebuild the Grid after placement |
+| `assemble_mosaic.py` | assemble a mosaic of the copy to PNG | before/after images |
+| `detect_white_stripe.py` | screen sections for the white-stripe seam | triage of a volume |
+| `remap_mosaic_points.py` | map annotation points old -> new mosaic | annotation transfer map |
+| `install_rescue.py` | install and lock Translated/Grid (anchor, checks) | install |
+| `backup_section.sh` | back up one section's channel before an install | install into a mirror |
+| `remap_entry.py` | add a section to the batch annotation-remap folder | after every install |
+| `review_kit/` (`review_client.py`, `build_questions.py`, `nudge_placement.py`, `envelope.py`) | review service client and builders | see review-service-questions |
+| `test_breakdown.py`, `test_layout_merge_batch.py`, `test_pair_rounds.py` | tests | after editing those scripts |
+
+## Setup
 
 Everything up to **Install** happens on an isolated copy under `C:\Temp\Nornir\<section>_retranslate\`.
 Nothing in the volume changes until the result is proven and backed up. The standing rules apply:
@@ -211,7 +333,8 @@ be registered by correlation**; plan on a manual merge in Pyre.
 9. **After install.** `ChannelToVolume_Untranslated` / `ChannelToVolume` and the section's stos files were
    built from the old Grid and are stale. Do not run `MosaicToVolume` or later steps blindly: they rewrite
    `ChannelToVolume.mosaic`. The user merges the two halves and registers the section to its neighbours in
-   Pyre; slice-to-volume follows from that.
+   Pyre; slice-to-volume follows from that. Re-registering the section to its neighbours (stale pairs, hand fixes in
+   `Grid32/Manual`, scoring poses) is [repair-section-registration](../repair-section-registration/SKILL.md).
 
 ## Placement-only fixes and Pyre merge packs (user, 2026-11-20: no grid step in repairs)
 
@@ -223,7 +346,9 @@ be registered by correlation**; plan on a manual merge in Pyre.
   large one from the per-tile displacement (new minus old) relative to each side of the crack.
 - `scripts/pyre_merge_pack.py <layout> 8 <out> pieceB=<tiles> ...` writes main.png and one image per loose piece on one
   canvas (mosaic origin, as Assemble draws), masks, and an identity rigid `.stos` per piece, for the user to align in
-  Pyre. Pieces across a tear (no correlation) go here instead of being moved by guess.
+  Pyre. Pieces across a tear (no correlation) go here instead of being moved by guess. For questions to James this is
+  superseded: James rejected Pyre for placement (515), and a tile or fragment inside one mosaic is an `image_overlap`
+  or `layout_merge` question, never Pyre (James, 2026-12-02, q000280; review-service-questions).
 - Sections whose Grid names a Translated_Prune node the channel lacks (510, 1034): `install_rescue.py
   --create-translated-node` adds it (input Prune).
 - `remap_mosaic_points.py` needs `NORNIR_COMPUTATIONAL_LIBRARY=numpy` (on CuPy, `mosaic_remap` hits an implicit
@@ -257,28 +382,21 @@ be registered by correlation**; plan on a manual merge in Pyre.
 9. `remap_entry.py <batch remap folder> /storage4/RC2 $V <N> "<note>"`, notes in the section's `REVIEW.md`, review
    page with `review_page.py <spec.json>` under `/storage4/MosaicRecovery/RC2/<N>/` (served as
    http://rogue1.codepharm.net/MosaicRecovery/RC2/<N>/...), then report: sha, backup path, review URL.
+10. Re-register the section's pairs to its neighbours, then SliceToVolume:
+    [repair-section-registration](../repair-section-registration/SKILL.md).
 
-## Asking James questions: the review service (2026-12-01)
+## Review questions for mosaics
 
-James: "If you want me to consider only specific tiles instead of the entire mini-mosaic, just have a version with
-only those two tiles." Put every question for James that needs images or a click on the review service instead of a
-static page answered in chat:
-- an internal-only container on the workstation, http://192.168.0.6:8097/ (LAN and VPN; `review.codepharm.net` once
-  it resolves);
-- formats, types and API: `nornir-docker/review-kit/README.md`.
+How to ask James, the question types, what each answer means, nudging placements, and the build / submit / answers /
+applied / finalize procedure: [review-service-questions](../review-service-questions/SKILL.md). The rules below are
+specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, are in
+[repair-section-registration](../repair-section-registration/SKILL.md).
 
-Question types:
-- `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
-- `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
-- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker (small
-  questions only: at most 8 movable pieces of several tiles each; see "Adjacent-pair rounds" below);
-- `choose_one` (yes/no by default);
-- `task` (hand work in Pyre);
-- `prune` (which tiles to keep).
-
-Which type for a tile question (James, 2026-12-01: "I need to see the tiles to decide"; the service refuses a
-`choose_one` about tiles or a mosaic without images):
-- **How two tiles overlap** (one seam): `image_overlap` with `versions` (one per candidate offset) and `hires`.
+- **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
+  should never use grid for these question related to translating a tile into position"). `image_overlap`,
+  `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with
+  `Translated_*.mosaic`), so every tile is one rigid piece. Apply the answer as a rigid move of those tiles in the
+  Translated layout, then re-run refine to rebuild the Grid.
 - **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
   right**, and only a few multi-tile fragments are involved (at most 8 movable, no single tiles; anything bigger goes
   to adjacent-pair rounds below): `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
@@ -292,16 +410,8 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin. It refuses a region with
   more than 8 movable pieces or any single-tile movable piece (after splitting disconnected parts) and points to
   `pair_rounds.py`.
-- **Where one tile goes among its neighbours** (the tiles underneath agree; several candidate places): `approve_images`, one frame per candidate,
-  label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
-  region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
-  colour (tile green, neighbours magenta, added) with its outline, so gaps and overlaps show as uncoloured or
-  bright strips. Add `metrics` (e.g. NCC per neighbour seam) for each candidate.
-  Add `place` {a: the neighbourhood without the tile, b: the tile} so "None fits: place it myself" opens a
-  placement; its `placed` answer is B's origin in A's frame. Other answers: `mismerge` (the tile fits partly in
-  each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
-  [y, x] in that frame), `more` (show the next candidates as a follow-up with `parent`), `none fits`.
-- **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+- **Place one piece on the main body** (one tile or a fragment): `image_overlap` (rules in the shared skill);
+  builder `scripts/piece_overlap_batch.py <spec.json>`.
 - **Which tiles a section keeps** (prune; James, 2026-12-02, q000232: a prune question is its own type): `prune`.
   `tiles` = every Stage tile {id, x, y, w, h in full-res stage px, score from PruneScores, image = its Quantized
   016 tile}, or one `layout` image of the whole Stage under them; `presets` = the candidate sets (legacy, current
@@ -309,20 +419,6 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   histogram and taps tiles to toggle them. The answer `kept` gives `data.kept` (the final tile ids), `threshold`
   (null after a preset without one), `preset` and `toggled` (ids he set by hand). Install that tile set as the
   section's prune result and re-run from there; never compose tile sets in `approve_images` frames.
-- **Place a tile, or a rigid fragment of tiles, inside one mosaic**: `image_overlap`, never Pyre (James,
-  2026-12-02, on q000280: "I should not be asked to use pyre to register a single tile"). `a` = the main body
-  around it, `b` = the tile or fragment (a PNG transparent outside its tiles), `start` = where the mosaic has it
-  now, `allow: ["translate"]` (add "rotate" only if the piece really turned), `hires` copies. `placed` gives B's
-  origin in A's frame. Pyre is for section pairs (`.stos`) only. Give each frame `tiles` (A: a count, B: the
-  tile ids) so the page knows which side holds several tiles.
-  **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
-  each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
-  with the breakdown loop below, never with an ad hoc re-translate.
-- **Removal, groups and seam marks** (James, 2026-12-02): `image_overlap` answer `remove` = leave B's tiles out
-  of the mosaic and never ask about them again; `layout_merge` `data.removed` = the same for those pieces;
-  `data.groups` = pieces he joined (one fragment from now on; a group with a fixed piece joins that body);
-  `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there);
-  on `layout_merge` answers each mark names its piece, point (start frame), at (saved layout) and nearest tiles.
 - **Disconnected parts always move on their own (hard rule)** (James, 2026-12-02: "I 100% need a rule that
   disconnected portions of a .mosaic (not overlapping layouts) are always movable independently in the views"):
   tiles that do not overlap the rest of their piece or body in the layout are a separate part, and every part is a
@@ -359,9 +455,6 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   A boundary counts as linked only when its placed pairs agree (within 150 px, after the layout offset); a
   disagreeing one gets another pair. Groups with nothing left to ask are listed as stuck: prune or remove them, or one
   small `layout_merge` question if they are multi-tile.
-- **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
-  a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
-  it as an instruction before applying the placement; it can change what the placement means.
 - **Breakdown loop for misjoined sections** (James, 2026-12-02: "a consistent approach, one that continues to break
   down the problem until we can start rebuilding, with as much automation help as possible without introducing
   mistakes"). `scripts/breakdown.py` (rules in its docstring):
@@ -386,31 +479,6 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
      those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the trusted joins touching
      them and leaves the rest whole (James, 2026-12-03). Don't keep a marked join because it scores well: he saw it wrong.
   Same rules for every section; report each round as open fragments, largest sizes and proposals accepted.
-- **Tile placement questions use the translated layout, never Grid** (James, 2026-12-02, q000410/q000411: "We
-  should never use grid for these question related to translating a tile into position"). `image_overlap`,
-  `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with
-  `Translated_*.mosaic`), so every tile is one rigid piece. Apply the answer as a rigid move of those tiles in the
-  Translated layout, then re-run refine to rebuild the Grid.
-- **Register a section pair by hand in Pyre** (James, 2026-12-01, items 96/97): a `task` (instructions: what to
-  fix) with `"pyre": {"file": "<local .stos>"}` in the batch; `review_client.py submit` names the images and
-  masks by the volume's web address (Y:\Volumes and /storage4 on rogue1, storage2 Data\Volumes on its https) and
-  uploads only the `.stos` text. Never upload images as blobs for a registration (James, 2026-12-02: "Lets not use
-  blob images for manual stos registrations"); the server refuses them. Nor the **Blob filter's** images (James,
-  2026-12-03, q000319): use Leveled or Quantized with their masks unless he asks for Blob; the server refuses
-  `_Blob` / `/Blob/` image names in pyre questions. The page's **Open in Pyre** downloads them into Pyre (1.8.16+), and **File > Submit to Review**
-  answers `registered` with the `.stos`. Write it back with your own paths:
-  `review_client.py stos-answer <qid> <StosGroup>/Manual/<name>.stos`, then re-run the pipeline. Use the section's
-  Leveled or Quantized images with their Assemble masks (Stos-overlay-contrast rule), at a downsample small enough
-  to download, from where the volume's web server serves them. From build2 (relay): leave the `.stos` in its storage2 folder with its
-  relative image lines and give `"pyre": {"stos": {"url": "https://storage2.connectomes.pitt.edu/claude-transfer/<topic>/.../x.stos"}}`;
-  the answer's `.stos` keeps those relative lines. Never a drive or UNC path: James's PC opens only web addresses
-  (2026-12-02; for volume data the volume's address is in its about.xml or the identity server). The old
-  `payload.pyre_stos` path link does not work from his PC; don't use it.
-
-How to ask (James, 2026-12-01):
-- **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
-  give me the most likely pair to be correct, and if that isn't enough information expand the search." Ask about
-  the tile with its best candidate (and the installed place); add candidates only after a `more` answer.
 - **After a `mismerge` answer** (James, 2026-12-02: "I'd like a follow up where I manually place the overlapping
   tiles, then you generate a new translate layout. While this is happening, remove other questions I have not
   answered that are likely involved in the mis-merge and will possibly be fixed by the new layout."):
@@ -424,65 +492,6 @@ How to ask (James, 2026-12-01):
   2. Withdraw the open questions in that region that the new layout will redo, and say which ones in the follow-ups'
      description.
   3. Re-translate with his placements fixed. Then ask again about the region's seams on the new layout.
-- **Per seam before the whole result:** "Ask me about all the seams that got worse individually so I can look at
-  tile placement. Also ask about any tiles you have concerns about." Ask one `image_overlap` per seam that got worse
-  (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
-
-Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
-`owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
-
-1. Tile pairs: write a spec (format in the docstring of `scripts/review_kit/build_questions.py`):
-   - `out` is a new scratch folder;
-   - `tile_image` is a Leveled pyramid level such as `.../Leveled/TilePyramid/004/{tile:03d}.png` with `image_ds: 4`;
-   - `mosaics` names the layouts you compare by label;
-   - each question gives `a`, `b`, `start` and/or `versions`, and a `description`.
-
-   `python scripts/review_kit/build_questions.py <spec.json>` writes `batch.json` and the tile JPEGs. Mosaic offsets
-   come from `crosscheck_pairs.expected_offset`, so Grid tiles are right.
-2. Submit:
-   - From the workstation or the RC2 dev container:
-     `python scripts/review_kit/review_client.py submit <out>`. It prints the question URLs and a `/next` link for
-     the project; send those to the Dispatcher.
-   - From build2 (can't reach the container):
-     1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
-     2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
-        or `<batch>.error.txt`.
-3. Answers:
-   - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
-     verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
-   - For `placed`, move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset
-     (B's image origin in A's image frame, full-res px `[dy, dx]`).
-     James's placement is approximate (2026-12-01): first run `review_kit/nudge_placement.py <id>`. It moves the
-     placement to the best masked-NCC score within 3 x `data.precision` px (3 screen px), but only when the gain
-     beats the noise floor `min_gain` = max(0.005, 0.05 x (1 - NCC at his placement)). Otherwise, or when the best is
-     at the search edge, `advice` says keep his placement. Use `nudged`, and report the move, both scores, `gain`
-     and `min_gain`.
-   - `version` names the right version.
-   - A `closeup` answer asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up
-     question with `parent` set to the question id.
-   - After acting on an answer: `review_client.py applied "<session name>" <qid> --note "<what was done>"`. `mine`
-     then hides it until James answers again. `answers --context` gives each answer with its question's payload
-     (A's frame, piece starts and layout origins), so it can be applied without the batch folder.
-4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name> --sections <section>`. This removes the
-   answered questions about it. Answered questions are removed after 7 days anyway; open ones never expire.
-
-The v1 static question sets were retired on 2026-12-02 (James, item 113); every question goes through the service.
-
-## Re-registering a repaired section to its neighbours (RC2-mirror, 2026-11-21: 1034, 510)
-
-- Only the repaired sections' own pairs go stale (they are never controls). `scripts/rebrute_pairs.py <vol> check`
-  lists them; `run <mapped>:<control> ...` re-runs masked StosBrute64 for just those pairs (AlignSections would redo
-  every stale pair, including sections still waiting on Pyre merges). Leave `AngleSearchRange` None: an empty string
-  restricted the search and gave a wrong 110-degree pose.
-- Then `RefineSectionAlignment ... -MappedSections <list>` for Grid32 (CellArea 512, Spacing 384) and Grid16 (from
-  Grid 32; CellArea 256, Spacing 192), as RC2's 2026-09 runs did.
-- **Check `Grid32/Manual/` first.** A hand fix there always wins (the refine skips the pair), and it is in the OLD
-  mosaic frame. `scripts/pose_check.py` carries it through the old->new tile mapping and compares any pose against
-  it; `--write-carried` writes the carried fix. If the repair barely moved the frame (1034: 0.3 ds32 px) the fix still
-  applies; if it moved (510, re-translated), propose the carried file to James before replacing his Manual file.
-- Score with `scripts/score_stos.py` (Leveled + Assemble masks, high-passed and stretched over tissue, per the
-  Stos-overlay-contrast rule), old .stos on the old images from the section backup vs new on new, and look at a
-  full-resolution centre crop of the overlays: ds64 brute scores are near zero and cannot rank poses.
 
 ## Check what was dropped at each stage
 

@@ -88,7 +88,9 @@ Full catalog: [`.cursor/skills/README.md`](.cursor/skills/README.md).
 | [nornir-review-issue-fixing](.cursor/skills/nornir-review-issue-fixing/SKILL.md) | Working the bug-review queue end to end |
 | [nornir-improve-loop](.cursor/skills/nornir-improve-loop/SKILL.md) | Only when the user launches it: timed improvement loop over the monorepo, incl. the XML-to-SQLite metadata port |
 | [session-handoff](.cursor/skills/session-handoff/SKILL.md) | Replacing an earlier session (restart, handover): read its transcript cheaply, find its commands, files and pending items |
-| [rescue-damaged-section](.cursor/skills/rescue-damaged-section/SKILL.md) | A torn/folded section's mosaic is wrong: isolated-copy prune, re-translate, per-half grid refine, diagnostics, then install, lock and re-assemble for Pyre (worked example: RC2 1240) |
+| [rescue-damaged-section](.cursor/skills/rescue-damaged-section/SKILL.md) | A section's mosaic (`.mosaic`) is wrong (torn, folded, misjoined, fragmented): triage, damage-type method table, placement fixes, breakdown and tile-pair rounds, then install, lock and re-assemble (worked example: RC2 1240) |
+| [repair-section-registration](.cursor/skills/repair-section-registration/SKILL.md) | A section pair's registration (`.stos`) is wrong or stale: re-register only stale pairs, Manual hand fixes, pose_check/score_stos, James's Pyre or web placement |
+| [review-service-questions](.cursor/skills/review-service-questions/SKILL.md) | Asking James questions with images on the review service, and reading and applying his answers |
 | [nornir-serial-batched-primitives](.cursor/skills/nornir-serial-batched-primitives/SKILL.md) | Serial/batched registration verification |
 | [refine-grid-trust-review](.cursor/skills/refine-grid-trust-review/SKILL.md) | Trust-question review of refine-grid gates and mesh membership |
 | [pyre-stos-rigid-transform-ui](.cursor/skills/pyre-stos-rigid-transform-ui/SKILL.md) | Pyre STOS rigid UI semantics |

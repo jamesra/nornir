@@ -1,4 +1,4 @@
-"""The page's placement formula and nornir's CenteredSimilarity2DTransform agree (review_kit/similarity.py)."""
+"""The page's placement formula and nornir's CenteredSimilarity2DTransform agree (similarity.py)."""
 from __future__ import annotations
 
 import math

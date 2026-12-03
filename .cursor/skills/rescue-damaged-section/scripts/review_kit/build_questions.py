@@ -4,7 +4,7 @@ usage: build_questions.py <spec.json>
 
 Writes <out>/batch.json plus one JPEG per tile. Submit it with review_client.py submit <out> (workstation, RC2
 container), or copy the folder to the storage2 relay inbox and write READY last (build2); see the
-rescue-damaged-section skill, "Asking James about tile pairs".
+review-service-questions skill, "Procedure".
 
 spec:
 {

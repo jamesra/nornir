@@ -7,8 +7,8 @@ Each candidate is the tile moved rigidly by (DY, DX) full-res px from where <lay
 frame shows the same window (covering all candidates plus --margin) at the same downsample: the other tiles of the
 layout in magenta, the tile at that candidate place in green, added, with the tile's outline in yellow; gaps stay
 black and overlaps turn white. For each candidate the tile's seam NCCs are measured (seam_table, ds16) and written
-to <out>/metrics.json together with frames.json (label, file). The rescue-damaged-section skill ("Which type for a
-tile question") describes how to post them. RESCUE_SECTION_DIR as for the other scripts.
+to <out>/metrics.json together with frames.json (label, file). The review-service-questions skill ("Which type for
+which question") describes how to post them. RESCUE_SECTION_DIR as for the other scripts.
 """
 import argparse
 import json

@@ -1,0 +1,143 @@
+---
+name: review-service-questions
+description: >-
+  Ask James questions on the review service (review-kit, http://192.168.0.6:8097): the question types, which type
+  for which question, how to ask (one tile at a time, per seam before the whole result, notes come with every
+  answer), and the build / submit / relay / answers / nudge / applied / finalize procedure, with the project and goal
+  rules. Shared by the mosaic repair skill (rescue-damaged-section) and the section-registration repair skill
+  (repair-section-registration); each keeps its own domain-specific question rules. Use whenever a question for
+  James needs images or a click, or when reading and applying his answers.
+---
+
+# Asking James questions: the review service (2026-12-01)
+
+James: "If you want me to consider only specific tiles instead of the entire mini-mosaic, just have a version with
+only those two tiles." Put every question for James that needs images or a click on the review service instead of a
+static page answered in chat:
+- an internal-only container on the workstation, http://192.168.0.6:8097/ (LAN and VPN; `review.codepharm.net` once
+  it resolves);
+- formats, types and API: `nornir-docker/review-kit/README.md`.
+
+The v1 static question sets were retired on 2026-12-02 (James, item 113); every question goes through the service.
+Checking your answered and open questions when a session starts is the
+[Review-queue-on-start](../../rules/Review-queue-on-start.mdc) rule.
+
+**Scripts.** The client and builders live with the mosaic skill, in
+[`../rescue-damaged-section/scripts/review_kit/`](../rescue-damaged-section/scripts/review_kit/): `review_client.py`
+(submit, answers, mine, applied, status, withdraw, finalize, pyre-stos, stos-answer), `build_questions.py` (tile-pair
+batches), `nudge_placement.py`, `envelope.py` (the question envelope the builders share). The paths below are from
+the repo root, `RK=.cursor/skills/rescue-damaged-section/scripts/review_kit`. The page-to-nornir transform converter
+for section pairs (`similarity.py`) is in [repair-section-registration](../repair-section-registration/SKILL.md).
+
+**Domain rules live with the repair skills.** Mosaic questions (`layout_merge`, disconnected parts, one layout
+question per section, adjacent-pair rounds, the breakdown loop, `prune`, translated layout never Grid, the mismerge
+follow-up): [rescue-damaged-section](../rescue-damaged-section/SKILL.md), "Review questions for mosaics". Section-pair
+questions (the Pyre `task`, section-pair `image_overlap` with rotation and scale):
+[repair-section-registration](../repair-section-registration/SKILL.md), "Review questions for section pairs".
+
+## Question types
+
+- `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
+- `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
+- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker (small
+  questions only: at most 8 movable pieces of several tiles each; rules in the mosaic skill);
+- `choose_one` (yes/no by default);
+- `task` (hand work in Pyre);
+- `prune` (which tiles to keep; rules in the mosaic skill).
+
+## Which type for which question
+
+James, 2026-12-01: "I need to see the tiles to decide"; the service refuses a `choose_one` about tiles or a mosaic
+without images.
+- **How two tiles overlap** (one seam): `image_overlap` with `versions` (one per candidate offset) and `hires`.
+- **A tile fits partly in each candidate place, or two layouts are each partly right**, with only a few multi-tile
+  fragments: `layout_merge` (mosaic skill). Anything bigger, and any single loose tile: adjacent-pair rounds (mosaic
+  skill).
+- **Where one tile goes among its neighbours** (the tiles underneath agree; several candidate places): `approve_images`, one frame per candidate,
+  label = the candidate ("repair place", "2015 place"), `choices` = the same labels. Each frame renders the same
+  region at the same `ds` (so flicker lines up): the neighbours, plus the tile at that candidate place drawn in
+  colour (tile green, neighbours magenta, added) with its outline, so gaps and overlaps show as uncoloured or
+  bright strips (`../rescue-damaged-section/scripts/tile_place_frames.py`). Add `metrics` (e.g. NCC per neighbour
+  seam) for each candidate.
+  Add `place` {a: the neighbourhood without the tile, b: the tile} so "None fits: place it myself" opens a
+  placement; its `placed` answer is B's origin in A's frame. Other answers: `mismerge` (the tile fits partly in
+  each place, so the tiles underneath are mis-merged; `data.marks` are the seams he tapped as wrong, full-res
+  [y, x] in that frame; follow-up procedure in the mosaic skill), `more` (show the next candidates as a follow-up
+  with `parent`), `none fits`.
+- **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
+- **Which tiles a section keeps**: `prune` (James, 2026-12-02, q000232: a prune question is its own type; payload and
+  answer in the mosaic skill).
+- **Place a tile, or a rigid fragment of tiles, inside one mosaic**: `image_overlap`, never Pyre (James,
+  2026-12-02, on q000280: "I should not be asked to use pyre to register a single tile"). `a` = the main body
+  around it, `b` = the tile or fragment (a PNG transparent outside its tiles), `start` = where the mosaic has it
+  now, `allow: ["translate"]` (add "rotate" only if the piece really turned), `hires` copies. `placed` gives B's
+  origin in A's frame. Pyre is for section pairs (`.stos`) only. Give each frame `tiles` (A: a count, B: the
+  tile ids) so the page knows which side holds several tiles.
+- **Register a section pair** (`.stos`): a `task` with `pyre`, or a section-pair `image_overlap` with rotation and
+  scale; both in [repair-section-registration](../repair-section-registration/SKILL.md).
+
+## What the answers mean
+
+- **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
+  a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
+  it as an instruction before applying the placement; it can change what the placement means.
+- `placed`: move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset (B's
+  image origin in A's image frame, full-res px `[dy, dx]`). James's placement is approximate (2026-12-01): first run
+  `$RK/nudge_placement.py <id>`. It moves the placement to the best masked-NCC score within 3 x `data.precision` px
+  (3 screen px), but only when the gain beats the noise floor `min_gain` = max(0.005, 0.05 x (1 - NCC at his
+  placement)). Otherwise, or when the best is at the search edge, `advice` says keep his placement. Use `nudged`,
+  and report the move, both scores, `gain` and `min_gain`. With rotation or scale (section pairs), convert with
+  `similarity.py` (repair-section-registration).
+- `version` names the right version.
+- `closeup` asks you for a closer view at `data.point` in frame `data.frame`. Post it as a follow-up question with
+  `parent` set to the question id.
+- **Removal, groups and seam marks** (James, 2026-12-02): `image_overlap` answer `remove` = leave B's tiles out
+  of the mosaic and never ask about them again; `layout_merge` `data.removed` = the same for those pieces;
+  `data.groups` = pieces he joined (one fragment from now on; a group with a fixed piece joins that body);
+  `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there);
+  on `layout_merge` answers each mark names its piece, point (start frame), at (saved layout) and nearest tiles.
+- **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
+  each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
+  with the mosaic skill's breakdown loop, never with an ad hoc re-translate.
+- `registered` (Pyre `task`): the `.stos`; write it back with `stos-answer` (repair-section-registration).
+
+## How to ask (James, 2026-12-01)
+
+- **One tile at a time, most likely first:** "if you have questions about a single tile, ask it as a single tile,
+  give me the most likely pair to be correct, and if that isn't enough information expand the search." Ask about
+  the tile with its best candidate (and the installed place); add candidates only after a `more` answer.
+- **Per seam before the whole result:** "Ask me about all the seams that got worse individually so I can look at
+  tile placement. Also ask about any tiles you have concerns about." Ask one `image_overlap` per seam that got worse
+  (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
+- Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
+  `owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
+
+## Procedure
+
+1. Tile pairs: write a spec (format in the docstring of `$RK/build_questions.py`):
+   - `out` is a new scratch folder;
+   - `tile_image` is a Leveled pyramid level such as `.../Leveled/TilePyramid/004/{tile:03d}.png` with `image_ds: 4`;
+   - `mosaics` names the layouts you compare by label;
+   - each question gives `a`, `b`, `start` and/or `versions`, and a `description`.
+
+   `python $RK/build_questions.py <spec.json>` writes `batch.json` and the tile JPEGs. Mosaic offsets come from
+   `crosscheck_pairs.expected_offset`, so Grid tiles are right. Other builders (`layout_merge_batch.py`,
+   `piece_overlap_batch.py`, `pair_rounds.py`) are in the mosaic skill.
+2. Submit:
+   - From the workstation or the RC2 dev container:
+     `python $RK/review_client.py submit <out>`. It prints the question URLs and a `/next` link for
+     the project; send those to the Dispatcher.
+   - From build2 (can't reach the container):
+     1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
+     2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
+        or `<batch>.error.txt`.
+3. Answers:
+   - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
+     verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
+   - Apply each answer as "What the answers mean" says (nudge `placed` first).
+   - After acting on an answer: `review_client.py applied "<session name>" <qid> --note "<what was done>"`. `mine`
+     then hides it until James answers again. `answers --context` gives each answer with its question's payload
+     (A's frame, piece starts and layout origins), so it can be applied without the batch folder.
+4. When the transform is installed: `review_client.py finalize <volume> mosaic <mosaic name> --sections <section>`
+   (usage: `finalize <volume> <transform kind> <transform name> --sections ...`). This removes the answered questions about it.
+   Answered questions are removed after 7 days anyway; open ones never expire.
