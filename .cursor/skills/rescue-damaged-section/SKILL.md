@@ -314,6 +314,10 @@ Which type for a tile question (James, 2026-12-01: "I need to see the tiles to d
   **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
   each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
   with the breakdown loop below, never with an ad hoc re-translate.
+- **Removal, groups and seam marks** (James, 2026-12-02): `image_overlap` answer `remove` = leave B's tiles out
+  of the mosaic and never ask about them again; `layout_merge` `data.removed` = the same for those pieces;
+  `data.groups` = pieces he joined (one fragment from now on; a group with a fixed piece joins that body);
+  `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there).
 - **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
   a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
   it as an instruction before applying the placement; it can change what the placement means.
