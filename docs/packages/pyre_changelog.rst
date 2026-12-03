@@ -12,8 +12,12 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.16 — not yet released
+1.8.17 — not yet released
 -------------------------
+
+
+1.8.16 — 2026-12-02
+-------------------
 
 * **New: review mode for the review site.** **Open in Pyre** on a review question now downloads the pair's `.stos`, images and masks from the web and opens them; nothing needs to be on a mapped drive. Register as usual (**Ctrl+S** still saves a copy wherever you like), then **File → Submit to Review** sends the registration back as the question's answer. The menu item shows only in a Pyre started from such a link.
 <!-- 2026-12-01, James 96/97: Pyre pulls images and masks from any http(s) URL; the asking session gives the .stos URL; the answer carries the .stos and the session maps URLs back (review_client.py stos-answer). pyre://review?stos=<url>&submit=<url>; pyre/review_session.py, pyre/ui/review_mode.py. -->
