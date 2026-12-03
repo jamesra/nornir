@@ -88,6 +88,12 @@ def main() -> None:
             layout_origin = [round(float(v), 1) for v in origin]
             start = [round(layout_origin[k] + float((p.get("offset") or [0, 0])[k]), 1) for k in (0, 1)]
             piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": tiles}
+            # tile centres (full-res offsets from the piece origin): a click picks the nearest tile's piece
+            piece["tile_centres"] = [[round((ts[t].TargetSpaceBoundingBox.MinY + ts[t].TargetSpaceBoundingBox.MaxY) / 2 - origin[0], 1),
+                                      round((ts[t].TargetSpaceBoundingBox.MinX + ts[t].TargetSpaceBoundingBox.MaxX) / 2 - origin[1], 1)]
+                                     for t in tiles
+                                     if not p.get("fixed") or (np.all([ts[t].TargetSpaceBoundingBox.MaxY, ts[t].TargetSpaceBoundingBox.MaxX] >= lo)
+                                                               and np.all([ts[t].TargetSpaceBoundingBox.MinY, ts[t].TargetSpaceBoundingBox.MinX] <= hi))]
             if hires:
                 piece["hires"] = {"image": f"{p['name']}4", "ds": 4}
             if p.get("fixed"):
