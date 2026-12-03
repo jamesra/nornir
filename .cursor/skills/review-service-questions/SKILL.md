@@ -96,6 +96,13 @@ without images.
   `data.groups` = pieces he joined (one fragment from now on; a group with a fixed piece joins that body);
   `data.marks` on any `image_overlap` answer = bad seams at those points of A's frame (cut the join there);
   on `layout_merge` answers each mark names its piece, point (start frame), at (saved layout) and nearest tiles.
+- **Where to cut: `cut` ("Cut at marks and redo"), and marks/lines on `needs work`** (`approve_images`, James,
+  2026-12-03, q000702: "I'd like to indicate where to cut this mosaic so I can attempt repair again"). On any
+  approval he can tap bad seams and draw cut lines. `data.marks[]` {point, frame, tiles}, `data.lines[]` {points,
+  frame, joins}, `data.cuts[]` {tiles: [a, b], point, frame} = the union of joins to cut (points full-res [y, x] in
+  the shared frame; tiles/joins/cuts only when the frame has `tile_centres`). Give mosaic frames `tile_centres` and
+  `tile_boxes` (build_questions.py frame `"mosaic"`), or his marks can't be mapped to tiles. Meaning: cut each join,
+  then repair the pieces again (type's `cut_convention`; apply with the mosaic skill's `breakdown.py seams`).
 - **`not aligned` {frames: a, b or both}** (James, 2026-12-02, q000414): that side's own tiles don't line up with
   each other ("Magenta/Green mosaic not aligned"). It is a work queue for the owner, not a placement. Handle it
   with the mosaic skill's breakdown loop, never with an ad hoc re-translate.

@@ -4,7 +4,8 @@ break down the problem until we can start rebuilding, with as much automation he
 mistakes in these very difficult cases").
 
 usage:
-  breakdown.py split   <crosscheck.tsv> <fragments.json> [<fragment>[:<tile>,<tile>...] ...]
+  breakdown.py split   <crosscheck.tsv> <fragments.json> [<fragment>[:<tile>,<tile>...|:<a>-<b>,...] ...]
+  breakdown.py seams   <crosscheck.tsv> <fragments.json> <answer.json>
   breakdown.py propose <crosscheck.tsv> <fragments.json> <proposals.json>
 
 A join is a tile pair from crosscheck_pairs.py (scored at the layout being tested). It is TRUSTED when the NCC peak
@@ -25,6 +26,16 @@ split <name>:<tiles>: James showed where it is wrong (the tiles of the region th
   listed tile becomes its own fragment and the rest of the fragment stays whole (it splits only where a listed tile
   was its one link). James, 2026-12-03 (Pending 108): "cut only the joins touching those tiles, leaving the rest of
   the body whole".
+split <name>:<a>-<b>,...: cut only those joins (tile pairs) inside the fragment; it splits where they were its only
+  links. Tile and join items can be mixed.
+seams: apply James's "where to cut" answer (approve_images "cut" or "needs work", James 2026-12-03, q000702; see the
+  type's cut_convention). <answer.json> is the question as GET /api/questions/<id> returns it (latest answer) or one
+  line of review_client.py answers --context. Joins cut: data.cuts (the page's resolution of his marks and lines),
+  else each mark's two nearest tiles in its frame's tile_centres; plus every crosscheck join whose centre-to-centre
+  segment crosses one of his lines (crosscheck pairs reach several tile pitches, past the neighbours the page sees).
+  A line that crosses no join cuts nothing and is reported. Creates fragments.json first if missing, prints the
+  equivalent split targets and the ManualOffsets rows ("a b nan nan", cut by James qNNN) that drop those offsets in
+  Translate, then splits.
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC, or the
   calibrated threshold) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
@@ -41,6 +52,7 @@ not aligned -> repeat. fragments.json keeps each fragment's tiles, parent and hi
 from __future__ import annotations
 
 import csv
+import itertools
 import json
 import os
 import sys
@@ -137,18 +149,34 @@ def cut_at(tiles: list[int], joins: list[dict], marked: set[int], cal: Calibrati
                                and trusted(j, cal) and j["A"] not in marked and j["B"] not in marked])
 
 
-def parse_target(arg: str) -> tuple[str, set[int] | None]:
-    """'f002' -> ('f002', None); 'f002:55,56,87' -> ('f002', {55, 56, 87})."""
+def cut_joins(tiles: list[int], joins: list[dict], pairs: set[tuple[int, int]],
+              cal: Calibration | None = None) -> list[list[int]]:
+    """Cut a fragment only at the given joins (tile pairs, smaller id first); largest part first."""
+    inside = set(tiles)
+    return components(inside, [(j["A"], j["B"]) for j in joins if j["A"] in inside and j["B"] in inside
+                               and trusted(j, cal) and (min(j["A"], j["B"]), max(j["A"], j["B"])) not in pairs])
+
+
+def parse_target(arg: str) -> tuple[str, set[int] | None, set[tuple[int, int]]]:
+    """'f002' -> ('f002', None, set()); 'f002:55,56,87' -> ('f002', {55, 56, 87}, set());
+    'f002:55-56,87' -> ('f002', {87}, {(55, 56)})."""
     name, sep, rest = arg.partition(":")
     if not sep:
-        return name, None
+        return name, None, set()
+    marked: set[int] = set()
+    pairs: set[tuple[int, int]] = set()
     try:
-        marked = {int(t) for t in rest.split(",") if t.strip()}
+        for item in (t.strip() for t in rest.split(",")):
+            if "-" in item:
+                a, b = (int(v) for v in item.split("-"))
+                pairs.add((min(a, b), max(a, b)))
+            elif item:
+                marked.add(int(item))
     except ValueError:
-        raise SystemExit(f"{arg}: tiles after ':' are tile numbers separated by commas") from None
-    if not marked:
+        raise SystemExit(f"{arg}: after ':' come tile numbers or joins a-b, separated by commas") from None
+    if not marked and not pairs:
         raise SystemExit(f"{arg}: no tiles after ':'")
-    return name, marked
+    return name, marked, pairs
 
 
 def split(tsv: str, state_path: str, names: list[str]) -> None:
@@ -169,7 +197,7 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
         with open(state_path, encoding="utf-8") as f:
             state = json.load(f)
         for arg in names:
-            name, marked = parse_target(arg)
+            name, marked, pairs = parse_target(arg)
             frag = state["fragments"].get(name)
             if frag is None or frag["status"] != "open":
                 raise SystemExit(f"{name} is not an open fragment in {state_path}")
@@ -179,14 +207,19 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
                 parts = cut(frag["tiles"], joins, cal)
                 frag["status"] = "split (not aligned)"
             else:
-                outside = sorted(marked - set(frag["tiles"]))
+                outside = sorted((marked | {t for p in pairs for t in p}) - set(frag["tiles"]))
                 if outside:
                     raise SystemExit(f"{name} does not hold tiles {outside}")
                 parts = cut_at(frag["tiles"], joins, marked, cal)
+                if pairs:
+                    parts = [p for part in parts for p in cut_joins(part, joins, pairs, cal)]
+                    parts.sort(key=lambda g: (-len(g), g[0]))
+                what = " and ".join(x for x in (f"tiles {sorted(marked)}" if marked else "",
+                                                f"joins {[f'{a}-{b}' for a, b in sorted(pairs)]}" if pairs else "") if x)
                 if len(parts) == 1:
-                    print(f"{name}: no trusted join touches tiles {sorted(marked)}; it stays one fragment")
+                    print(f"{name}: cutting {what} leaves it connected; it stays one fragment")
                     continue
-                frag["status"] = f"split at tiles {sorted(marked)}"
+                frag["status"] = f"split at {what}"
             for g in parts:
                 child = f"f{state['next']:03d}"
                 state["next"] += 1
@@ -196,6 +229,101 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
     open_frags = {k: v for k, v in state["fragments"].items() if v["status"] == "open"}
     sizes = sorted((len(v["tiles"]) for v in open_frags.values()), reverse=True)
     print(f"{len(open_frags)} open fragments; largest {sizes[:8]}; singletons {sizes.count(1)}")
+
+
+def _side(a, b, c) -> float:
+    """Which side of the directed line a -> b the point c lies on (sign); points are [y, x]."""
+    return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
+
+
+def crosses(p, q, points) -> bool:
+    """True when the segment p-q (two tile centres) crosses the polyline: p and q lie strictly on opposite sides of
+    one of its segments, and that segment reaches the line through p and q."""
+    for r, s in itertools.pairwise(points):
+        if _side(r, s, p) * _side(r, s, q) < 0 and _side(p, q, r) * _side(p, q, s) <= 0:
+            return True
+    return False
+
+
+def answer_cuts(doc: dict, joins: list[dict]) -> tuple[dict[tuple[int, int], str], list[str]]:
+    """The joins James's answer cuts -> why (mark, line, page), and warnings. *doc* is a question with its latest
+    answer, or an answers --context line."""
+    data = doc.get("data") or (doc.get("latest") or {}).get("data") or {}
+    frames = {f["label"]: f for f in (doc.get("payload") or {}).get("frames", [])}
+    out: dict[tuple[int, int], str] = {}
+    warn: list[str] = []
+
+    def centres(label: str) -> dict[int, np.ndarray] | None:
+        f = frames.get(label) or {}
+        c = f.get("tile_centres")
+        return None if c is None else {int(k): np.asarray(v, dtype=float) for k, v in c.items()}
+
+    def add(a, b, why: str) -> None:
+        out.setdefault((min(int(a), int(b)), max(int(a), int(b))), why)
+
+    for c in data.get("cuts", []):
+        add(*c["tiles"], f"page cut at {c['point']} on {c['frame']}")
+    for k, m in enumerate(data.get("marks", [])):
+        if m.get("tiles"):  # resolved by the page
+            add(*m["tiles"], f"mark {k + 1} at {m['point']}")
+            continue
+        cen = centres(m["frame"])
+        if not cen or len(cen) < 2:
+            raise SystemExit(f"mark {k + 1} on frame {m['frame']!r}: the question has no tile_centres for that frame;"
+                             " rebuild the question with frames[].mosaic (build_questions.py)")
+        pt = np.asarray(m["point"], dtype=float)
+        a, b = sorted(cen, key=lambda t: float(np.linalg.norm(cen[t] - pt)))[:2]
+        add(a, b, f"mark {k + 1} at {m['point']}")
+    for k, ln in enumerate(data.get("lines", [])):
+        found = {(min(int(a), int(b)), max(int(a), int(b))) for a, b in ln.get("joins", [])}
+        cen = centres(ln["frame"])
+        if cen is not None:
+            pts = [np.asarray(p, dtype=float) for p in ln["points"]]
+            found |= {(min(a, b), max(a, b)) for a, b in ((int(j["A"]), int(j["B"])) for j in joins)
+                      if a in cen and b in cen and crosses(cen[a], cen[b], pts)}
+        elif not found:
+            warn.append(f"line {k + 1} on {ln['frame']!r}: the question has no tile_centres for that frame; nothing cut")
+            continue
+        if not found:
+            warn.append(f"line {k + 1} on {ln['frame']!r} crosses no join; nothing cut")
+        for a, b in sorted(found):
+            add(a, b, f"line {k + 1}")
+    return out, warn
+
+
+def seams(tsv: str, state_path: str, answer_path: str) -> dict[str, list[str]]:
+    """Cut the fragments at the joins James's answer marks; returns fragment -> join items ('a-b') cut."""
+    joins = read_joins(tsv)
+    with open(answer_path, encoding="utf-8") as f:
+        doc = json.load(f)
+    cuts, warn = answer_cuts(doc, joins)
+    for w in warn:
+        print("WARNING:", w)
+    if not cuts:
+        print("nothing to cut")
+        return {}
+    if not os.path.exists(state_path):
+        split(tsv, state_path, [])
+    with open(state_path, encoding="utf-8") as f:
+        state = json.load(f)
+    owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
+    targets: dict[str, list[str]] = defaultdict(list)
+    qid = doc.get("id", "q?")
+    print("ManualOffsets rows (no overlap: Translate drops the measured offset):")
+    for (a, b), why in sorted(cuts.items()):
+        print(f"  {a} {b} nan nan  # cut by James {qid} ({why})")
+        fa, fb = owner.get(a), owner.get(b)
+        if fa is None or fb is None:
+            print(f"  note: {a}-{b}: tile {a if fa is None else b} is in no open fragment")
+        elif fa != fb:
+            print(f"  note: {a}-{b}: already apart ({fa}, {fb})")
+        elif len(state["fragments"][fa]["tiles"]) > 1:
+            targets[fa].append(f"{a}-{b}")
+    items = [f"{k}:{','.join(v)}" for k, v in sorted(targets.items())]
+    print("split targets:", " ".join(items) if items else "(none: every cut is already between fragments)")
+    if items:
+        split(tsv, state_path, items)
+    return dict(targets)
 
 
 def tile_pitch(joins: list[dict]) -> float:
@@ -248,10 +376,14 @@ def propose(tsv: str, state_path: str, out: str) -> None:
 
 def main() -> None:
     """Dispatch the subcommand."""
-    if len(sys.argv) < 4 or sys.argv[1] not in ("split", "propose"):
+    if len(sys.argv) < 4 or sys.argv[1] not in ("split", "seams", "propose"):
         raise SystemExit(__doc__)
     if sys.argv[1] == "split":
         split(sys.argv[2], sys.argv[3], sys.argv[4:])
+    elif sys.argv[1] == "seams":
+        if len(sys.argv) != 5:
+            raise SystemExit(__doc__)
+        seams(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         propose(sys.argv[2], sys.argv[3], sys.argv[4])
 

@@ -115,7 +115,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `islands.py` | wide search for unresolved tiles; islands laid out below the section | after `solve` |
 | `fill_gaps.py` | fill interior holes with tiles at their `plus` place | holes inside tissue |
 | `rotation_study.py` | detection-only rotation check for loose tiles (log-polar) | pass 2 study |
-| `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment | misjoined sections |
+| `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment; `seams`: cut where James marked | misjoined sections |
 | `mosaic_parts.py` | connected parts of a layout (disconnected parts move on their own) | used by the builders |
 | `pair_rounds.py` | adjacent tile-pair rounds -> ManualOffsets.csv | fragmented or misjoined sections |
 | `layout_merge_batch.py` | `layout_merge` questions (at most 8 multi-tile pieces) | a few fragments |
@@ -504,6 +504,14 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
      When his answer shows where it is wrong (the question's region, or bad-seam marks: `data.marks[].tiles`), pass
      those tiles instead: `breakdown.py split <tsv> fragments.json f002:55,56,87` cuts only the trusted joins touching
      them and leaves the rest whole (James, 2026-12-03). Don't keep a marked join because it scores well: he saw it wrong.
+  7. "Cut at marks and redo" (`approve_images` `cut`, or marks/lines on `needs work`; James, 2026-12-03, q000702):
+     save the question (`curl <server>/api/questions/<qid>` or an `answers --context` line) and run
+     `breakdown.py seams <tsv> fragments.json <answer.json>`. It cuts `data.cuts` (his marks' two nearest tiles and
+     the neighbour joins his lines cross, resolved by the page) plus every crosscheck join whose centre segment
+     crosses a line, prints the `split` targets (`f001:9-10,28-45`: joins; `split` takes `a-b` items as well as tile
+     numbers) and the ManualOffsets rows `a b nan nan` (comment `cut by James qNNN`): add those so Translate drops
+     the measured offsets, then redo translate, relax and grid-refine on the pieces. A line that crosses no join is
+     reported and cuts nothing. The frames need `tile_centres` (build_questions.py frame `"mosaic"`).
   Same rules for every section; report each round as open fragments, largest sizes and proposals accepted.
 - **After a `mismerge` answer** (James, 2026-12-02: "I'd like a follow up where I manually place the overlapping
   tiles, then you generate a new translate layout. While this is happening, remove other questions I have not

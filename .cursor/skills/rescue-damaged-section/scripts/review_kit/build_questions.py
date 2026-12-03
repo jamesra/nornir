@@ -25,9 +25,14 @@ spec:
     {"a": 115, "b": 116, "start": "v8", "description": "Why this pair is asked"},
     {"a": 51, "b": 69, "versions": ["2015", "v8", {"label": "candidate", "offset": [-61, -132]}], "description": "..."},
     {"frames": [{"label": "before", "src": "/abs/before.jpg"}, {"label": "after", "src": "/abs/after.jpg"}],
-     "prompt": "Approve the repaired seam?", "description": "...", "choices": [{"value": "keep", "label": "Keep 2015"}]}
+     "prompt": "Approve the repaired seam?", "description": "...", "choices": [{"value": "keep", "label": "Keep 2015"}]},
+    {"frames": [{"label": "v10", "src": "/abs/Grid_v10_ds8.png", "ds": 8, "mosaic": "v8"}], "prompt": "...", "description": "..."}
   ]
 }
+- A frame's "mosaic" (a label in "mosaics" or a .mosaic path) is the layout the frame image shows; the frame then
+  carries tile_centres and tile_boxes (each tile's centre and outline, full-res px in the frame), so James's marks and
+  cut lines resolve to tile joins (approve_images cut_convention; breakdown.py seams). "origin" [y, x] is the mosaic
+  point at the image's top-left (default [0, 0]: assemble_mosaic.py renders the whole mosaic from the origin).
 - "start" and each entry of "versions" name a mosaic in "mosaics", or give {"label", "offset": [dy, dx]}: tile b's
   image origin in tile a's image frame, full-res px (Y, X). Mosaic offsets use crosscheck_pairs.expected_offset
   (tile transforms mapped back, right for Grid tiles too).
@@ -148,7 +153,9 @@ class Builder:
                 name = f"frame_{len(os.listdir(self.out))}_{i}{os.path.splitext(f['src'])[1].lower()}"
                 shutil.copyfile(f["src"], os.path.join(self.out, name))
                 images[f"f{i}"] = {"file": name}
-                frames.append({"label": f["label"], "image": f"f{i}", "ds": float(f.get("ds", 1))})
+                frames.append({"label": f["label"], "image": f"f{i}", "ds": float(f.get("ds", 1)),
+                               **(frame_tiles(self.spec.get("mosaics", {}).get(f["mosaic"], f["mosaic"]), f.get("origin", (0, 0)))
+                                  if f.get("mosaic") else {})})
             payload = {"frames": frames}
             for key in ("choices", "metrics"):
                 if key in q:
@@ -173,6 +180,23 @@ class Builder:
         return {**self.common(q, [f"tile {a}", f"tile {b}"]), "type": "image_overlap",
                 "prompt": q.get("prompt", f"How do tiles {a} (blue) and {b} (orange) overlap?"),
                 "images": images, "payload": payload}
+
+
+def frame_tiles(mosaic_path: str, origin=(0, 0)) -> dict:
+    """tile_centres {id: [y, x]} (where each tile's image centre lands) and tile_boxes {id: [min y, min x, max y,
+    max x]} of a mosaic, full-res px in a frame whose image top-left is the mosaic point *origin*."""
+    import nornir_imageregistration
+    from nornir_imageregistration import Mosaic
+    oy, ox = float(origin[0]), float(origin[1])
+    centres, boxes = {}, {}
+    for name, t in Mosaic.LoadFromMosaicFile(mosaic_path).ImageToTransform.items():
+        stem = os.path.splitext(os.path.basename(name))[0]
+        tid = str(int(stem)) if stem.isdigit() else stem
+        cy, cx = nornir_imageregistration.EnsureNumpyArray(t.Transform([t.MappedBoundingBox.Center]))[0]
+        fb = t.FixedBoundingBox
+        centres[tid] = [round(float(cy) - oy, 1), round(float(cx) - ox, 1)]
+        boxes[tid] = [round(float(v), 1) for v in (fb.MinY - oy, fb.MinX - ox, fb.MaxY - oy, fb.MaxX - ox)]
+    return {"tile_centres": centres, "tile_boxes": boxes}
 
 
 def build(spec: dict) -> str:
