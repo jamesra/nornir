@@ -39,6 +39,7 @@ from review_kit import envelope as env
 # 2026-12-02: 203-247 MB fixed bodies). A piece image over this is rendered coarser (ds doubled) until it fits, and a
 # hires copy over it is dropped.
 MAX_IMAGE_BYTES = 48 * 1024 * 1024
+MAX_PIECES = 40  # schema/types/layout_merge.json payload.pieces maxItems
 
 
 def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -91,6 +92,9 @@ def main() -> None:
         if missing:
             raise SystemExit(f"region {reg['name']}: tiles not in {layout}: {missing}")
         reg = dict(reg, pieces=split_parts(ts, reg, spec.get("margin", 3000)))
+        if len(reg["pieces"]) > MAX_PIECES:  # checked before any rendering (RC2 515: 62 pieces, refused at submit)
+            raise SystemExit(f"region {reg['name']}: {len(reg['pieces'])} pieces after splitting disconnected parts; "
+                             f"a layout_merge question takes at most {MAX_PIECES}. Split the region.")
         lo, hi = region_box(ts, reg["pieces"], spec.get("margin", 3000))
         n_tiles = sum(len(p["tiles"]) for p in reg["pieces"])
         levels = [ds] + ([4] if ds > 4 and n_tiles <= spec.get("hires_max_tiles", 40) else [])
