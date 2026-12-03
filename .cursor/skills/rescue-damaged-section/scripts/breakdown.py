@@ -12,6 +12,9 @@ is strong (best_ncc >= MIN_NCC), the layout position scores as well (ncc_at_layo
 where the layout puts the tile (within MAX_PEAK_SHIFT full-res px), and the two tiles overlap by at most MAX_OVERLAP
 of a tile: SerialEM captures overlap by ~10%, so two tiles stacked over half of each other contradict the capture
 however well they correlate (RC3 1619's 2022 translate piles tiles within a few hundred px). Trust is never inferred from one weak signal.
+MIN_NCC is the floor: when the TSV holds enough pairs that never overlapped in the capture (calibrate.py), "strong"
+means at or above the section's own null p99 for the join's overlap_frac, which is higher on noisy sections and for
+thin strips. Both subcommands print which rule they used.
 
 split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
 split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
@@ -22,7 +25,8 @@ split <name>:<tiles>: James showed where it is wrong (the tiles of the region th
   listed tile becomes its own fragment and the rest of the fragment stays whole (it splits only where a listed tile
   was its one link). James, 2026-12-03 (Pending 108): "cut only the joins touching those tiles, leaving the rest of
   the body whole".
-propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC) each imply a
+propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC, or the
+  calibrated threshold) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
   least MIN_AGREEING independent joins (no tile shared between them, on either side) agree on that move within
   MAX_PEAK_SHIFT, and no strong join between them disagrees. A move longer than one tile pitch (tile_pitch) needs one more independent join: two joins agreeing on a ~10,000 px jump on crushed RC3 1619
@@ -34,13 +38,19 @@ fixed, proposals as a version) or, for anything bigger and for single tiles, adj
 (pair_rounds.py: answers -> ManualOffsets.csv -> Translate) -> crosscheck the new layout -> split anything he marks
 not aligned -> repeat. fragments.json keeps each fragment's tiles, parent and history so the breakdown is auditable.
 """
+from __future__ import annotations
+
 import csv
 import json
 import os
 import sys
 from collections import defaultdict
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from calibrate import Calibration
 
 MIN_NCC = 0.5          # RC3 1619 (2026-12-02): joins at or above this with the peak on the layout were consistent
 MAX_PEAK_SHIFT = 96.0  # full-res px; peak and layout (or two joins' implied moves) agree within this
@@ -61,9 +71,23 @@ def peak_shift(j: dict) -> np.ndarray:
     return np.array([j["best_dy"] - j["layout_dy"], j["best_dx"] - j["layout_dx"]])
 
 
-def trusted(j: dict) -> bool:
+def calibration(joins: list[dict]) -> Calibration:
+    """The section's trust thresholds from its crosscheck rows (calibrate.py); prints which rule applies."""
+    import calibrate
+    cal = calibrate.from_joins(joins)
+    print(cal.summary())
+    return cal
+
+
+def min_ncc(j: dict, cal: Calibration | None = None) -> float:
+    """The NCC a strong join needs: the calibrated threshold for its overlap, else MIN_NCC."""
+    return MIN_NCC if cal is None else cal.threshold(j["overlap_frac"])
+
+
+def trusted(j: dict, cal: Calibration | None = None) -> bool:
     """A join whose peak is strong, whose layout position scores as well, and whose peak is on the layout."""
-    return (j["best_ncc"] >= MIN_NCC and j["ncc_at_layout"] >= MIN_NCC
+    need = min_ncc(j, cal)
+    return (j["best_ncc"] >= need and j["ncc_at_layout"] >= need
             and float(np.linalg.norm(peak_shift(j))) <= MAX_PEAK_SHIFT
             and j["overlap_frac"] <= MAX_OVERLAP)
 
@@ -87,7 +111,7 @@ def components(tiles: set[int], edges: list[tuple[int, int]]) -> list[list[int]]
     return sorted((sorted(g) for g in groups.values()), key=lambda g: (-len(g), g[0]))
 
 
-def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
+def cut(tiles: list[int], joins: list[dict], cal: Calibration | None = None) -> list[list[int]]:
     """Halve a fragment answered "not aligned": drop its weakest trusted joins until no part keeps over half its tiles.
 
     Stopping at the first split shed one tile from RC3 1619's 41-tile body while James saw it wrong "deeper than a
@@ -97,7 +121,7 @@ def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
     """
     inside = set(tiles)
     half = len(tiles) // 2
-    mine = sorted((j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j)),
+    mine = sorted((j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j, cal)),
                   key=lambda j: j["ncc_at_layout"])
     for k in range(len(mine) + 1):
         groups = components(inside, [(j["A"], j["B"]) for j in mine[k:]])
@@ -106,11 +130,11 @@ def cut(tiles: list[int], joins: list[dict]) -> list[list[int]]:
     return [[t] for t in tiles]
 
 
-def cut_at(tiles: list[int], joins: list[dict], marked: set[int]) -> list[list[int]]:
+def cut_at(tiles: list[int], joins: list[dict], marked: set[int], cal: Calibration | None = None) -> list[list[int]]:
     """Cut a fragment only at the trusted joins touching the *marked* tiles; largest part first."""
     inside = set(tiles)
     return components(inside, [(j["A"], j["B"]) for j in joins if j["A"] in inside and j["B"] in inside
-                               and trusted(j) and j["A"] not in marked and j["B"] not in marked])
+                               and trusted(j, cal) and j["A"] not in marked and j["B"] not in marked])
 
 
 def parse_target(arg: str) -> tuple[str, set[int] | None]:
@@ -130,11 +154,12 @@ def parse_target(arg: str) -> tuple[str, set[int] | None]:
 def split(tsv: str, state_path: str, names: list[str]) -> None:
     """Create fragments.json, or re-cut the named fragments James answered "not aligned" (at his tiles, if given)."""
     joins = read_joins(tsv)
+    cal = calibration(joins)
     if not os.path.exists(state_path):
         if names:
             raise SystemExit(f"{state_path} does not exist yet; run split without fragment names first")
         tiles = {j["A"] for j in joins} | {j["B"] for j in joins}
-        groups = components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j)])
+        groups = components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j, cal)])
         state = {"next": 1, "fragments": {}}
         for g in groups:
             name = f"f{state['next']:03d}"
@@ -151,13 +176,13 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
             if len(frag["tiles"]) == 1:
                 raise SystemExit(f"{name} is a single tile; it cannot be misjoined. Ask where it goes instead.")
             if marked is None:
-                parts = cut(frag["tiles"], joins)
+                parts = cut(frag["tiles"], joins, cal)
                 frag["status"] = "split (not aligned)"
             else:
                 outside = sorted(marked - set(frag["tiles"]))
                 if outside:
                     raise SystemExit(f"{name} does not hold tiles {outside}")
-                parts = cut_at(frag["tiles"], joins, marked)
+                parts = cut_at(frag["tiles"], joins, marked, cal)
                 if len(parts) == 1:
                     print(f"{name}: no trusted join touches tiles {sorted(marked)}; it stays one fragment")
                     continue
@@ -190,6 +215,7 @@ def tile_pitch(joins: list[dict]) -> float:
 def propose(tsv: str, state_path: str, out: str) -> None:
     """Merges of two fragments that at least MIN_AGREEING strong joins agree on, and none contradicts."""
     joins = read_joins(tsv)
+    cal = calibration(joins)
     with open(state_path, encoding="utf-8") as f:
         state = json.load(f)
     owner = {t: k for k, v in state["fragments"].items() if v["status"] == "open" for t in v["tiles"]}
@@ -197,7 +223,7 @@ def propose(tsv: str, state_path: str, out: str) -> None:
     pitch = tile_pitch(joins)
     for j in joins:
         fa, fb = owner.get(j["A"]), owner.get(j["B"])
-        if fa is None or fb is None or fa == fb or j["best_ncc"] < MIN_NCC:
+        if fa is None or fb is None or fa == fb or j["best_ncc"] < min_ncc(j, cal):
             continue
         move = peak_shift(j)  # moves B's fragment relative to A's
         if fa < fb:

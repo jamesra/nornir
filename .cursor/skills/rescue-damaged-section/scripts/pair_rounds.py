@@ -26,7 +26,8 @@ status says every tile is linked.
 
 Rules:
 - Fragments: the open fragments of fragments.json when given (so joins James cut stay cut), else groups of trusted
-  joins (breakdown.trusted) in the crosscheck TSV. Tiles in no fragment are single tiles. The main body is the
+  joins (breakdown.trusted, at the section's calibrated threshold when its TSV has a usable null: calibrate.py; the
+  Stage mosaic fills stage_dist into older TSVs) in the crosscheck TSV. Tiles in no fragment are single tiles. The main body is the
   largest fragment.
 - Candidate pairs are Stage neighbours that overlap in the capture grid and are not diagonal (each tile's centre lies
   within the other's span along Y or X), with the two tiles in different fragments, not yet answered. A pair answered
@@ -41,7 +42,10 @@ Rules:
   independent of each other. At most MAX_PAIRS pairs per round. A group with a question still open waits.
 - Each question shows tiles A (the side being joined to) and B (the unlinked side) alone, with versions "layout"
   (current mosaic), "stage" (capture offset) and "peak" (the crosscheck NCC peak, when best_ncc >= PEAK_NCC). It
-  starts at the peak when that is strong (>= breakdown.MIN_NCC), else at the layout.
+  starts at the peak when that is strong (at or above the trust threshold for its overlap), else at the layout.
+- plan and status print which trust rule applies (calibrated null p99 per overlap bin, or the fixed MIN_NCC), and
+  status checks James's answers against it: his placements as null percentiles, crosscheck peaks more than
+  calibrate.AGREE_PX off them, and any "no overlap" on a join the rule trusts. calibrate.py <config> prints it in full.
 
 Offsets: an image_overlap answer is B's image origin in A's image frame, full-res [dy, dx]; for same-size tiles that
 is B's position minus A's, which is what a ManualOffsets row A B Y X holds (TileOffset). "no overlap" is the row
@@ -59,6 +63,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import breakdown
+import calibrate
 
 MAX_PAIRS = 24        # questions per round (James answers a round in one sitting)
 MAX_REASKS = 2        # an unsure pair is asked again at most this many times
@@ -128,7 +133,8 @@ def adjacent_pairs(stage: dict[int, Box], tiles: set[int]) -> list[tuple[int, in
     return out
 
 
-def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None) -> list[list[int]]:
+def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None,
+                   cal: calibrate.Calibration | None = None) -> list[list[int]]:
     """Fragments, largest first: fragments.json's open ones (when given), else groups of trusted joins."""
     if fragments is not None:
         groups = [[t for t in f["tiles"] if t in tiles] for f in fragments["fragments"].values() if f["status"] == "open"]
@@ -136,7 +142,7 @@ def base_fragments(tiles: set[int], joins: list[dict], fragments: dict | None) -
         seen = {t for g in groups for t in g}
         groups += [[t] for t in sorted(tiles - seen)]
         return sorted((sorted(g) for g in groups), key=lambda g: (-len(g), g[0]))
-    return breakdown.components(tiles, [(j["A"], j["B"]) for j in joins if breakdown.trusted(j)])
+    return breakdown.components(tiles, [(j["A"], j["B"]) for j in joins if breakdown.trusted(j, cal)])
 
 
 def offset(boxes: dict[int, Box], a: int, b: int) -> np.ndarray:
@@ -156,6 +162,8 @@ class Section:
     boundaries: dict[tuple[int, int], dict]
     group: dict[int, int]
     body: int
+    joins: list[dict]
+    cal: calibrate.Calibration
 
     def __init__(self, layout: dict[int, Box], stage: dict[int, Box], joins: list[dict], fragments: dict | None,
                  answers: dict) -> None:
@@ -163,7 +171,9 @@ class Section:
         removed = set(answers.get("removed", []))
         self.layout, self.stage = layout, stage
         self.tiles = set(layout) - removed
-        self.frags = base_fragments(self.tiles, joins, fragments)
+        calibrate.add_stage_dist(joins, {t: (box[0], box[1]) for t, box in stage.items()})
+        self.joins, self.cal = joins, calibrate.from_joins(joins)
+        self.frags = base_fragments(self.tiles, joins, fragments, self.cal)
         self.owner = {t: i for i, g in enumerate(self.frags) for t in g}
         self.adjacent = adjacent_pairs(stage, self.tiles)
         self._boundaries()
@@ -346,7 +356,8 @@ def round_spec(cfg: dict, sec: Section, rows: dict, stage: dict[int, Box], picke
         pk = peak(rows, a, b)
         if pk is not None and pk[1] >= PEAK_NCC:
             versions["peak"] = pk[0]
-        start = "peak" if pk is not None and pk[1] >= breakdown.MIN_NCC else "layout"
+        row = rows.get((min(a, b), max(a, b)))
+        start = "peak" if row is not None and row["best_ncc"] >= breakdown.min_ncc(row, sec.cal) else "layout"
         versions = {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in versions.items()}
         size = len(sec.group_tiles(p["group"]))
         side = "the main body" if sec.group[sec.owner[a]] == sec.body else \
@@ -368,6 +379,7 @@ def round_spec(cfg: dict, sec: Section, rows: dict, stage: dict[int, Box], picke
 def plan(cfg: dict) -> str | None:
     """Choose the next round and write its spec; returns the spec path (None when nothing is left to ask)."""
     sec, answers, rows = section_of(cfg)
+    print(sec.cal.summary())
     picked = choose(sec, rows)
     if not picked:
         print("nothing to ask this round")
@@ -487,6 +499,7 @@ def status_of(sec: Section) -> dict:
     total = len(sec.tiles)
     print(f"linked to the body: {sec.linked_tiles()}/{total} tiles; {len(left)} groups open; {waiting} pairs asked, "
           f"not answered")
+    print(f"{sec.cal.summary()} | {calibrate.answers_line(*calibrate.check_answers(sec.cal, sec.joins, sec.pairs))}")
     for r in rows[:20]:
         print(f"  open: {r['tiles']} tile(s) {r['first']}{'' if r['askable'] else ' (nothing left to ask)'}")
     for (fa, fb), spread in disagree:

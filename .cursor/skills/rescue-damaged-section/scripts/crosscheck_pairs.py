@@ -8,6 +8,9 @@ Every tile's FFTs are computed once into one shared array (nornir's create_share
 temp-file memmap when it doesn't fit) that all workers read; each pair then costs only its six inverse FFTs. The
 array is released when the run ends.
 
+The last column, stage_dist, is the distance between the two tiles' Stage corners (full-res px). Pairs more than
+~1.5 pitches apart never overlapped in the capture: calibrate.py takes their scores as the section's null.
+
 Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy (<copy>/TEM/<section>/TEM) and RESCUE_FILTER
 to the filter to read (rescue_images.py). See ../SKILL.md."""
 import os
@@ -44,8 +47,8 @@ def _attach(meta, slot: dict) -> None:
     N = _ffts.shape[2]
 
 
-def fill(tid: int) -> float:
-    """Write FFT of a*m, a^2*m and m for one tile into the shared array; return the tile's intensity std."""
+def masked_tile(tid: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One ds16 tile as scored here: (tile * mask, mask as float32, mask as bool)."""
     a = rescue_images.read_tile(os.path.join(IMG, "%03d.png" % tid), CRUSH)
     valid = rescue_images.valid_mask(a, CRUSH)
     if os.environ.get("CROSSCHECK_EXTREMA") == "1":
@@ -53,7 +56,12 @@ def fill(tid: int) -> float:
         import nornir_imageregistration
         valid = valid & np.asarray(nornir_imageregistration.CreateExtremaMask(a, mask=valid, size_cutoff=0.01), dtype=bool)
     m = valid.astype(np.float32)
-    a = a * m
+    return a * m, m, valid
+
+
+def fill(tid: int) -> float:
+    """Write FFT of a*m, a^2*m and m for one tile into the shared array; return the tile's intensity std."""
+    a, m, valid = masked_tile(tid)
     row = _ffts[_slot[tid]]
     row[0] = fft.rfft2(a, (N, N))
     row[1] = fft.rfft2(a * a, (N, N))
@@ -85,7 +93,9 @@ def masked_ncc(ta: int, tb: int):
 
 
 def work(job):
-    ta, partners, exp, std = job   # exp: {tb: (dy, dx) expected shift in ds16 px}; std: {tile: intensity std}
+    # exp: {tb: (dy, dx) expected shift in ds16 px}; sd: {tb: Stage corner distance, full-res px};
+    # std: {tile: intensity std}
+    ta, partners, exp, sd, std = job
     rows = []
     for tb in partners:
         ncc, n = masked_ncc(ta, tb)
@@ -97,7 +107,7 @@ def work(job):
         ey_i, ex_i = int(round(ey)) % N, int(round(ex)) % N
         at_expected = float(ncc[ey_i, ex_i])
         rows.append((ta, tb, best, dy * DS, dx * DS, float(n[iy, ix]) / (255 * 255), at_expected, ey * DS, ex * DS,
-                     std[ta], std[tb]))
+                     std[ta], std[tb], sd[tb]))
     return rows
 
 
@@ -160,7 +170,7 @@ def main() -> None:
         near = [j for j in range(i + 1, len(ids)) if d[i, j] <= RADIUS * pitch]
         if near:
             exp = {ids[j]: expected_offset(layout_ts[ta], layout_ts[ids[j]], layout[j] - layout[i]) for j in near}
-            jobs.append((ta, [ids[j] for j in near], exp))
+            jobs.append((ta, [ids[j] for j in near], exp, {ids[j]: float(d[i, j]) for j in near}))
     print("tiles", len(ids), "pairs", sum(len(j[1]) for j in jobs), "pitch", pitch, flush=True)
 
     # Pad to twice the largest tile so every relative placement is scored without wrap-around.
@@ -180,8 +190,9 @@ def main() -> None:
             # pool.map returns only after every tile is filled, so the pair phase never reads an unfilled row.
             std = dict(zip(ids, pool.map(fill, ids, chunksize=8)))
             print(f"tile FFTs done {time.perf_counter() - t0:.0f}s", flush=True)
-            jobs = [(ta, partners, exp, {t: std[t] for t in (ta, *partners)}) for ta, partners, exp in jobs]
-            f.write("A\tB\tbest_ncc\tbest_dy\tbest_dx\toverlap_frac\tncc_at_layout\tlayout_dy\tlayout_dx\tstdA\tstdB\n")
+            jobs = [(ta, partners, exp, sd, {t: std[t] for t in (ta, *partners)}) for ta, partners, exp, sd in jobs]
+            f.write("A\tB\tbest_ncc\tbest_dy\tbest_dx\toverlap_frac\tncc_at_layout\tlayout_dy\tlayout_dx\tstdA\tstdB"
+                    "\tstage_dist\n")
             for k, rows in enumerate(pool.map(work, jobs, chunksize=4)):
                 for r in rows:
                     f.write("\t".join(f"{v:.4f}" if isinstance(v, float) else str(v) for v in r) + "\n")
