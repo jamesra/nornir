@@ -1,8 +1,9 @@
 # Import rules between the monorepo's own top-level packages (import-linter 2.x contracts).
 #
 # Run: venv\pyre314\Scripts\python.exe -I .cursor\skills\nornir-improve-loop\architecture.py check
-# (it puts the submodule folders on sys.path and disables the cache; plain `lint-imports` cannot
-# resolve packages that are not installed in the venv).
+# Do NOT run plain `lint-imports`: it needs every package importable and fails with "Could not find
+# package 'cherrypyhost'" (the packages are not installed in the venv). `architecture.py check` puts the
+# submodule folders on sys.path and disables the cache, so run that instead.
 #
 # Only rules the import graph satisfies today are here, one-line reason each. A rule that fails today
 # is a decision, never a contract with a silent exemption; an exemption is added only with the decision
@@ -65,6 +66,24 @@ forbidden_modules =
     nornir_dashboard
     nornir_imageregistration
     nornir_pools
+    nornir_volumecontroller
+    nornir_volumemodel
+    nornir_web
+    pyre
+
+# nornir_pools is a low-level library: it imports no application and no sibling library. Its one
+# nornir_imageregistration import is the open decision arch-pools-layer and is deliberately not listed.
+[importlinter:contract:pools-below-apps]
+name = nornir_pools imports no application or sibling library except nornir_imageregistration (open decision)
+type = forbidden
+source_modules =
+    nornir_pools
+forbidden_modules =
+    annotation_crops
+    cherrypyhost
+    dm4
+    nornir_buildmanager
+    nornir_dashboard
     nornir_volumecontroller
     nornir_volumemodel
     nornir_web
