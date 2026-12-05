@@ -8,8 +8,15 @@ Every tile's FFTs are computed once into one shared array (nornir's create_share
 temp-file memmap when it doesn't fit) that all workers read; each pair then costs only its six inverse FFTs. The
 array is released when the run ends.
 
-The last column, stage_dist, is the distance between the two tiles' Stage corners (full-res px). Pairs more than
-~1.5 pitches apart never overlapped in the capture: calibrate.py takes their scores as the section's null.
+stage_dist is the distance between the two tiles' Stage corners (full-res px). second_ncc is the best NCC more than
+SECOND_PX (full-res) from the peak: a peak that barely beats it is not unique.
+
+Pairs more than NULL_PITCHES apart on Stage never overlapped in the capture, so they are the section's null. Trust
+(breakdown.trusted) tests a join's NCC at the placement its layout gives, not the best over the whole map, so a far
+pair is scored the same way: at the layout offset of a randomly drawn near pair (null_ncc, with its overlap_frac in
+null_frac; nan for near pairs). The best over every placement (best_ncc) is a maximum over hundreds of thousands of
+placements and scores far higher on noise: on crushed RC3-v2 1619 (ds4 QuantMean, 2026-12-05) far pairs' best_ncc
+reached p99 0.81, their NCC at join placements p99 0.33 (1506: 0.93 and 0.68 on a 42-tile sample).
 
 Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy (<copy>/TEM/<section>/TEM) and RESCUE_FILTER
 to the filter to read (rescue_images.py). See ../SKILL.md."""
@@ -30,6 +37,8 @@ CRUSH = rescue_images.crush(SECTION)  # quantized tiles: codes, code 0 is tissue
 DS = 16
 MIN_OVERLAP_PX = 3000  # ~4.6% of a ds16 tile; smaller overlaps are noise
 RADIUS = 4.5           # in stage pitches
+NULL_PITCHES = 1.5     # = calibrate.NULL_PITCHES: Stage corners further apart than this never overlapped
+SECOND_PX = 50         # full-res px around the peak excluded from second_ncc
 WORKERS = 16
 LAYOUT = os.environ.get("CROSSCHECK_LAYOUT", "Translated_final.mosaic")
 
@@ -92,10 +101,26 @@ def masked_ncc(ta: int, tb: int):
     return ncc, n
 
 
+def second_best(ncc: np.ndarray, iy: int, ix: int) -> float:
+    """The best NCC more than SECOND_PX full-res px from the peak at (iy, ix) (wrapped shifts)."""
+    r = int(np.ceil(SECOND_PX / DS))
+    k = np.arange(ncc.shape[0])
+    yy = np.minimum(np.abs(k - iy), ncc.shape[0] - np.abs(k - iy))
+    xx = np.minimum(np.abs(k - ix), ncc.shape[1] - np.abs(k - ix))
+    disk = (yy[:, None] ** 2 + xx[None, :] ** 2) <= r * r
+    return float(np.max(np.where(disk, -np.inf, ncc)))
+
+
+def at_shift(ncc: np.ndarray, n: np.ndarray, shift: tuple) -> tuple[float, float]:
+    """NCC and overlap_frac with b at shift (ds16 px, b's origin in a's frame)."""
+    y, x = int(round(shift[0])) % N, int(round(shift[1])) % N
+    return float(ncc[y, x]), float(n[y, x]) / (255 * 255)
+
+
 def work(job):
     # exp: {tb: (dy, dx) expected shift in ds16 px}; sd: {tb: Stage corner distance, full-res px};
-    # std: {tile: intensity std}
-    ta, partners, exp, sd, std = job
+    # std: {tile: intensity std}; nul: {tb: a near pair's layout shift (ds16 px) to score a far pair at}
+    ta, partners, exp, sd, std, nul = job
     rows = []
     for tb in partners:
         ncc, n = masked_ncc(ta, tb)
@@ -104,10 +129,10 @@ def work(job):
         dy = iy if iy < N // 2 else iy - N
         dx = ix if ix < N // 2 else ix - N
         ey, ex = exp[tb]
-        ey_i, ex_i = int(round(ey)) % N, int(round(ex)) % N
-        at_expected = float(ncc[ey_i, ex_i])
+        at_expected, _ = at_shift(ncc, n, (ey, ex))
+        null_ncc, null_frac = at_shift(ncc, n, nul[tb]) if tb in nul else (float("nan"), float("nan"))
         rows.append((ta, tb, best, dy * DS, dx * DS, float(n[iy, ix]) / (255 * 255), at_expected, ey * DS, ex * DS,
-                     std[ta], std[tb], sd[tb]))
+                     std[ta], std[tb], sd[tb], second_best(ncc, iy, ix), null_ncc, null_frac))
     return rows
 
 
@@ -171,7 +196,16 @@ def main() -> None:
         if near:
             exp = {ids[j]: expected_offset(layout_ts[ta], layout_ts[ids[j]], layout[j] - layout[i]) for j in near}
             jobs.append((ta, [ids[j] for j in near], exp, {ids[j]: float(d[i, j]) for j in near}))
-    print("tiles", len(ids), "pairs", sum(len(j[1]) for j in jobs), "pitch", pitch, flush=True)
+    # The null placements: the layout offsets of the pairs that were neighbours in the capture, each far pair one of
+    # them drawn at random (fixed seed), so the null sees the joins' overlaps and the far tiles' own masks.
+    donors = [e[tb] for _, partners, e, sd in jobs for tb in partners if sd[tb] <= NULL_PITCHES * pitch]
+    rng = np.random.default_rng(0)
+    nuls = []
+    for _, partners, _, sd in jobs:
+        far = [tb for tb in partners if sd[tb] > NULL_PITCHES * pitch]
+        nuls.append({tb: donors[k] for tb, k in zip(far, rng.integers(len(donors), size=len(far)))} if donors else {})
+    print("tiles", len(ids), "pairs", sum(len(j[1]) for j in jobs), "pitch", pitch, "null pairs",
+          sum(len(x) for x in nuls), flush=True)
 
     # Pad to twice the largest tile so every relative placement is scored without wrap-around.
     size = max(max(Image.open(os.path.join(IMG, f"{t:03d}.png")).size) for t in ids)
@@ -190,9 +224,10 @@ def main() -> None:
             # pool.map returns only after every tile is filled, so the pair phase never reads an unfilled row.
             std = dict(zip(ids, pool.map(fill, ids, chunksize=8)))
             print(f"tile FFTs done {time.perf_counter() - t0:.0f}s", flush=True)
-            jobs = [(ta, partners, exp, sd, {t: std[t] for t in (ta, *partners)}) for ta, partners, exp, sd in jobs]
+            jobs = [(ta, partners, exp, sd, {t: std[t] for t in (ta, *partners)}, nul)
+                    for (ta, partners, exp, sd), nul in zip(jobs, nuls)]
             f.write("A\tB\tbest_ncc\tbest_dy\tbest_dx\toverlap_frac\tncc_at_layout\tlayout_dy\tlayout_dx\tstdA\tstdB"
-                    "\tstage_dist\n")
+                    "\tstage_dist\tsecond_ncc\tnull_ncc\tnull_frac\n")
             for k, rows in enumerate(pool.map(work, jobs, chunksize=4)):
                 for r in rows:
                     f.write("\t".join(f"{v:.4f}" if isinstance(v, float) else str(v) for v in r) + "\n")

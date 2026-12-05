@@ -15,7 +15,8 @@ of a tile: SerialEM captures overlap by ~10%, so two tiles stacked over half of 
 however well they correlate (RC3 1619's 2022 translate piles tiles within a few hundred px). Trust is never inferred from one weak signal.
 MIN_NCC is the floor: when the TSV holds enough pairs that never overlapped in the capture (calibrate.py), "strong"
 means at or above the section's own null p99 for the join's overlap_frac, which is higher on noisy sections and for
-thin strips. Both subcommands print which rule they used.
+thin strips. Trust uses the null scored at join placements (null_ncc); propose, whose peaks may lie anywhere, uses
+the null of the best over every placement (far pairs' best_ncc). Both subcommands print which rule they used.
 
 split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
 split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
@@ -50,7 +51,7 @@ seams: apply James's "where to cut" answer (approve_images "cut" or "needs work"
   equivalent split targets and the ManualOffsets rows ("a b nan nan", cut by James qNNN) that drop those offsets in
   Translate, then splits.
 propose: for each pair of fragments, the joins between them whose peak is strong (best_ncc >= MIN_NCC, or the
-  calibrated threshold) each imply a
+  calibrated peak threshold) each imply a
   rigid move of one fragment relative to the other (peak offset - layout offset). A merge is proposed only when at
   least MIN_AGREEING independent joins (no tile shared between them, on either side) agree on that move within
   MAX_PEAK_SHIFT, and no strong join between them disagrees. A move longer than one tile pitch (tile_pitch) needs one more independent join: two joins agreeing on a ~10,000 px jump on crushed RC3 1619
@@ -111,8 +112,14 @@ def calibration(joins: list[dict]) -> Calibration:
 
 
 def min_ncc(j: dict, cal: Calibration | None = None) -> float:
-    """The NCC a strong join needs: the calibrated threshold for its overlap, else MIN_NCC."""
+    """The NCC a join's layout placement needs to be trusted: the calibrated threshold for its overlap, else MIN_NCC."""
     return MIN_NCC if cal is None else cal.threshold(j["overlap_frac"])
+
+
+def min_peak_ncc(j: dict, cal: Calibration | None = None) -> float:
+    """The NCC a join's peak (its best placement anywhere) needs to be strong: the calibrated peak threshold for its
+    overlap, else MIN_NCC."""
+    return MIN_NCC if cal is None else cal.peak_threshold(j["overlap_frac"])
 
 
 def trusted(j: dict, cal: Calibration | None = None) -> bool:
@@ -490,7 +497,7 @@ def propose(tsv: str, state_path: str, out: str) -> None:
     pitch = tile_pitch(joins)
     for j in joins:
         fa, fb = owner.get(j["A"]), owner.get(j["B"])
-        if fa is None or fb is None or fa == fb or j["best_ncc"] < min_ncc(j, cal):
+        if fa is None or fb is None or fa == fb or j["best_ncc"] < min_peak_ncc(j, cal):
             continue
         move = peak_shift(j)  # moves B's fragment relative to A's
         if fa < fb:

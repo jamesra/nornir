@@ -74,11 +74,11 @@ Rules:
   placement wraps) runs on the two tiles at ds16, the resolution crosscheck_pairs.py and the calibration score at.
   The peak and the Stage offset are then scored with crosscheck's masked NCC on their overlaps
   (calibrate.masked_ncc_at). The question starts at the peak only when both hold:
-    1. the peak's NCC is at or above the trust threshold for its overlap_frac (calibrate: null p99 of its bin, never
-       below MIN_NCC), and
-    2. it beats the Stage offset's NCC by the margin: the spread of the section's own scores in the peak's bin,
-       null p99 minus null median, never below MARGIN_FLOOR (MARGIN_FLOOR alone without a calibrated null).
-  Otherwise it starts at stage. The margin is the distance from a typical random match to the trust threshold on this
+    1. the peak's NCC is at or above the peak threshold for its overlap_frac (calibrate: p99 of the far pairs'
+       best_ncc in its bin, never below MIN_NCC; a peak is a best over every placement, so its null is too), and
+    2. it beats the Stage offset's NCC by the margin: the spread of that peak null in the peak's bin, null p99 minus
+       null median, never below MARGIN_FLOOR (MARGIN_FLOOR alone without a calibrated null).
+  Otherwise it starts at stage. The margin is the distance from a typical random match to the peak threshold on this
   section's texture: a peak that beats stage by less than that is no better than stage "in terms of the overall
   scores of the mosaic". Thin strips have a wider null, so they need a bigger lead. MARGIN_FLOOR (0.1 NCC) keeps a
   clean section, whose null is narrow, from switching to the peak on a lead its sub-pixel and warp noise can make.
@@ -512,8 +512,8 @@ class Start:
 
 
 def margin(cal: calibrate.Calibration, overlap_frac: float) -> float:
-    """NCC lead the peak needs over stage: its bin's null p99 minus null median, never below MARGIN_FLOOR."""
-    b = cal.bin_of(overlap_frac)
+    """NCC lead the peak needs over stage: its peak bin's null p99 minus null median, never below MARGIN_FLOOR."""
+    b = cal.peak_bin_of(overlap_frac)
     if not b.null.size:
         return MARGIN_FLOOR
     return max(MARGIN_FLOOR, float(b.quantile - np.median(b.null)))
@@ -531,16 +531,16 @@ def pc_label(ncc: float) -> str:
 
 def decide_start(cal: calibrate.Calibration, peak: np.ndarray | None, peak_ncc: float, peak_frac: float,
                  stage_ncc: float) -> Start:
-    """Start at the phase-correlation peak only when its NCC clears the trust threshold for its overlap and beats the
+    """Start at the phase-correlation peak only when its NCC clears the peak threshold for its overlap and beats the
     Stage offset's NCC by margin(); otherwise at stage."""
     if peak is None:
         return Start("stage", "Start: stage (phase correlation not run: no ds16 tiles)", stage_ncc=stage_ncc)
-    need, lead = cal.threshold(peak_frac), margin(cal, peak_frac)
+    need, lead = cal.peak_threshold(peak_frac), margin(cal, peak_frac)
     label = pc_label(peak_ncc)
     s = Start("stage", "", peak, peak_ncc, peak_frac, stage_ncc, need, lead)
     gain = peak_ncc - stage_ncc if math.isfinite(peak_ncc) else -math.inf
     if not peak_ncc >= need:
-        s.reason = (f"Start: stage (phase correlation NCC {fmt(peak_ncc)} is below this section's trust threshold "
+        s.reason = (f"Start: stage (phase correlation NCC {fmt(peak_ncc)} is below this section's peak threshold "
                     f"{need:.2f} for its overlap {peak_frac:.3f})")
     elif not gain >= lead:
         s.reason = (f"Start: stage (phase correlation NCC {fmt(peak_ncc)} beats stage {fmt(stage_ncc)} by less than "

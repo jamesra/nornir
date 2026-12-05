@@ -506,7 +506,8 @@ def test_an_outlier_off_the_trend_is_not_settled_and_gets_one_pair_beside_it():
 
 
 def calibration(thin: tuple[float, float], normal: tuple[float, float]) -> pr.calibrate.Calibration:
-    """A calibrated section: uniform nulls in a thin (<0.07) and a normal (>=0.07) overlap bin."""
+    """A calibrated section: uniform peak nulls in a thin (<0.07) and a normal (>=0.07) overlap bin (the trust null
+    is the same; the start decision reads only the peak one)."""
     cal = pr.calibrate
     bins = []
     for lo, hi, (a, b) in ((0.0, 0.07, thin), (0.07, math.inf, normal)):
@@ -514,7 +515,7 @@ def calibration(thin: tuple[float, float], normal: tuple[float, float]) -> pr.ca
         q = float(np.percentile(null, cal.QUANTILE))
         bins.append(cal.Bin(lo, hi, null, np.array([]), q, max(pr.breakdown.MIN_NCC, q)))
     bins[0].threshold = max(bins[0].threshold, bins[1].threshold)
-    return cal.Calibration(bins, 800, PITCH, "")
+    return cal.Calibration(bins, 800, PITCH, "", bins, "")
 
 
 NOISY = ((0.2, 0.72), (0.1, 0.4))  # RC3-like: thin strips match at random up to ~0.72
@@ -529,13 +530,13 @@ def test_a_strong_peak_far_above_stage_is_the_start():
 def test_a_weak_peak_starts_at_stage():
     # q000652 (RC3 1506, 654/655): crosscheck peak 0.39; stage (-3604, 0) was the sensible start
     s = pr.decide_start(calibration(*NOISY), np.array([-6998.0, -6252.0]), 0.39, 0.11, 0.35)
-    assert not s.at_peak and "below this section's trust threshold 0.50" in s.reason
+    assert not s.at_peak and "below this section's peak threshold 0.50" in s.reason
 
 
 def test_a_thin_peak_that_beats_stage_only_by_noise_starts_at_stage():
     cal = calibration(*NOISY)
     s = pr.decide_start(cal, np.array([3800.0, 0.0]), 0.80, 0.05, 0.62)
-    assert s.peak_ncc >= cal.threshold(0.05)  # it clears the thin bin's threshold...
+    assert s.peak_ncc >= cal.peak_threshold(0.05)  # it clears the thin bin's threshold...
     assert not s.at_peak and "by less than the section's margin" in s.reason  # ...but leads stage by < p99 - median
     assert s.margin == pytest.approx(0.715 - 0.46, abs=0.01)
 

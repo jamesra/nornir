@@ -475,9 +475,15 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   translate's relaxation spreads the error. Rules and numbers: `pair_rounds.py` docstring.
 
   **Trust is calibrated per section.** `crosscheck_pairs.py` writes `stage_dist`; pairs more than 1.5 Stage pitches
-  apart never overlapped, so their best_ncc is the section's null. `breakdown.py` and `pair_rounds.py` trust a join
-  only at or above that null's p99 for its overlap_frac (bins <0.07, 0.07-0.10, 0.10-0.15, >=0.15, never below 0.5),
-  and print which rule they used. Each round, read `pair_rounds.py status`'s calibration line: James's placements
+  apart never overlapped, so they are the section's null. Trust asks whether the NCC at the layout's placement is
+  high enough, so its null is each far pair scored at a near pair's layout offset (`null_ncc`, `null_frac`), not the
+  far pairs' best over the whole NCC map (`best_ncc`): that is a maximum over every placement and sits far higher
+  (RC3-v2 1506, crushed: best p99 0.82, which 5 of James's 19 placements cleared, and breakdown left 726 single
+  tiles of 868; at join placements the far pairs reach p99 0.33 on 1619 and 0.68 on 1506's smooth tiles). `breakdown.py` and `pair_rounds.py` trust a join only at or above the placement null's p99
+  for its overlap_frac (bins <0.07, 0.07-0.10, 0.10-0.15, >=0.15, never below 0.5), and print which rule they used.
+  The best-over-the-map null still gates pair_rounds' phase-correlation start and breakdown's proposals, whose peaks
+  may lie anywhere. A TSV without `null_ncc` (before 2026-12-05, or RC3's `crosscheck_peak2_local.py`) trusts at the
+  fixed 0.5: rerun `crosscheck_pairs.py`. Each round, read `pair_rounds.py status`'s calibration line: James's placements
   should sit high in the null, and any 'no overlap' answer on a trusted join means the rule is too loose. Investigate
   that before the next round. `calibrate.py <config.json>` gives the full table; set
   `RESCUE_SECTION_DIR`/`RESCUE_FILTER` to score placements the layout doesn't match yet.

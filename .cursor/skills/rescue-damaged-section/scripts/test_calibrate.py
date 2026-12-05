@@ -16,7 +16,8 @@ import calibrate
 import pair_rounds as pr
 
 COLUMNS = ["A", "B", "best_ncc", "best_dy", "best_dx", "overlap_frac", "ncc_at_layout", "layout_dy", "layout_dx",
-           "stdA", "stdB", "stage_dist"]
+           "stdA", "stdB", "stage_dist", "null_ncc", "null_frac"]
+NO_STAGE_DIST = [c for c in COLUMNS if c != "stage_dist"]
 SIDE, PITCH, SIZE = 12, 900.0, 1000.0
 THIN, NORMAL = 0.05, 0.11  # overlap_frac of a strip at the search minimum, and of capture neighbours
 
@@ -26,10 +27,13 @@ def corner(t: int) -> np.ndarray:
     return np.array(divmod(t, SIDE), dtype=float) * PITCH
 
 
-def section_joins(thin_null: tuple[float, float], seed: int = 3) -> list[dict]:
+def section_joins(thin_null: tuple[float, float], seed: int = 3,
+                  placed_null: tuple[tuple[float, float], tuple[float, float]] | None = None,
+                  normal_null: tuple[float, float] = (0.1, 0.4)) -> list[dict]:
     """Crosscheck rows of every pair within 4.5 pitches: orthogonal neighbours join at 0.9 on the layout (= Stage),
     every other pair is noise: far pairs alternate between a thin strip scoring U(*thin_null) and a normal overlap
-    scoring U(0.1, 0.4), away from the layout."""
+    scoring U(*normal_null), away from the layout. Scored at a join placement (null_ncc) they score the same, or
+    U(*placed_null[0]) thin and U(*placed_null[1]) normal when given."""
     rng = np.random.default_rng(seed)
     rows = []
     for a in range(SIDE * SIDE):
@@ -42,12 +46,13 @@ def section_joins(thin_null: tuple[float, float], seed: int = 3) -> list[dict]:
                    "stage_dist": dist}
             if dist <= PITCH + 1:
                 row |= {"best_ncc": 0.9, "best_dy": lay[0], "best_dx": lay[1], "overlap_frac": NORMAL,
-                        "ncc_at_layout": 0.9}
+                        "ncc_at_layout": 0.9, "null_ncc": math.nan, "null_frac": math.nan}
             else:
                 thin = len(rows) % 2 == 0
-                score = rng.uniform(*thin_null) if thin else rng.uniform(0.1, 0.4)
+                score = rng.uniform(*thin_null) if thin else rng.uniform(*normal_null)
+                at = score if placed_null is None else rng.uniform(*placed_null[0 if thin else 1])
                 row |= {"best_ncc": score, "best_dy": lay[0] + 5000.0, "best_dx": lay[1], "ncc_at_layout": 0.0,
-                        "overlap_frac": THIN if thin else NORMAL}
+                        "overlap_frac": THIN if thin else NORMAL, "null_ncc": at, "null_frac": THIN if thin else NORMAL}
             rows.append(row)
     return rows
 
@@ -99,7 +104,8 @@ def test_thin_bins_are_pooled_and_thinner_bins_are_never_less_strict(noisy):
     cal = calibrate.from_joins(noisy)
     # no far pair lands in 0.07-0.10 or >= 0.15: those are pooled into a neighbour, leaving two bins
     assert [b.label() for b in cal.bins] == ["<0.07", ">=0.07"]
-    reversed_null = [dict(j, overlap_frac=NORMAL if j["overlap_frac"] == THIN else THIN)
+    reversed_null = [dict(j, overlap_frac=NORMAL if j["overlap_frac"] == THIN else THIN,
+                          null_frac=NORMAL if j["null_frac"] == THIN else THIN)
                      if j["stage_dist"] > PITCH + 1 else j for j in noisy]
     cal = calibrate.from_joins(reversed_null)  # the noisy null now sits at normal overlap
     assert cal.threshold(THIN) >= cal.threshold(NORMAL) > 0.69
@@ -113,6 +119,30 @@ def test_no_usable_null_falls_back_to_min_ncc(noisy):
     cal = calibrate.from_joins(near_only)
     assert not cal.calibrated and cal.threshold(THIN) == breakdown.MIN_NCC
     assert "fixed MIN_NCC" in cal.summary()
+
+
+def test_trust_uses_the_null_at_join_placements_not_the_best_over_every_placement():
+    # RC3-v2 1506 (crushed, ds4 QuantMean, 2026-12-05): far pairs' best over the whole map reached p99 0.82, so only
+    # 5 of James's 19 placements cleared it; scored at a join placement the same far pairs score far lower.
+    rows = section_joins((0.3, 0.9), placed_null=((-0.2, 0.6), (-0.2, 0.45)), normal_null=(0.3, 0.85))
+    cal = calibrate.from_joins(rows)
+    assert cal.calibrated and not cal.peak_reason
+    assert cal.peak_threshold(NORMAL) > 0.8 and cal.peak_threshold(THIN) > 0.85
+    assert cal.threshold(NORMAL) == breakdown.MIN_NCC  # placement null p99 ~0.44, under the floor
+    assert cal.threshold(THIN) == pytest.approx(0.592, abs=0.01)
+    assert breakdown.trusted(probe(0.6, NORMAL), cal)
+    assert not breakdown.trusted(probe(0.55, THIN), cal)
+    assert breakdown.min_peak_ncc(probe(0.6, NORMAL), cal) > 0.8  # propose and pair_rounds' start stay strict
+    assert "at join placements" in cal.summary() and "best over every placement" in cal.summary()
+
+
+def test_a_tsv_without_null_ncc_trusts_at_min_ncc_and_keeps_the_peak_null(noisy):
+    # RC3's crosscheck_peak2_local.py TSVs, and TSVs before 2026-12-05
+    old = [{k: v for k, v in j.items() if k not in ("null_ncc", "null_frac")} for j in noisy]
+    cal = calibrate.from_joins(old)
+    assert not cal.calibrated and "null_ncc" in cal.reason and cal.threshold(THIN) == breakdown.MIN_NCC
+    assert not cal.peak_reason and cal.peak_threshold(THIN) > 0.69
+    assert cal.summary().startswith("trust: fixed MIN_NCC 0.5")
 
 
 def test_breakdown_split_uses_the_calibration(tmp_path, noisy, capsys):
@@ -132,7 +162,7 @@ def test_breakdown_split_uses_the_calibration(tmp_path, noisy, capsys):
 
 
 def test_breakdown_split_on_an_old_tsv_says_fixed(tmp_path, noisy, capsys):
-    tsv = write_tsv(tmp_path / "x.tsv", noisy, COLUMNS[:-1])
+    tsv = write_tsv(tmp_path / "x.tsv", noisy, NO_STAGE_DIST)
     breakdown.split(tsv, str(tmp_path / "fragments.json"), [])
     assert "trust: fixed MIN_NCC 0.5" in capsys.readouterr().out
 
@@ -202,3 +232,15 @@ def test_score_placement_matches_the_crosscheck_ncc(tmp_path, monkeypatch):
         expect = float(ncc[dy % n, dx % n])
         assert (s == expect == -math.inf) or s == pytest.approx(expect, abs=2e-3)
     assert calibrate.score_placement(1, 2, np.array([0.0, 4000.0]) * 16)[0] == -math.inf  # no overlap
+    # work(): the null column scores a far pair at the near pair's layout shift it was given, a near pair gets nan
+    ncc, n_px = cp.masked_ncc(1, 2)
+    far, near = (cp.work((1, [2], {2: (20.0, 200.0)}, {2: d}, {1: 1.0, 2: 1.0}, nul))[0]
+                 for d, nul in ((9999.0, {2: (18.0, 205.0)}), (100.0, {})))
+    names = ["A", "B", "best_ncc", "best_dy", "best_dx", "overlap_frac", "ncc_at_layout", "layout_dy", "layout_dx",
+             "stdA", "stdB", "stage_dist", "second_ncc", "null_ncc", "null_frac"]
+    far, near = dict(zip(names, far)), dict(zip(names, near))
+    assert far["ncc_at_layout"] > 0.99 and (far["best_dy"], far["best_dx"]) == (320, 3200)
+    assert far["null_ncc"] == pytest.approx(float(ncc[18, 205])) and far["null_ncc"] < far["best_ncc"]
+    assert far["null_frac"] == pytest.approx(float(n_px[18, 205]) / (255 * 255))
+    assert far["second_ncc"] < far["best_ncc"]
+    assert math.isnan(near["null_ncc"]) and math.isnan(near["null_frac"])

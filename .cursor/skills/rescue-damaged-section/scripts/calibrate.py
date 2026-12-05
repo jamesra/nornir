@@ -9,15 +9,26 @@ usage:
   calibrate.py <pair_rounds config.json>    the same for its crosscheck, plus every answer checked against the null
 
 The null: crosscheck_pairs.py scores every pair within RADIUS 4.5 Stage pitches. Pairs whose Stage corners are more
-than NULL_PITCHES pitches apart never overlapped in the capture, so their best_ncc (the highest NCC over every
-placement with enough overlap) is what a random match scores on this section's texture. A thin strip has fewer
-pixels, so its random best is higher: on RC3 (ds4 QuantMean) far pairs reached p95 0.72 on 1619 and 0.92 on 1666, at
-overlap_frac ~0.05, the search's minimum. So the far pairs are binned by overlap_frac (BIN_EDGES); walking from thin
-to thick, a bin with fewer than MIN_NULL far pairs is pooled with the next one (a thin last bin with the one before).
-Each bin's threshold is its QUANTILE of the null, never below breakdown.MIN_NCC and never below a thicker bin's
-threshold (less overlap never needs less evidence). The section is calibrated when the TSV has stage_dist
-(crosscheck_pairs.py writes it; pair_rounds fills it from the Stage mosaic for older TSVs) and at least MIN_NULL far
-pairs with a finite score; otherwise every bin is the fixed MIN_NCC, and the output says why.
+than NULL_PITCHES pitches apart never overlapped in the capture, so their scores are what a random match scores on
+this section's texture. Two nulls, one per question asked of a score:
+- Trust (breakdown.trusted, James's placements): is the NCC at the placement the layout gives high enough? Its null
+  is null_ncc: each far pair scored at the layout offset of a randomly drawn near pair (crosscheck_pairs.py), so it
+  has a join's overlap and the far tiles' own masks, binned by null_frac.
+- Peak (pair_rounds' phase-correlation start, breakdown.propose): is the best NCC over every placement high
+  enough? Its null is the far pairs' best_ncc, binned by overlap_frac.
+They differ a lot: the best over the whole map is a maximum over hundreds of thousands of placements. On crushed
+RC3-v2 1506 (ds4 QuantMean) far pairs' best_ncc reached p50 0.31, p99 0.82, which only 5 of James's 19 placements
+cleared, and breakdown left 726 single tiles of 868; on 1619 it passed 8 of his 170. At join placements the far
+pairs reach p99 0.33 on 1619 (48-tile block, 2026-12-05) and 0.68 on 1506, whose tiles are mostly smooth shading.
+Before 2026-12-05 trust used the peak null; a TSV without null_ncc (older, or RC3's crosscheck_peak2_local.py) now
+gets the fixed MIN_NCC for trust and says so.
+A thin strip has fewer pixels, so its random score is higher: on RC3 (ds4 QuantMean) far pairs' best reached p95
+0.72 on 1619 and 0.92 on 1666, at overlap_frac ~0.05, the search's minimum. So each null is binned by overlap
+(BIN_EDGES); walking from thin to thick, a bin with fewer than MIN_NULL far pairs is pooled with the next one (a thin
+last bin with the one before). Each bin's threshold is its QUANTILE of the null, never below breakdown.MIN_NCC and
+never below a thicker bin's threshold (less overlap never needs less evidence). A null is calibrated when the TSV has
+stage_dist (crosscheck_pairs.py writes it; pair_rounds fills it from the Stage mosaic for older TSVs) and at least
+MIN_NULL far pairs with a finite score; otherwise every bin is the fixed MIN_NCC, and the output says why.
 
 Checking against James (pair_rounds answers): for each placed pair, the NCC at his placement: the crosscheck's
 ncc_at_layout when the layout already puts B within MATCH_PX of it; else scored on the ds16 tiles exactly as
@@ -67,29 +78,45 @@ class Bin:
         return f">={self.lo:g}" if math.isinf(self.hi) else f"{self.lo:g}-{self.hi:g}"
 
 
+def bin_in(bins: list[Bin], overlap_frac: float) -> Bin:
+    """The bin of bins holding overlap_frac."""
+    for b in bins:
+        if overlap_frac < b.hi:
+            return b
+    return bins[-1]
+
+
 @dataclass
 class Calibration:
-    """A section's trust thresholds by overlap_frac; reason says why it fell back to the fixed MIN_NCC."""
+    """A section's thresholds by overlap_frac: bins for trust (NCC at a placement), peak_bins for a best-over-every-
+    placement peak; reason (peak_reason) says why trust (the peak) fell back to the fixed MIN_NCC."""
     bins: list[Bin]
     far: int
     pitch: float
     reason: str
+    peak_bins: list[Bin]
+    peak_reason: str
 
     @property
     def calibrated(self) -> bool:
-        """True when the thresholds come from this section's null."""
+        """True when the trust thresholds come from this section's null."""
         return not self.reason
 
     def bin_of(self, overlap_frac: float) -> Bin:
-        """The bin holding overlap_frac."""
-        for b in self.bins:
-            if overlap_frac < b.hi:
-                return b
-        return self.bins[-1]
+        """The trust bin holding overlap_frac."""
+        return bin_in(self.bins, overlap_frac)
+
+    def peak_bin_of(self, overlap_frac: float) -> Bin:
+        """The peak bin holding overlap_frac."""
+        return bin_in(self.peak_bins, overlap_frac)
 
     def threshold(self, overlap_frac: float) -> float:
-        """The NCC a join with this overlap must reach to be trusted."""
+        """The NCC a join's layout placement with this overlap must reach to be trusted."""
         return self.bin_of(overlap_frac).threshold
+
+    def peak_threshold(self, overlap_frac: float) -> float:
+        """The NCC the best placement of a pair (its peak) with this overlap must reach to count as a match."""
+        return self.peak_bin_of(overlap_frac).threshold
 
     def percentile(self, score: float, overlap_frac: float) -> float | None:
         """Percent of the bin's null scoring below score; None without a null."""
@@ -97,18 +124,27 @@ class Calibration:
         return float(100.0 * np.mean(null < score)) if null.size else None
 
     def summary(self) -> str:
-        """One line: where the thresholds come from and, when calibrated, null quantile -> threshold per bin."""
-        if not self.calibrated:
-            return f"trust: fixed MIN_NCC {breakdown.MIN_NCC:g} ({self.reason})"
-        parts = ", ".join(f"{b.label()} {b.quantile:.2f}->{b.threshold:.2f} (n={b.null.size})" for b in self.bins)
-        return (f"trust: calibrated from {self.far} far Stage pairs; null p{QUANTILE:g} -> threshold by overlap_frac: "
-                f"{parts}")
+        """One line: where the trust thresholds come from and, when calibrated, null quantile -> threshold per bin;
+        then the same for the peak thresholds."""
+        def line(bins: list[Bin], reason: str, what: str) -> str:
+            if reason:
+                return f"fixed MIN_NCC {breakdown.MIN_NCC:g} ({reason})"
+            parts = ", ".join(f"{b.label()} {b.quantile:.2f}->{b.threshold:.2f} (n={b.null.size})" for b in bins)
+            return (f"calibrated from {sum(b.null.size for b in bins)} far Stage pairs {what}; null p{QUANTILE:g} -> "
+                    f"threshold by overlap: {parts}")
+        return (f"trust: {line(self.bins, self.reason, 'at join placements')} | "
+                f"peak: {line(self.peak_bins, self.peak_reason, 'best over every placement')}")
+
+
+def fixed_bins() -> list[Bin]:
+    """The old rule: one bin at MIN_NCC."""
+    empty = np.array([])
+    return [Bin(0.0, math.inf, empty, empty, float("nan"), breakdown.MIN_NCC)]
 
 
 def fixed(reason: str, far: int = 0, pitch: float = float("nan")) -> Calibration:
-    """The old rule: one bin at MIN_NCC."""
-    empty = np.array([])
-    return Calibration([Bin(0.0, math.inf, empty, empty, float("nan"), breakdown.MIN_NCC)], far, pitch, reason)
+    """The old rule for trust and peak: one bin at MIN_NCC."""
+    return Calibration(fixed_bins(), far, pitch, reason, fixed_bins(), reason)
 
 
 def stage_pitch(joins: list[dict]) -> float:
@@ -126,12 +162,32 @@ def from_joins(joins: list[dict]) -> Calibration:
     if not rows:
         return fixed("the crosscheck TSV has no stage_dist column; rerun crosscheck_pairs.py")
     pitch = stage_pitch(rows)
-    scored = [j for j in rows if math.isfinite(j["best_ncc"])]
-    far_rows = [j for j in scored if j["stage_dist"] > NULL_PITCHES * pitch]
-    if len(far_rows) < MIN_NULL:
-        return fixed(f"{len(far_rows)} far Stage pairs; a null needs {MIN_NULL}", len(far_rows), pitch)
-    near_rows = [j for j in scored if j["stage_dist"] <= NULL_PITCHES * pitch]
-    far_of = np.array([j["overlap_frac"] for j in far_rows])
+    far_rows = [j for j in rows if j["stage_dist"] > NULL_PITCHES * pitch]
+    near_rows = [j for j in rows if j["stage_dist"] <= NULL_PITCHES * pitch]
+    near_peak = scored_at(near_rows, "best_ncc", "overlap_frac")
+    peak_bins, peak_reason = null_bins(scored_at(far_rows, "best_ncc", "overlap_frac"), near_peak, "")
+    if not any("null_ncc" in j for j in rows):
+        bins, reason = fixed_bins(), ("the crosscheck TSV has no null_ncc column (far pairs scored at join "
+                                      "placements); rerun crosscheck_pairs.py")
+    else:
+        bins, reason = null_bins(scored_at(far_rows, "null_ncc", "null_frac"),
+                                 scored_at(near_rows, "ncc_at_layout", "overlap_frac"), " at join placements")
+    return Calibration(bins, len(far_rows), pitch, reason, peak_bins, peak_reason)
+
+
+def scored_at(rows: list[dict], score: str, frac: str) -> tuple[np.ndarray, np.ndarray]:
+    """(scores, overlap fractions) of the rows with a finite score in column score."""
+    keep = [j for j in rows if math.isfinite(j.get(score, math.nan)) and math.isfinite(j.get(frac, math.nan))]
+    return np.array([j[score] for j in keep], dtype=float), np.array([j[frac] for j in keep], dtype=float)
+
+
+def null_bins(far: tuple[np.ndarray, np.ndarray], near: tuple[np.ndarray, np.ndarray], what: str
+              ) -> tuple[list[Bin], str]:
+    """Thresholds by overlap from a null (far scores, their overlap_frac), with near-pair scores for the report; the
+    fixed MIN_NCC bin and the reason when the null has fewer than MIN_NULL scores."""
+    null_of, far_of = far
+    if null_of.size < MIN_NULL:
+        return fixed_bins(), f"{null_of.size} far Stage pairs scored{what}; a null needs {MIN_NULL}"
     edges = (0.0, *BIN_EDGES, math.inf)
     spans: list[list[float]] = []
     lo = edges[0]
@@ -145,17 +201,17 @@ def from_joins(joins: list[dict]) -> Calibration:
         tail = spans.pop()
         spans[-1][1] = tail[1]
 
-    def scores(sel: list[dict], lo: float, hi: float) -> np.ndarray:
-        return np.sort([j["best_ncc"] for j in sel if lo <= j["overlap_frac"] < hi])
+    def within(scores: tuple[np.ndarray, np.ndarray], lo: float, hi: float) -> np.ndarray:
+        return np.sort(scores[0][(scores[1] >= lo) & (scores[1] < hi)])
 
     bins = []
     for lo, hi in spans:
-        null = scores(far_rows, lo, hi)
+        null = within(far, lo, hi)
         q = float(np.percentile(null, QUANTILE))
-        bins.append(Bin(lo, hi, null, scores(near_rows, lo, hi), q, max(breakdown.MIN_NCC, q)))
+        bins.append(Bin(lo, hi, null, within(near, lo, hi), q, max(breakdown.MIN_NCC, q)))
     for k in range(len(bins) - 2, -1, -1):
         bins[k].threshold = max(bins[k].threshold, bins[k + 1].threshold)
-    return Calibration(bins, len(far_rows), pitch, "")
+    return bins, ""
 
 
 def add_stage_dist(joins: list[dict], stage_corner: dict[int, tuple[float, float]]) -> None:
@@ -268,10 +324,15 @@ def answers_line(placed: list[dict], refuted: list[dict]) -> str:
 def report(cal: Calibration, joins: list[dict], pairs: dict | None) -> None:
     """Print the null per bin, near-pair scores, trust counts and (with answers) James's pairs against the null."""
     print(cal.summary())
-    if cal.calibrated:
+    if math.isfinite(cal.pitch):
         print(f"Stage pitch {cal.pitch:.0f} px; far = Stage corners > {NULL_PITCHES:g} pitches apart")
+    for bins, reason, what in ((cal.bins, cal.reason, "trust: far pairs' null_ncc | near pairs' ncc_at_layout"),
+                               (cal.peak_bins, cal.peak_reason, "peak: far pairs' best_ncc | near pairs' best_ncc")):
+        if reason:
+            continue
+        print(what)
         print("bin         far_n  null_p50 p95   p99   thresh | near_n near_p10 p50   p90")
-        for b in cal.bins:
+        for b in bins:
             nq = np.percentile(b.null, [50, 95, 99])
             mq = np.percentile(b.near, [10, 50, 90]) if b.near.size else [math.nan] * 3
             print(f"{b.label():<11} {b.null.size:5d}  {nq[0]:.3f}    {nq[1]:.3f} {nq[2]:.3f} {b.threshold:.3f}  | "
