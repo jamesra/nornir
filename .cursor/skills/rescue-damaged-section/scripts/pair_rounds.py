@@ -806,9 +806,13 @@ def apply_answer(pair: dict, line: dict, answers: dict, reverse: bool = False) -
         pair["status"] = "no_overlap"
         pair.pop("offset", None)
     elif answer == "remove":
+        # data.frames names the tiles taken out: "b" (green, the default for answers before 2026-12-05), "a"
+        # (magenta) or both (James, 2026-12-05, q000824). A reversed question showed the pair as (B, A).
+        shown = {"a": pair["b"], "b": pair["a"]} if reverse else {"a": pair["a"], "b": pair["b"]}
         pair["status"] = "removed"
-        if pair["b"] not in answers.setdefault("removed", []):
-            answers["removed"].append(pair["b"])
+        for frame in data.get("frames") or ["b"]:
+            if shown[frame] not in answers.setdefault("removed", []):
+                answers["removed"].append(shown[frame])
     else:  # unsure, all wrong, not aligned, anything else: ask again later
         pair["tries"] = pair.get("tries", 0) + 1
         pair["status"] = "unsure" if pair["tries"] <= MAX_REASKS else "exhausted"
