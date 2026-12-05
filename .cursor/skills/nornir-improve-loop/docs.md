@@ -31,7 +31,7 @@ page is one change: remove it from `docs/`, leave a link to its new place, and u
 | Tutorial | new: connectomes-docs `source/`; existing: `docs/start.rst`, `docs/guides/build_volume.rst` (a first volume end to end, on a fixture volume) |
 | How-to | new: connectomes-docs `source/`; existing: `docs/guides/` (one task per page), `docs/deployment/` (one host or stack task per page) |
 | Reference | `docs/pipelines.rst` (pipeline catalogue), `docs/api/` (autodoc), `docs/packages/` (one page per package), `docs/deployment/configuration_reference.rst`, `docs/docker/` |
-| Explanation | new: connectomes-docs `source/`; existing: `docs/concepts.rst` (glossary), `docs/overview_alignment_theory.rst`, `docs/performance/`, the architecture page (categories.md Architecture); `docs/decisions/` (decision records) stays here |
+| Explanation | new: connectomes-docs `source/`; existing: `docs/concepts.rst` (glossary), `docs/overview_alignment_theory.rst`, `docs/performance/`; the architecture component page `docs/architecture.rst` stays here, C4 context and container pages are on connectomes-docs (categories.md Architecture); `docs/decisions/` (decision records) stays here |
 
 Add a file only when none of these fits. Index pages say which kind each linked page is. Package `README.md` files
 stay short landing pages (the rule); never grow them into guides.
