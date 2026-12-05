@@ -18,10 +18,16 @@ means at or above the section's own null p99 for the join's overlap_frac, which 
 thin strips. Trust uses the null scored at join placements (null_ncc); propose, whose peaks may lie anywhere, uses
 the null of the best over every placement (far pairs' best_ncc). Both subcommands print which rule they used.
 
-split, no fragments.json yet: fragments = connected groups of trusted joins over every tile (singletons included).
-split <names>: those fragments were answered "not aligned". Each is cut at its weakest trusted joins (lowest
-  ncc_at_layout) until no part holds more than half its tiles: a binary search for the bad seams. Repeating this on every "not aligned" answer always terminates: a single tile cannot be
-  misjoined.
+split, no fragments.json yet: fragments = connected groups of links over every tile (singletons included). A link
+  is a trusted join or one of James's placed joins the layout honours: a placed ManualOffsets row (not "nan nan") whose
+  pair's layout offset in the TSV lies within calibrate.AGREE_PX (150 px) of the row. Trust alone dropped them: on
+  RC3-v2 1619 (2026-12-05) 72 of the 161 placed rows inside the seed's 99-tile body failed the NCC rule, and the
+  split scattered that body over 18 fragments. Placed rows the layout does not honour stay untrusted and are listed;
+  "nan nan" rows (no overlap, cuts) are never links. The CSV is the "offsets_csv" of the pair_rounds config that
+  names this TSV, else RESCUE_SECTION_DIR/Translated_Prune_ManualOffsets.csv.
+split <names>: those fragments were answered "not aligned". Each is cut at its weakest links (lowest ncc_at_layout,
+  James's placed joins last) until no part holds more than half its tiles: a binary search for the bad seams.
+  Repeating this on every "not aligned" answer always terminates: a single tile cannot be misjoined.
 Links: a fragment's membership asserts its tiles are right among themselves (James grouped or placed them, or trust
   joined them), so its links are every pair of its tiles that are neighbours: overlapping and not diagonal
   (pair_rounds.adjacent_pairs) in the layout (the TSV's layout offsets) or in the Stage capture grid. Trusted-only
@@ -74,6 +80,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -87,6 +94,7 @@ MIN_AGREEING = 2       # independent joins that must agree before a merge is pro
 MAX_OVERLAP = 0.5      # overlap_frac (overlap px / a 255x255 ds16 tile) above this contradicts the capture
 LONG_MOVE_EXTRA = 1    # extra independent joins needed when the move is longer than a tile pitch
 TILE_PX = 255.0 * 16   # full-res tile side when no config gives it: crosscheck's overlap_frac tile (255 px at ds16)
+OFFSETS_CSV = "Translated_Prune_ManualOffsets.csv"  # in RESCUE_SECTION_DIR, when no pair_rounds config names one
 
 Box = tuple[float, float, float, float]  # minY, minX, maxY, maxX (full-res px), as pair_rounds.Box
 
@@ -149,18 +157,24 @@ def components(tiles: set[int], edges: list[tuple[int, int]]) -> list[list[int]]
     return sorted((sorted(g) for g in groups.values()), key=lambda g: (-len(g), g[0]))
 
 
-def cut(tiles: list[int], joins: list[dict], cal: Calibration | None = None) -> list[list[int]]:
-    """Halve a fragment answered "not aligned": drop its weakest trusted joins until no part keeps over half its tiles.
+def link_edges(joins: list[dict], cal: Calibration | None, placed: set[tuple[int, int]]) -> list[dict]:
+    """The joins that link tiles: trusted ones and James's placed joins the layout honours (placed_links)."""
+    return [j for j in joins if trusted(j, cal) or (min(j["A"], j["B"]), max(j["A"], j["B"])) in placed]
+
+
+def cut(tiles: list[int], joins: list[dict], cal: Calibration | None = None,
+        placed: set[tuple[int, int]] = frozenset()) -> list[list[int]]:
+    """Halve a fragment answered "not aligned": drop its weakest links until no part keeps over half its tiles.
 
     Stopping at the first split shed one tile from RC3 1619's 41-tile body while James saw it wrong "deeper than a
     tile or two past the edge" (q000547, 2026-12-02). Halving at the weakest joins is a binary search for the bad
     seams: every "not aligned" at least halves the largest part, so a fragment of n tiles needs at most log2(n)
-    rounds.
+    rounds. James's placed joins (*placed*) are dropped only after every join trusted on its NCC alone.
     """
     inside = set(tiles)
     half = len(tiles) // 2
-    mine = sorted((j for j in joins if j["A"] in inside and j["B"] in inside and trusted(j, cal)),
-                  key=lambda j: j["ncc_at_layout"])
+    mine = sorted((j for j in link_edges(joins, cal, placed) if j["A"] in inside and j["B"] in inside),
+                  key=lambda j: ((min(j["A"], j["B"]), max(j["A"], j["B"])) in placed, j["ncc_at_layout"]))
     for k in range(len(mine) + 1):
         groups = components(inside, [(j["A"], j["B"]) for j in mine[k:]])
         if len(groups[0]) <= half:
@@ -176,17 +190,20 @@ def _existing(path: str, base: str) -> str | None:
     return None
 
 
-def find_stage(tsv: str, state_path: str) -> tuple[str | None, dict | None, str]:
-    """The section's Stage mosaic: (path, the config's "questions" or None, where it came from or why there is none).
-
-    A pair_rounds config in the TSV's folder, fragments.json's folder or its parent whose "crosscheck" is this TSV,
-    else RESCUE_SECTION_DIR/Stage.mosaic."""
+def config_folders(tsv: str, state_path: str) -> list[str]:
+    """Where breakdown looks for the section's pair_rounds config: the TSV's folder, fragments.json's, and their
+    parents."""
     folders: list[str] = []
     for d in (os.path.dirname(os.path.abspath(tsv)), os.path.dirname(os.path.abspath(state_path))):
         for f in (d, os.path.dirname(d)):
             if f not in folders:
                 folders.append(f)
-    for folder in folders:
+    return folders
+
+
+def configs(tsv: str, state_path: str) -> Iterator[tuple[str, str, dict]]:
+    """(path, folder, config) of every pair_rounds config in config_folders whose "crosscheck" is this TSV."""
+    for folder in config_folders(tsv, state_path):
         for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
             if os.path.getsize(path) > 1 << 20:
                 continue
@@ -195,22 +212,95 @@ def find_stage(tsv: str, state_path: str) -> tuple[str | None, dict | None, str]
                     cfg = json.load(f)
             except (OSError, ValueError):
                 continue
-            if not (isinstance(cfg, dict) and isinstance(cfg.get("stage"), str)
-                    and isinstance(cfg.get("crosscheck"), str)):
+            if not (isinstance(cfg, dict) and isinstance(cfg.get("crosscheck"), str)):
                 continue
             named = _existing(cfg["crosscheck"], folder)
-            if named is None or not os.path.samefile(named, tsv):
-                continue
-            stage = _existing(cfg["stage"], folder)
-            if stage is None:
-                print(f"WARNING: {path} names Stage mosaic {cfg['stage']}, which does not exist")
-                continue
-            return stage, cfg.get("questions"), path
+            if named is not None and os.path.samefile(named, tsv):
+                yield path, folder, cfg
+
+
+def find_stage(tsv: str, state_path: str) -> tuple[str | None, dict | None, str]:
+    """The section's Stage mosaic: (path, the config's "questions" or None, where it came from or why there is none).
+
+    A pair_rounds config in the TSV's folder, fragments.json's folder or its parent whose "crosscheck" is this TSV,
+    else RESCUE_SECTION_DIR/Stage.mosaic."""
+    folders = config_folders(tsv, state_path)
+    for path, folder, cfg in configs(tsv, state_path):
+        if not isinstance(cfg.get("stage"), str):
+            continue
+        stage = _existing(cfg["stage"], folder)
+        if stage is None:
+            print(f"WARNING: {path} names Stage mosaic {cfg['stage']}, which does not exist")
+            continue
+        return stage, cfg.get("questions"), path
     env = os.environ.get("RESCUE_SECTION_DIR")
     if env and os.path.exists(os.path.join(env, "Stage.mosaic")):
         return os.path.join(env, "Stage.mosaic"), None, "RESCUE_SECTION_DIR"
     return None, None, (f"none (no pair_rounds config naming this TSV in {folders}; RESCUE_SECTION_DIR/Stage.mosaic "
                         "not found)")
+
+
+def find_offsets_csv(tsv: str, state_path: str) -> tuple[str | None, str]:
+    """The section's ManualOffsets CSV: (path, where it came from) or (None, why there is none).
+
+    The "offsets_csv" of a pair_rounds config naming this TSV (as find_stage), else
+    RESCUE_SECTION_DIR/Translated_Prune_ManualOffsets.csv."""
+    for path, folder, cfg in configs(tsv, state_path):
+        if isinstance(cfg.get("offsets_csv"), str):
+            csv_path = _existing(cfg["offsets_csv"], folder)
+            if csv_path is not None:
+                return csv_path, path
+    env = os.environ.get("RESCUE_SECTION_DIR")
+    if env and os.path.exists(os.path.join(env, OFFSETS_CSV)):
+        return os.path.join(env, OFFSETS_CSV), "RESCUE_SECTION_DIR"
+    return None, f"none (no pair_rounds config's offsets_csv; RESCUE_SECTION_DIR/{OFFSETS_CSV} not found)"
+
+
+def placed_links(joins: list[dict], csv_path: str | None) -> tuple[set[tuple[int, int]], list[str]]:
+    """James's placed joins the layout honours, as links (smaller id first), and one line per placed row it doesn't.
+
+    A placed row of the ManualOffsets CSV (not "nan nan": no overlap and cuts stay out) is honoured when the
+    crosscheck's layout offset for the pair lies within calibrate.AGREE_PX of the row's offset. A row whose pair is
+    not in the TSV cannot be checked and is listed."""
+    if csv_path is None:
+        return set(), []
+    import calibrate
+    import pair_rounds
+    rows = {(min(j["A"], j["B"]), max(j["A"], j["B"])): j for j in joins}
+    honoured: set[tuple[int, int]] = set()
+    not_honoured: list[str] = []
+    for p in pair_rounds.csv_pairs(csv_path).values():
+        if p["status"] != "placed":
+            continue
+        a, b = int(p["a"]), int(p["b"])
+        key = (min(a, b), max(a, b))
+        j = rows.get(key)
+        why = f" ({p['comment']})" if p["comment"] else ""
+        if j is None:
+            not_honoured.append(f"{a}-{b}: not in the crosscheck TSV{why}")
+            continue
+        layout = np.array([j["layout_dy"], j["layout_dx"]]) * (1 if j["A"] == a else -1)
+        off = float(np.linalg.norm(layout - np.array(p["offset"])))
+        if off <= calibrate.AGREE_PX:
+            honoured.add(key)
+        else:
+            not_honoured.append(f"{a}-{b}: layout {off:.0f} px from the row{why}" if math.isfinite(off)
+                                else f"{a}-{b}: no layout offset in the TSV{why}")
+    return honoured, not_honoured
+
+
+def load_placed(tsv: str, state_path: str, joins: list[dict]) -> set[tuple[int, int]]:
+    """placed_links for this section, with where the CSV came from and the rows the layout doesn't honour printed."""
+    path, where = find_offsets_csv(tsv, state_path)
+    if path is None:
+        print(f"ManualOffsets: {where}")
+        return set()
+    honoured, not_honoured = placed_links(joins, path)
+    print(f"ManualOffsets: {path} (from {where}); {len(honoured)} placed joins the layout honours are links, "
+          f"{len(not_honoured)} it does not honour stay untrusted" + (":" if not_honoured else ""))
+    for line in not_honoured:
+        print(f"  {line}")
+    return honoured
 
 
 def stage_boxes(tsv: str, state_path: str, tiles: set[int]) -> tuple[dict[int, Box] | None, tuple[float, float]]:
@@ -329,12 +419,13 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
     """Create fragments.json, or re-cut the named fragments James answered "not aligned" (at his tiles, if given)."""
     targets = [parse_target(arg) for arg in names]
     joins, cal, stage, shape = load_section(tsv, state_path, any(m is not None for _, m, _ in targets))
+    placed = load_placed(tsv, state_path, joins)
     if not os.path.exists(state_path):
         if names:
             raise SystemExit(f"{state_path} does not exist yet; run split without fragment names first")
         tiles = {j["A"] for j in joins} | {j["B"] for j in joins}
         state = {"next": 1, "fragments": {}}
-        for g in components(tiles, [(j["A"], j["B"]) for j in joins if trusted(j, cal)]):
+        for g in components(tiles, [(j["A"], j["B"]) for j in link_edges(joins, cal, placed)]):
             add_fragment(state, g, None)
     else:
         state = load_state(state_path)
@@ -345,7 +436,7 @@ def split(tsv: str, state_path: str, names: list[str]) -> None:
             if len(frag["tiles"]) == 1:
                 raise SystemExit(f"{name} is a single tile; it cannot be misjoined. Ask where it goes instead.")
             if marked is None:
-                parts = cut(frag["tiles"], joins, cal)
+                parts = cut(frag["tiles"], joins, cal, placed)
                 frag["status"] = "split (not aligned)"
             else:
                 outside = sorted((marked | {t for p in pairs for t in p}) - set(frag["tiles"]))

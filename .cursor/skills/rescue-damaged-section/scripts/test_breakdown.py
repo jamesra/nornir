@@ -182,3 +182,28 @@ def test_fragments_json_without_next(seeded):
     with open(state, encoding="utf-8") as f:
         saved = json.load(f)
     assert saved["next"] == 4 and set(frags) == {"f002", "f003"} and saved["fragments"]["p001"]["status"] != "open"
+
+
+def test_placed_joins_the_layout_honours_link_tiles(tmp_path, monkeypatch, capsys):
+    """RC3-v2 1619 (2026-12-05): 72 of James's 161 placed joins inside the seed's body failed the NCC rule, and the
+    first split scattered the body over 18 fragments. A placed ManualOffsets row the layout honours (within 150 px) is
+    a link; one it doesn't, or whose pair the TSV lacks, is listed and stays untrusted; nan rows are never links."""
+    rows = ["\t".join(COLUMNS)] + [f"{a}\t{a + 1}\t0.2\t0\t3000\t0.1\t0.2\t0\t3000\t10\t10" for a in range(1, 5)]
+    tsv = tmp_path / "x.tsv"
+    tsv.write_text("\n".join(rows) + "\n", encoding="ascii")
+    section = tmp_path / "TEM"
+    section.mkdir()
+    (section / breakdown.OFFSETS_CSV).write_text(
+        "A B Y X Comment\n"
+        "1 2 0 3000 James q000001\n"
+        "3 2 0 -3100 James q000002\n"   # reversed pair: B's origin in A's frame, 100 px off the layout
+        "3 4 0 3400 James q000003\n"    # 400 px off: the layout does not honour it
+        "4 5 nan nan cut by James q000004\n"
+        "6 7 0 3000 James q000005\n", encoding="ascii")
+    monkeypatch.setenv("RESCUE_SECTION_DIR", str(section))
+    state = str(tmp_path / "fragments.json")
+    breakdown.split(str(tsv), state, [])
+    out = capsys.readouterr().out
+    assert sorted(open_fragments(state).values()) == [[1, 2, 3], [4], [5]]
+    assert "2 placed joins the layout honours are links, 2 it does not honour" in out
+    assert "3-4: layout 400 px from the row (James q000003)" in out and "6-7: not in the crosscheck TSV" in out

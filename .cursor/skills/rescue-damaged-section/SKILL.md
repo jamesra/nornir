@@ -497,8 +497,12 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   mistakes"). `scripts/breakdown.py` (rules in its docstring):
   1. `crosscheck_pairs.py` on the current layout (on a section whose translate is unusable, start from the best
      earlier layout, e.g. a 2022 Translated_Prune, plus Stage for the rest, as RC3 did for 1619).
-  2. `breakdown.py split <tsv> fragments.json`: fragments = groups of trusted joins (strong peak, layout scores as
-     well, peak on the layout).
+  2. `breakdown.py split <tsv> fragments.json`: fragments = groups of links: trusted joins (strong peak, layout
+     scores as well, peak on the layout) and James's placed ManualOffsets rows that the layout honours (layout offset
+     within 150 px of the row). It prints placed rows the layout does not honour; they stay untrusted. "nan nan" rows
+     (no overlap, cuts) are never links. The CSV is the pair_rounds config's `offsets_csv`, else
+     `RESCUE_SECTION_DIR/Translated_Prune_ManualOffsets.csv`. On RC3-v2 1619 trust alone scattered the seed's 99-tile
+     body over 18 fragments (body 41); with his 170 placed rows the body is 73 (2026-12-05).
   3. `breakdown.py propose <tsv> fragments.json proposals.json`: merges that two or more strong joins agree on and
      none contradicts. Never apply them unasked.
   4. A few multi-tile fragments (at most 8 movable, no single tiles): one `layout_merge_batch.py` question, the largest
