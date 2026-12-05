@@ -1,0 +1,71 @@
+# Import rules between the monorepo's own top-level packages (import-linter 2.x contracts).
+#
+# Run: venv\pyre314\Scripts\python.exe -I .cursor\skills\nornir-improve-loop\architecture.py check
+# (it puts the submodule folders on sys.path and disables the cache; plain `lint-imports` cannot
+# resolve packages that are not installed in the venv).
+#
+# Only rules the import graph satisfies today are here, one-line reason each. A rule that fails today
+# is a decision, never a contract with a silent exemption; an exemption is added only with the decision
+# record that accepted it, cited beside it. Not here yet, open as decisions on 2026-12-05:
+#   arch-pools-layer (nornir_pools below nornir_imageregistration; one guarded import in
+#   nornir_pools/__init__.py breaks it) and acyclic_siblings for nornir_imageregistration,
+#   nornir_buildmanager, pyre and nornir_shared (each has cycles between its subpackages).
+
+[importlinter]
+root_packages =
+    annotation_crops
+    cherrypyhost
+    dm4
+    nornir_buildmanager
+    nornir_dashboard
+    nornir_imageregistration
+    nornir_pools
+    nornir_shared
+    nornir_volumecontroller
+    nornir_volumemodel
+    nornir_web
+    pyre
+include_external_packages = False
+
+# Each application ships and deploys on its own (Pyre installer, nornir-build image, web, dashboard),
+# so none may pull in another.
+[importlinter:contract:apps-independent]
+name = Applications never import each other
+type = independence
+modules =
+    pyre
+    nornir_buildmanager
+    nornir_web
+    nornir_dashboard
+    nornir_volumecontroller
+    cherrypyhost
+
+# Libraries never reach up into applications, the middle libraries stay independent of each other,
+# and nornir_shared sits under everything. nornir_pools is left out until arch-pools-layer is decided.
+[importlinter:contract:package-layers]
+name = Applications above libraries above nornir_shared
+type = layers
+layers =
+    pyre : nornir_buildmanager : nornir_web : nornir_dashboard : nornir_volumecontroller : cherrypyhost
+    nornir_imageregistration | nornir_volumemodel | dm4 | annotation_crops
+    nornir_shared
+
+# nornir_shared is the base every package imports, so it imports none of them (nornir_pools included,
+# which package-layers does not cover).
+[importlinter:contract:shared-is-base]
+name = nornir_shared imports no other nornir package
+type = forbidden
+source_modules =
+    nornir_shared
+forbidden_modules =
+    annotation_crops
+    cherrypyhost
+    dm4
+    nornir_buildmanager
+    nornir_dashboard
+    nornir_imageregistration
+    nornir_pools
+    nornir_volumecontroller
+    nornir_volumemodel
+    nornir_web
+    pyre
