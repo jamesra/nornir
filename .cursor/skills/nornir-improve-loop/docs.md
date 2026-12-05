@@ -19,12 +19,19 @@ so a missing or wrong help text is a proposal.
 Readers are lab members who build volumes (TEM operators), Pyre users who fix registrations, operators who deploy
 build hosts and containers, and developers of the `nornir-*` packages.
 
+**New tutorial, how-to and explanation pages go on the umbrella docs site**, not in `docs/` (James, 2026-12-05, via
+the docs editor session): repo `jamesra/connectomes-docs` (`D:\src\git\connectomes-docs`, branch `main`, served at
+https://connectomes.pitt.edu/), under `source/`, each with `page-kind:` front matter. Reference (package API,
+Pipelines.xml, CLI, deploy configuration) and `docs/decisions/` stay in nornir next to the code. Moving an existing
+page is one change: remove it from `docs/`, leave a link to its new place, and update
+`source/reference/what-lives-where.md` in connectomes-docs. The tables below list where existing pages are today.
+
 | Kind | Where |
 |------|-------|
-| Tutorial | `docs/start.rst`; `docs/guides/build_volume.rst` (a first volume end to end, on a fixture volume) |
-| How-to | `docs/guides/` (one task per page), `docs/deployment/` (one host or stack task per page) |
+| Tutorial | new: connectomes-docs `source/`; existing: `docs/start.rst`, `docs/guides/build_volume.rst` (a first volume end to end, on a fixture volume) |
+| How-to | new: connectomes-docs `source/`; existing: `docs/guides/` (one task per page), `docs/deployment/` (one host or stack task per page) |
 | Reference | `docs/pipelines.rst` (pipeline catalogue), `docs/api/` (autodoc), `docs/packages/` (one page per package), `docs/deployment/configuration_reference.rst`, `docs/docker/` |
-| Explanation | `docs/concepts.rst` (glossary), `docs/overview_alignment_theory.rst`, `docs/performance/`, the architecture page (categories.md Architecture), `docs/decisions/` (decision records) |
+| Explanation | new: connectomes-docs `source/`; existing: `docs/concepts.rst` (glossary), `docs/overview_alignment_theory.rst`, `docs/performance/`, the architecture page (categories.md Architecture); `docs/decisions/` (decision records) stays here |
 
 Add a file only when none of these fits. Index pages say which kind each linked page is. Package `README.md` files
 stay short landing pages (the rule); never grow them into guides.
