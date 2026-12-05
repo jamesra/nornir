@@ -23,7 +23,11 @@ placements and scores far higher on noise: on crushed RC3-v2 1619 (ds4 QuantMean
 reached p99 0.81, their NCC at join placements p99 0.33 (1506: 0.93 and 0.68 on a 42-tile sample).
 
 Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy (<copy>/TEM/<section>/TEM) and RESCUE_FILTER
-to the filter to read (rescue_images.py). See ../SKILL.md."""
+to the filter to read (rescue_images.py). See ../SKILL.md.
+
+Stage tiles the layout lacks are left out and listed, split into tiles James removed (the "removed" list of a
+pair_rounds answers file whose config names this Stage mosaic, in RESCUE_WORK_DIR or one folder below) and other."""
+import glob
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -169,6 +173,39 @@ def expected_offset(a, b, corner_offset: np.ndarray) -> tuple:
     return tuple(corner_offset / DS)
 
 
+def removed_in_answers(folder: str, stage_path: str) -> set[int]:
+    """Tiles James removed: the "removed" lists of the answers files of every pair_rounds config in *folder* or one
+    level below whose "stage" is this Stage mosaic (the same section)."""
+    import json
+    removed: set[int] = set()
+    for path in sorted(glob.glob(os.path.join(folder, "*.json")) + glob.glob(os.path.join(folder, "*", "*.json"))):
+        try:
+            if os.path.getsize(path) > 1 << 20:
+                continue
+            with open(path, encoding="utf-8") as f:
+                cfg = json.load(f)
+            if not (isinstance(cfg, dict) and isinstance(cfg.get("stage"), str) and isinstance(cfg.get("answers"), str)
+                    and os.path.exists(cfg["stage"]) and os.path.samefile(cfg["stage"], stage_path)
+                    and os.path.exists(cfg["answers"])):
+                continue
+            with open(cfg["answers"], encoding="utf-8") as f:
+                removed |= {int(t) for t in json.load(f).get("removed", [])}
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return removed
+
+
+def restrict_to_layout(stage_ids: set[int], layout_ids: set[int], removed: set[int]
+                       ) -> tuple[list[int], list[int], list[int]]:
+    """The Stage tiles the layout holds (the ones scored), and the ones it lacks split into removed in answers and
+    other. A pair with a tile the layout lacks has no layout offset to score. RC3-v2 1506 Translated_r03 (2026-12-05)
+    lacks 35 Stage tiles, 13 of them removed by James; refusing the layout, or putting them back with
+    replace_tiles.py plus, would undo his removals."""
+    missing = sorted(stage_ids - layout_ids)
+    return (sorted(stage_ids & layout_ids), [t for t in missing if t in removed],
+            [t for t in missing if t not in removed])
+
+
 def main() -> None:
     import nornir_imageregistration.mosaic_tileset
     from nornir_imageregistration import Mosaic
@@ -181,17 +218,16 @@ def main() -> None:
         return np.array([[ts[i].TargetSpaceBoundingBox.MinY, ts[i].TargetSpaceBoundingBox.MinX] for i in ids])
 
     # The pre-2026-11-04 pruned mosaic (moved to the backup folder), so the pair list matches the earlier run.
-    stage_ts = tileset(os.environ["CROSSCHECK_STAGE_MOSAIC"])
-    ids = sorted(stage_ts)
-    stage = corners(stage_ts, ids)
+    stage_name = os.environ["CROSSCHECK_STAGE_MOSAIC"]
+    stage_ts = tileset(stage_name)
     layout_ts = tileset(LAYOUT)
-    unplaced = [t for t in ids if t not in layout_ts]
-    if unplaced:
-        # A pair with an unplaced tile has no layout offset to score. 'replace_tiles.py plus' gives those tiles a start
-        # position and lists them in added_tiles.txt, so 'solve' searches them as suspects.
-        raise SystemExit(f"{LAYOUT} lacks {len(unplaced)} tiles of {os.environ['CROSSCHECK_STAGE_MOSAIC']}: {unplaced}. "
-                         f"Run replace_tiles.py plus {LAYOUT} {os.environ['CROSSCHECK_STAGE_MOSAIC']} <out>, then crosscheck "
-                         "with CROSSCHECK_STAGE_MOSAIC and CROSSCHECK_LAYOUT both set to <out>.")
+    ids, removed, other = restrict_to_layout(set(stage_ts), set(layout_ts),
+                                             removed_in_answers(OUT, os.path.join(SECTION, stage_name)))
+    if removed or other:
+        print(f"{LAYOUT} lacks {len(removed) + len(other)} tiles of {stage_name}; scoring the {len(ids)} it holds. "
+              f"Removed in pair_rounds answers: {len(removed)} {removed}; other (translate drops, prunes): "
+              f"{len(other)} {other}", flush=True)
+    stage = corners(stage_ts, ids)
     layout = corners(layout_ts, ids)
     d = np.linalg.norm(stage[:, None] - stage[None], axis=2)
     pitch = np.median(np.sort(d, axis=1)[:, 1])

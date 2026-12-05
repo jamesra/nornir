@@ -108,7 +108,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 |---|---|---|
 | `rescue_images.py` | which filter to read and how (Leveled vs crushed Quantized) | imported by the others |
 | `prepass_quantmean.py` | a crushed section's QuantMean filter (ds4/ds16 block means of the level-001 codes) | once per crushed section, before the crosscheck |
-| `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16; ds4 for QuantMean) -> TSV | triage; end of every round |
+| `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16; ds4 for QuantMean) -> TSV; Stage tiles the layout lacks are left out and listed (removed by James in pair_rounds answers, or other) | triage; end of every round |
 | `crosscheck_summary.py` | median NCC at layout, poor edges, misplaced pairs, culprit tiles | after each crosscheck |
 | `tile_overlap_stats.py` | pairs overlapping > 15/25/50/90% | stacking check; after Translate |
 | `prune_check.py` | Prune mosaic vs scores, flat tiles kept, old vs new prune | prune step |

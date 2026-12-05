@@ -133,3 +133,30 @@ def test_legacy_quantmean_tiles_without_the_chunk_read_as_stored(tmp_path) -> No
     assert rescue_images.valid_mask(grey, None).tolist() == [[False, True, True, True]]
     with Image.open(path) as im:
         assert rescue_images.quantmean_params(im) == rescue_images.LEGACY_QUANTMEAN
+
+
+def test_crosscheck_scores_the_layout_tiles_and_names_james_removals(tmp_path, monkeypatch) -> None:
+    """RC3-v2 1506 Translated_r03 (2026-12-05) lacks 35 Stage tiles, 13 of them removed by James. The crosscheck scores
+    the tiles the layout holds and splits the rest into removed (a pair_rounds answers file whose config names this
+    Stage mosaic) and other; a config for another section's Stage is ignored."""
+    import json
+    section = tmp_path / "TEM" / "1506" / "TEM"
+    section.mkdir(parents=True)
+    (section / "Stage.mosaic").write_text("", encoding="ascii")
+    (tmp_path / "Other.mosaic").write_text("", encoding="ascii")
+    monkeypatch.setenv("RESCUE_SECTION_DIR", str(section))
+    monkeypatch.setenv("RESCUE_FILTER", "Leveled")
+    import crosscheck_pairs as cp
+    pairs = tmp_path / "pairs"
+    pairs.mkdir()
+    (pairs / "answers.json").write_text(json.dumps({"pairs": {}, "removed": [3, 7]}), encoding="utf-8")
+    (pairs / "answers_other.json").write_text(json.dumps({"removed": [5]}), encoding="utf-8")
+    (tmp_path / "cfg_r03.json").write_text(json.dumps({"stage": str(section / "Stage.mosaic"),
+                                                       "answers": str(pairs / "answers.json")}), encoding="utf-8")
+    (pairs / "cfg_other.json").write_text(json.dumps({"stage": str(tmp_path / "Other.mosaic"),
+                                                      "answers": str(pairs / "answers_other.json")}), encoding="utf-8")
+    removed = cp.removed_in_answers(str(tmp_path), str(section / "Stage.mosaic"))
+    assert removed == {3, 7}
+    assert cp.restrict_to_layout(set(range(10)), {0, 1, 2, 4, 6, 8, 9, 11}, removed) == ([0, 1, 2, 4, 6, 8, 9], [3, 7],
+                                                                                         [5])
+    assert cp.removed_in_answers(str(tmp_path / "pairs" / "none"), str(section / "Stage.mosaic")) == set()
