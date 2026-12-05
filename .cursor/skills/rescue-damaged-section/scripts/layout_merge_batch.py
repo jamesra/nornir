@@ -72,12 +72,21 @@ def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
 
 
 def region_box(ts: dict, pieces: list[dict], margin: float) -> tuple[np.ndarray, np.ndarray]:
-    """The region: the movable pieces' box plus the margin."""
+    """The region: the box of the movable pieces where the layout has them and where their `offset` starts them,
+    plus the margin.
+
+    Build2 RC3, 1619 (2026-12-05): with only the layout positions, a group started 8 kpx away by its offset left the
+    fixed block outside a 3000 px margin, so the question had no fixed piece."""
     movable = [p for p in pieces if not p.get("fixed")]
     if not movable:
         raise SystemExit("a region needs a movable piece")
-    lo, hi = box(ts, [int(t) for p in movable for t in p["tiles"]])
-    return lo - margin, hi + margin
+    los, his = [], []
+    for p in movable:
+        lo, hi = box(ts, [int(t) for t in p["tiles"]])
+        off = np.asarray(p.get("offset") or [0.0, 0.0], dtype=float)
+        los += [lo, lo + off]
+        his += [hi, hi + off]
+    return np.min(los, axis=0) - margin, np.max(his, axis=0) + margin
 
 
 def split_parts(ts: dict, reg: dict, margin: float) -> list[dict]:
