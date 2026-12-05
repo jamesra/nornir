@@ -34,7 +34,8 @@ Keep each report reviewable in a few minutes:
    - `git submodule status` lines with a `+` prefix, and whether the loop or the user caused them;
    - Pyre installer builds and results, and whether a publish is owed;
    - `baselineFailures` and `flaky` tests, skipped tiers and why, and `syncSkips` (repos that could not fast-forward and why);
-   - categories that came up empty, and the current top five hotspots per package that has any;
+   - categories and tracks that came up empty, and the current top five hotspots per package that has any;
+   - architecture: graph summary, contract violations, `proposedRules` waiting on decisions, page mismatches; `docsBaseline` failures; decision records written in the period (paths);
    - `mirrorPending` twins to update by hand, and new bug patterns in `$LOOP_ROOT/BUG-PATTERNS.md` to fold into categories.md.
 
 ## Learning from your changes

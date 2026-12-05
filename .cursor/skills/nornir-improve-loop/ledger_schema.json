@@ -1,0 +1,13 @@
+{
+  "keys": [
+    "startedAt", "deadline", "intervalMinutes", "nextWakeAt", "stop", "environment", "runner", "launchDirty",
+    "branches", "mutationMode", "toolCommands", "hotspots", "baselineFailures", "flaky",
+    "lastCategory", "lastTrack", "wakeCount", "wakesSinceCompact", "compactSummary", "emptyWakes",
+    "portStage", "portEvidence", "candidate", "commits", "countsSincePublish", "publishes", "pyreBuilds",
+    "rejected", "deferred", "proposals", "decisions", "docsBaseline", "architecture",
+    "reworked", "mirrorPending", "tracker", "trackerIssues", "lastSync", "syncSkips", "modelSubstitutions",
+    "lastReportAt", "reports"
+  ],
+  "brief": ["portStage", "runner"],
+  "wakeParityLabels": ["even (rotation)", "odd (port)"]
+}

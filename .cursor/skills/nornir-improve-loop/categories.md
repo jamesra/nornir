@@ -1,6 +1,6 @@
 # Where to look and what to look for
 
-Read by the scout. Protected areas: [protected.md](protected.md); gates: [gates.md](gates.md); metadata port: [metadata-port.md](metadata-port.md).
+Read by the scout. Protected areas: [protected.md](protected.md); gates: [core/gates-core.md](core/gates-core.md) and [gates.md](gates.md); metadata port: [metadata-port.md](metadata-port.md); docs: [docs.md](docs.md) with [core/docs-standard.md](core/docs-standard.md); architecture: Architecture below with [core/architecture.md](core/architecture.md).
 
 ## Where to look first
 
@@ -17,9 +17,9 @@ Rank by churn times size, per package so no single package crowds out the others
 
 ## What to look for
 
-Rotation wakes start at the category after `lastCategory` and move to the next when one has no instance; a wake is empty only after every category comes up empty. Category 15 is the port, not part of the rotation; it runs on port wakes (see SKILL.md).
+Rotation wakes pick a track (SKILL.md "Choosing between the port and the rotation"). On the code track they start at the category after `lastCategory` (1-19) and move to the next when one has no instance; the docs track works categories 20-22, the architecture track A1-A4. A wake is empty only after every track comes up empty. Category 15 is the port, not part of the rotation; it runs on port wakes (see SKILL.md).
 
-**Documentation-skill compliance** is a valid reason to change code, package READMEs, or docstrings the skills cover: bring them into line with [nornir-documentation](../nornir-documentation/SKILL.md) and [Documentation-and-monodoc](../../rules/Documentation-and-monodoc.mdc). Pair it with the nearest category (often 11 for stale docs, 12 for resolvable debt, 14 when only tests are needed); it must still pass [gates.md](gates.md). Stray root-level files (`pyright_*.json`, `debug-*.log`, scratch summaries; umbrella CLAUDE.md Housekeeping) become a decision to move or delete; never delete them directly.
+**Documentation-skill compliance** is a valid reason to change code, package READMEs, or docstrings the skills cover: bring them into line with [nornir-documentation](../nornir-documentation/SKILL.md) and [Documentation-and-monodoc](../../rules/Documentation-and-monodoc.mdc). On the docs track it is category 22; alongside a code change, pair it with the nearest category (often 11 for stale docs, 12 for resolvable debt, 14 when only tests are needed); it must still pass the gates. Stray root-level files (`pyright_*.json`, `debug-*.log`, scratch summaries; umbrella CLAUDE.md Housekeeping) become a decision to move or delete; never delete them directly.
 
 Refactoring:
 
@@ -52,6 +52,25 @@ Performance (hot paths first: per-tile and per-cell loops, phase correlation and
 17. **Materialization and memory.** `list(...)` or comprehensions over large inputs where a generator would do, whole-volume or whole-mosaic loads, unbounded task queues ([Streaming-and-memory-bounded-processing](../../rules/Streaming-and-memory-bounded-processing.mdc)). Also dtype width: float64 where the pathway is float32 or the data is integer, and the reverse for accumulators (Math and precision in [gates.md](gates.md)).
 18. **Loops and data access.** Python loops over arrays that should be vectorized, repeated `find`/`findall` or dict lookups in a loop, repeated stat/open of the same path, recomputing loop-invariant values, repeated `list()` enumeration of a generator.
 19. **Algorithm and data structure.** Quadratic scans that should be a set, `dict`, sort, or spatial index (`scipy.spatial`), linear search over sorted data, recomputation that should be cached (`functools.cache`, only for hashable, bounded inputs), lock contention or blocking waits in pool code. Any other change that measurably reduces time or memory on a real path also qualifies.
+
+Docs track (details, page locations and doc checks in [docs.md](docs.md); core list in [core/docs-standard.md](core/docs-standard.md)):
+
+20. **Pipeline or CLI with no worked example.** A pipeline or `[project.scripts]` entry point with no complete, verified example in `docs/`; add one, run in the wake on a fixture volume.
+21. **Pipeline stage with no before/after figure.** A stage whose effect on images is explained only in prose; add a figure generated from fixture data by a script kept next to it.
+22. **Other docs candidates.** The rest of the core Docs-track list (mismatches, failing doc checks, duplication, missing required docs, mixed page kinds, hand-kept counts, stale root files as a decision) plus the Nornir checks in docs.md. Decision records for answered decisions are written under this category unless the work they unblock has its own.
+
+A1-A4. **Architecture.** Rule violations, page and graph mismatches, rules that hold but are not checked yet, and cycles, from the Architecture track ([core/architecture.md](core/architecture.md), Nornir specifics in Architecture below). The category is recorded as the string `A1` to `A4`, also in the `Improvement-Loop:` trailer.
+
+## Architecture
+
+The Architecture track follows [core/architecture.md](core/architecture.md). For Nornir:
+
+- **Graph.** `$PY -I <skill folder>/architecture.py graph $LOOP_ROOT/.loop/architecture-graph.json` (grimp, installed with `import-linter`). Nodes are the top-level packages in each `nornir-*` submodule and `dm4` (12 on 2026-12-05, including `annotation_crops` and `cherrypyhost`); edges carry their import count and referencing files; cycles are listed per package pair and per first-level subpackage pair. It prints the summary for ledger `architecture`. Rebuilt with `hotspots`.
+- **Rules.** import-linter contracts in `$ROOT/.importlinter` (INI, at the umbrella root beside `pytest.ini` and `pyrightconfig.json`), run only through `architecture.py check`, which puts the packages not installed in the venv on `sys.path` and disables the cache. Creating `.importlinter` is the first Architecture wake (A3, high risk, reviewed), with a one-line reason per contract. Contracts measured against the graph on 2026-12-05:
+  - **Hold now; codify:** `apps-independent` (independence: `pyre`, `nornir_buildmanager`, `nornir_web`, `nornir_dashboard`, `nornir_volumecontroller`, `cherrypyhost`); `package-layers` (layers: those applications, then `nornir_imageregistration | nornir_volumemodel | dm4 | annotation_crops`, then `nornir_shared`; `nornir_pools` left out, see below); `shared-is-base` (forbidden: `nornir_shared` imports no other `nornir-*` package).
+  - **Fail now; each is a decision, never a contract with a silent exemption:** `arch-pools-layer`: `nornir_pools` below `nornir_imageregistration`, broken by one guarded lazy import (`nornir-pools/nornir_pools/__init__.py`, `from nornir_imageregistration.computational_lib import ConfigureForkPoolWorker` inside `try/except ImportError`, for forked workers); it is also the only package-level cycle (A4). Options: an exemption cited by its decision record, a worker-init hook in `nornir_pools` that `nornir_imageregistration` registers, or no rule. `arch-acyclic-<package>` (`acyclic_siblings`), one decision per package: `nornir_imageregistration` (`batched_phase_correlation`/`refine_shared`, `grid_subdivision`/`transforms`, `settings`/`refine_shared`, plus inside `refine_shared` and `spatial`), `nornir_buildmanager` (`importers`/`operations`, `pipelinemanager`/`pipelinemanager_iterate_filters`, plus inside `importers` and `operations`), `pyre` (18 top-level edges to cut, plus inside `controllers` and `ui`), `nornir_shared` (`prettyoutput`/`mqtt_telemetry`). Options: break the cycles first as A4 wakes, then add the contract; or no rule. Raise these at the first Architecture wake unless already in `decisions`, and record them in `architecture.proposedRules`.
+- **Page.** There is no architecture page yet; `docs/packages/index.rst` lists the packages without their dependencies. The page is `docs/architecture.rst`, an Explanation page in the Concepts toctree of `docs/index.rst`: context (lab users, SerialEM capture, the storage servers, Viking reading VikingXML and tiles, the build hosts) and containers (`nornir-build`, Pyre, nornir-web, the build dashboard, the libraries) with their dependencies, linking the decision records. Its figure is Graphviz source kept next to the page; enabling `sphinx.ext.graphviz` is part of that commit only if the docs CI has `dot`, otherwise commit the rendered SVG beside its source. Until written, the page is one standing A2 candidate.
+- **Public import paths.** Moving a name between packages changes what Pyre, scripts and other repos import (dynamic-reference check below); a fix that does so is a decision (A1 usual fix).
 
 ## Dynamic-reference check (categories 10, 11, and any rename or removal)
 
