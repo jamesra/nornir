@@ -25,6 +25,7 @@ Nornir takes large sets of overlapping images in 2D and produces registered (ali
 
    concepts
    overview_alignment_theory
+   architecture
 
 .. toctree::
    :maxdepth: 2
