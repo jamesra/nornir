@@ -519,6 +519,169 @@ The Viking registry marks these as required; set them in the Viking stack's run 
   ``CorrectionService__Name``.
 * ``viking-iis``: ``VIKING_IIS_DEPLOY_ROOT``.
 
+Runtime tuning environment variables
+------------------------------------
+
+Set these in the environment of the process that runs the build (``nornir-build``, a stage worker, Pyre).
+None is required; the defaults are the validated production behaviour. "Read in" is the package path
+under the repository root and the function or constant that parses the variable. Flag variables
+that say "basic flag" accept ``1``/``true``/``yes`` (true) and ``0``/``false``/``no`` (false) after
+trimming and lower-casing; "flag" variables also accept ``on``/``off``
+(``nornir_imageregistration/env_flags.py``). A value that does not parse is ignored (the default applies)
+except where a row says it raises.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 22 22 34
+
+   * - Variable
+     - Read in
+     - Default and accepted values
+     - Effect
+   * - ``NORNIR_TEMP_DIR``
+     - ``nornir-buildmanager/nornir_buildmanager/build.py`` ``_apply_temp_dir_override``;
+       ``nornir-imageregistration/nornir_imageregistration/temporaryfiles.py`` ``gettempdir``
+     - Unset: the operating system temp directory. A directory path.
+     - ``nornir-build`` creates the directory if needed and points ``TEMP``, ``TMP`` and ``TMPDIR``
+       at it before a pipeline (or a ``--then`` chain) starts. ``nornir_imageregistration.temporaryfiles.gettempdir``
+       returns it, and caches the first answer for the process.
+   * - ``NORNIR_RUN_ID``
+     - ``nornir-shared/nornir_shared/mqtt_config.py`` ``get_or_create_run_id``
+     - Unset or blank: ``<NORNIR_LOG_SESSION_ID or timestamp>-<8 hex digits>``, exported back into the
+       environment. Any non-blank text.
+     - Identifies the run in the MQTT topics ``nornir/run/<run id>/...`` (the root is
+       ``NORNIR_MQTT_RUN_TOPIC_ROOT``). Set it to make a run's topics predictable or to join a child
+       process to its parent's run.
+   * - ``NORNIR_MQTT_LEGACY_TOPICS``
+     - ``nornir-shared/nornir_shared/mqtt_config.py`` ``MQTT_LEGACY_TOPICS`` (read at import)
+     - ``0``. Basic flag (true: ``1``, ``true``, ``yes``; anything else is false).
+     - ``1`` also publishes the messages to the old flat ``nornir/log/*`` topics in addition to the
+       run-scoped topics.
+   * - ``NORNIR_KEEP_PROCESS_POOLS``
+     - ``nornir-pools/nornir_pools/__init__.py`` ``_keep_process_pools``
+     - Unset (false). ``1``, ``true``, ``yes``, ``on``.
+     - ``CloseProcessPools`` waits for the tasks but does not shut the process pools down. A debugging
+       aid: pipelines already keep process pools across stages through ``ReleaseStagePools``.
+   * - ``NORNIR_MEMMAP_POOL_DIR``
+     - ``nornir-imageregistration/nornir_imageregistration/core/_core.py`` ``_memmap_pool_file``
+     - Unset: ``TESTOUTPUTPATH``, else the operating system temp directory. A directory path (created if
+       missing).
+     - Where the ``nir-pool-*.shm-fallback`` files go when an array is handed to pool workers through a
+       file-backed memmap instead of shared memory. Point it at fast local disk.
+   * - ``NORNIR_ITERATE_LEGACY_FETCH``
+     - ``nornir-buildmanager/nornir_buildmanager/pipelinemanager_iterate_filters.py``
+       ``use_legacy_iterate_fetch``
+     - Unset (optimised fetch). ``1``, ``true``, ``yes``.
+     - Turns the optimised fetch used by pipeline ``Iterate`` filters off.
+   * - ``NORNIR_GUI_PLOTS``
+     - ``nornir-buildmanager/nornir_buildmanager/build.py`` (module level, at import)
+     - Unset: matplotlib uses the ``Agg`` backend. ``1``, ``true``, ``yes``, ``on``.
+     - Selects the interactive ``QtAgg`` backend for debugging (``Agg`` if Qt is missing). Ignored when the
+       session is headless: ``NORNIR_HEADLESS`` true, or no ``DISPLAY`` off Windows
+       (``nornir-shared/nornir_shared/headless.py``). Builds use ``Agg`` because plotting from a worker
+       thread crashed under ``QtAgg``.
+   * - ``NORNIR_GPU_CONTRAST_BATCH_MB``
+     - ``nornir-imageregistration/nornir_imageregistration/core/_core.py``
+       ``_DEFAULT_GPU_BATCH_MB`` (read at import)
+     - ``64``. An integer number of megabytes; a non-integer raises ``ValueError`` on import.
+     - Chunk size for ``ConvertImagesInDictGpu`` when the caller gives none.
+   * - ``NORNIR_GPU_CONTRAST_LOAD_BUDGET_MB``
+     - same file, ``_DEFAULT_GPU_CONTRAST_LOAD_BUDGET_MB`` (read at import)
+     - ``2048``. Integer megabytes; a non-integer raises ``ValueError`` on import.
+     - Host memory for decoded tiles waiting for the GPU in ``ConvertImagesInDictGpu``. A section
+       that fits has every load submitted at once; a larger one uses a sliding window of tiles.
+   * - ``NORNIR_GPU_PYRAMID_BATCH_MB``
+     - same file, ``_DEFAULT_GPU_PYRAMID_BATCH_MB`` (read at import)
+     - ``2048``. Integer megabytes; a non-integer raises ``ValueError`` on import.
+     - Host memory for decoded source tiles ahead of the GPU in ``ConvertImagesInDictGpuPyramid``
+       (the default when the caller gives no batch size). Lowering it lowers memory use and slows
+       NAS-bound sections.
+   * - ``NORNIR_ASSEMBLE_DISTANCE_WARP_ORDER``
+     - ``nornir-imageregistration/nornir_imageregistration/assemble.py``
+       ``_assemble_distance_warp_order``
+     - Unset or blank: the same cubic warp as the image. ``default``, ``image``, ``none``, ``cubic``
+       (all the default) or an integer spline order; ``0`` and ``1`` are the cheaper settings
+       (any other text raises ``ValueError``).
+     - Spline order for the distance plane that decides which tile wins an overlap in ``assemble``. The
+       image warp is unchanged; ``0`` or ``1`` can move a seam winner by 1 grey level.
+   * - ``NORNIR_PHASE_PROFILE_LOG``
+     - ``nornir-shared/nornir_shared/profiling.py`` ``_default_log_path``;
+       ``nornir-pyre/pyre/phase_profile.py`` ``ensure_configured``
+     - Unset: no phase-profile log (Pyre then writes one under the ``NORNIR_LOG_ROOT`` session folder
+       when that is set). ``1``, ``true``, ``yes``, ``on``: a ``nornir-phase-profile-<session>.ndjson``
+       file in the session folder. An absolute path; a relative path goes in the session folder when
+       ``NORNIR_LOG_ROOT`` is set. In Pyre, ``0``, ``false``, ``no``, ``off`` turn profiling off.
+     - Where the NDJSON phase timings are written. ``NORNIR_PHASE_PROFILE_PSTATS`` is the matching
+       cProfile output, and ``NORNIR_PHASE_PROFILE_JOBS=0`` turns Pyre's per-job profiling off.
+
+Refine-grid variables are read by
+``RefineRuntimeConfig.from_env`` in
+``nornir-imageregistration/nornir_imageregistration/refine_shared/runtime_config.py``
+unless the row names another file. The refine entry points re-read them (``get_runtime_config(refresh=True)``), so a change made
+between passes is picked up.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 28 48
+
+   * - Variable
+     - Default and accepted values
+     - Effect
+   * - ``NORNIR_REFINE_BATCHED``
+     - On when unset. Flag; any false value turns it off.
+     - Measures mosaic grid vertices in batches on the device. ``NORNIR_REFINE_BATCHED_GPU`` is the older
+       name and is read only when ``NORNIR_REFINE_BATCHED`` is unset. STOS cells have their own switch,
+       ``NORNIR_REFINE_BATCHED_STOS`` (on when unset), so turning this off for debugging leaves STOS batched.
+   * - ``NORNIR_REFINE_BATCHED_FFT_CELLS``
+     - Unset: sized from free VRAM (a CPU fallback without CUDA). A positive integer (minimum 1).
+     - Cells per batched FFT launch
+       (``refine_shared/gpu_batch_budget.py`` ``batched_fft_cell_chunk_size``). Override it when the
+       automatic size is wrong for the card; the log warns when free VRAM forced a small chunk.
+   * - ``NORNIR_REFINE_BATCHED_ROI_SAMPLES``
+     - Unset: sized from free VRAM (16 million samples without CUDA). A positive integer (minimum 1).
+     - Samples (cells x height x width) per batched ``map_coordinates`` launch for ROI extraction
+       (``refine_shared/gpu_batch_budget.py`` ``batched_roi_sample_budget``).
+   * - ``NORNIR_REFINE_PREFETCH``
+     - On when unset. ``0``, ``false``, ``off``, ``no`` turn it off.
+     - Decodes the next STOS pair's images on background threads while the current pair refines
+       (``refine_shared/image_prefetch.py``).
+   * - ``NORNIR_REFINE_PASS_DIAGNOSTICS``
+     - Off when unset. Flag; true values ``1``, ``true``, ``yes``, ``on``.
+     - Writes ``refine_pass<NN>_diagnostics.npz`` and ``.csv`` (per-cell role and ZNCC) for each pass, without
+       heatmaps; ``SavePlots`` turns it on as well
+       (``refine_shared/pass_diagnostics.py``).
+   * - ``NORNIR_REFINE_STOS_REGULARIZE``
+     - Off when unset. Flag; true values as above.
+     - Spatially regularizes the STOS alignment peaks before the transform is built (needs at least
+       3 cells; ``local_distortion_correction.py`` ``_maybe_regularize_stos_alignment_peaks``).
+   * - ``NORNIR_REFINE_MOSAIC_CUTOFF``
+     - Off when unset. Flag; true values as above.
+     - Mosaic refine drops vertex measurements whose weight is below the ``estimate_cutoff`` inflection
+       (``refine_shared/cutoff.py``), treating them as failed registrations
+       (``local_distortion_correction.py`` ``_apply_optional_mosaic_weight_cutoff``).
+   * - ``NORNIR_REFINE_ZNCC_PROMINENCE_MIN``
+     - ``4.0``. A float; unparsable text keeps ``4.0``.
+     - Minimum ZNCC prominence (peak against decoy shifts, in noise units) for a cell to be a lock
+       candidate; below it the cell is ``IDENTITY_SUSPECT``.
+   * - ``NORNIR_REFINE_IDENTITY_ZNCC_MIN``
+     - Unset: no floor. A float; unparsable text leaves it unset.
+     - An absolute ZNCC floor lock candidates must also clear (the older gate).
+   * - ``NORNIR_REFINE_LOW_CONTENT_STD_MIN``
+     - ``0.001``. A float, clamped to 0 or more; unparsable text keeps the default.
+     - Minimum intensity standard deviation of a cell's source ROI. Below it the cell is skipped and
+       rejected as ``LOW_CONTENT``.
+   * - ``NORNIR_REFINE_DISCONTINUITY_K``
+     - ``1.5``. A float, clamped to 0.1 or more; unparsable text keeps the default.
+     - Multiplier of ``max_travel`` for how far a cell's raw peak may disagree with its neighbour median
+       before it is tagged a discontinuity (``refine_shared/discontinuity.py``).
+   * - ``NORNIR_REFINE_DISCONTINUITY_TRAVEL_MULT``
+     - ``2.5``. A float, clamped to 1.0 or more; unparsable text keeps the default.
+     - How much larger a travel the stable discontinuity cells are allowed
+       (``refine_shared/discontinuity.py`` ``discontinuity_travel_relax``).
+
+``NORNIR_REFINE_PHASE_TIMING=1`` (per-pass phase buckets) is described in
+:doc:`../performance/profiling`.
+
 Deprecated names
 ----------------
 
