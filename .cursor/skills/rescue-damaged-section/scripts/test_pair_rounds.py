@@ -570,3 +570,35 @@ def test_phase_correlation_on_ds16_tiles_finds_the_peak_and_scores_it(tmp_path, 
     stage = {0: (0.0, 0.0, 4080.0, 4080.0), 1: (0.0, 3200.0, 4080.0, 7280.0)}  # Stage 12 ds16 px off in Y, 28 in X
     s = images.start(calibration(*NOISY), stage, 0, 1)
     assert s.at_peak and s.stage_ncc < s.peak_ncc - s.margin
+
+
+def test_a_quantmean_crosscheck_runs_phase_correlation_on_its_ds4_tiles(tmp_path, monkeypatch):
+    """The TSV's ds column (4 for QuantMean) picks the level pair_rounds reads; overlap_frac keeps its unit."""
+    import scipy.ndimage
+    from PIL import Image
+
+    import prepass_quantmean as pq
+    import rescue_images
+    tex = scipy.ndimage.gaussian_filter(np.random.default_rng(6).random((1800, 2400)), 6.0)
+    codes = np.rint(200 * (tex - tex.min()) / (tex.max() - tex.min())).astype(np.uint8)
+    level = tmp_path / "QuantMean" / "TilePyramid" / "004"
+    level.mkdir(parents=True)
+    true = (48, 640)  # full-res: B's origin in A's frame
+    for t, (y, x) in ((0, (0, 0)), (1, true)):
+        out, info = pq.encode(codes[y:y + 1600, x:x + 1600], 4, 256, 255)
+        Image.fromarray(out).save(level / f"{t:03d}.png", pnginfo=info)
+    monkeypatch.setenv("RESCUE_SECTION_DIR", str(tmp_path))
+    monkeypatch.setenv("RESCUE_FILTER", "QuantMean")
+    monkeypatch.delenv("CROSSCHECK_EXTREMA", raising=False)
+    rescue_images.score_ds.cache_clear()
+    assert rescue_images.score_ds(str(tmp_path)) == 4
+    rescue_images.score_ds.cache_clear()
+    assert pr.crosscheck_ds([{"A": 0, "B": 1, "ds": 4.0}]) == 4 and pr.crosscheck_ds([{"A": 0, "B": 1}]) == 16
+    images = pr.PairImages({"tile_image": ""}, 4)
+    assert images.pattern == str(level / "{tile:03d}.png")
+    a = images.tile(0)[0]
+    assert a.max() > 255 and len(np.unique(a)) > 255  # stored means, not clipped to 255
+    peak = images.phase_peak(0, 1)
+    np.testing.assert_allclose(peak, true, atol=4)
+    ncc, frac = images.score(0, 1, peak)
+    assert ncc > 0.99 and frac == pytest.approx((1600 - 48) * (1600 - 640) / 4080 ** 2, rel=0.02)

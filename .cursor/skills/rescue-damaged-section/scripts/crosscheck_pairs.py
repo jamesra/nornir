@@ -1,4 +1,8 @@
-"""Masked NCC of every tile pair within RADIUS stage pitches of each other, at ds16; writes crosscheck_pairs.tsv.
+"""Masked NCC of every tile pair within RADIUS stage pitches of each other; writes crosscheck_pairs.tsv.
+
+The downsample follows the filter (rescue_images.score_ds): ds4 for a crushed section's QuantMean filter
+(prepass_quantmean.py), ds16 for every other; the ds column records it for pair_rounds and calibrate. overlap_frac
+is in units of a 4080 x 4080 full-res tile at any downsample.
 
 Environment: CROSSCHECK_STAGE_MOSAIC (mosaic whose positions define neighbours), CROSSCHECK_LAYOUT (the layout
 to test, a mosaic name in the section folder), CROSSCHECK_EXTREMA=1 (mask large black/white regions as translate
@@ -32,10 +36,11 @@ import rescue_images
 
 SECTION = rescue_images.section_dir()
 OUT = os.environ.get("RESCUE_WORK_DIR", os.path.dirname(os.path.dirname(os.path.dirname(SECTION))))
-IMG = rescue_images.level_dir(SECTION, 16)
+DS = rescue_images.score_ds(SECTION)  # 4 for QuantMean, else 16
+IMG = rescue_images.level_dir(SECTION, DS)
 CRUSH = rescue_images.crush(SECTION)  # quantized tiles: codes, code 0 is tissue
-DS = 16
-MIN_OVERLAP_PX = 3000  # ~4.6% of a ds16 tile; smaller overlaps are noise
+MIN_OVERLAP_PX = rescue_images.min_overlap_px(DS)  # ~4.6% of a tile; smaller overlaps are noise
+TILE_PX = rescue_images.tile_px(DS)  # overlap_frac's unit
 RADIUS = 4.5           # in stage pitches
 NULL_PITCHES = 1.5     # = calibrate.NULL_PITCHES: Stage corners further apart than this never overlapped
 SECOND_PX = 50         # full-res px around the peak excluded from second_ncc
@@ -57,7 +62,7 @@ def _attach(meta, slot: dict) -> None:
 
 
 def masked_tile(tid: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One ds16 tile as scored here: (tile * mask, mask as float32, mask as bool)."""
+    """One tile at DS as scored here: (tile * mask, mask as float32, mask as bool)."""
     a = rescue_images.read_tile(os.path.join(IMG, "%03d.png" % tid), CRUSH)
     valid = rescue_images.valid_mask(a, CRUSH)
     if os.environ.get("CROSSCHECK_EXTREMA") == "1":
@@ -112,14 +117,14 @@ def second_best(ncc: np.ndarray, iy: int, ix: int) -> float:
 
 
 def at_shift(ncc: np.ndarray, n: np.ndarray, shift: tuple) -> tuple[float, float]:
-    """NCC and overlap_frac with b at shift (ds16 px, b's origin in a's frame)."""
+    """NCC and overlap_frac with b at shift (DS px, b's origin in a's frame)."""
     y, x = int(round(shift[0])) % N, int(round(shift[1])) % N
-    return float(ncc[y, x]), float(n[y, x]) / (255 * 255)
+    return float(ncc[y, x]), float(n[y, x]) / TILE_PX
 
 
 def work(job):
-    # exp: {tb: (dy, dx) expected shift in ds16 px}; sd: {tb: Stage corner distance, full-res px};
-    # std: {tile: intensity std}; nul: {tb: a near pair's layout shift (ds16 px) to score a far pair at}
+    # exp: {tb: (dy, dx) expected shift in DS px}; sd: {tb: Stage corner distance, full-res px};
+    # std: {tile: intensity std}; nul: {tb: a near pair's layout shift (DS px) to score a far pair at}
     ta, partners, exp, sd, std, nul = job
     rows = []
     for tb in partners:
@@ -131,13 +136,13 @@ def work(job):
         ey, ex = exp[tb]
         at_expected, _ = at_shift(ncc, n, (ey, ex))
         null_ncc, null_frac = at_shift(ncc, n, nul[tb]) if tb in nul else (float("nan"), float("nan"))
-        rows.append((ta, tb, best, dy * DS, dx * DS, float(n[iy, ix]) / (255 * 255), at_expected, ey * DS, ex * DS,
-                     std[ta], std[tb], sd[tb], second_best(ncc, iy, ix), null_ncc, null_frac))
+        rows.append((ta, tb, best, dy * DS, dx * DS, float(n[iy, ix]) / TILE_PX, at_expected, ey * DS, ex * DS,
+                     std[ta], std[tb], sd[tb], second_best(ncc, iy, ix), null_ncc, null_frac, DS))
     return rows
 
 
 def expected_offset(a, b, corner_offset: np.ndarray) -> tuple:
-    """Where the layout puts tile b's image origin in tile a's image frame, in ds16 px.
+    """Where the layout puts tile b's image origin in tile a's image frame, in DS px.
 
     Points in the two tiles' target-space overlap are mapped back through each tile's own transform; for a point
     seen at source pa in a and pb in b, b's origin sits at pa - pb. For a translation this equals the difference of
@@ -204,6 +209,7 @@ def main() -> None:
     for _, partners, _, sd in jobs:
         far = [tb for tb in partners if sd[tb] > NULL_PITCHES * pitch]
         nuls.append({tb: donors[k] for tb, k in zip(far, rng.integers(len(donors), size=len(far)))} if donors else {})
+    print(f"{rescue_images.filter_name()} at ds{DS}: {IMG}", flush=True)
     print("tiles", len(ids), "pairs", sum(len(j[1]) for j in jobs), "pitch", pitch, "null pairs",
           sum(len(x) for x in nuls), flush=True)
 
@@ -227,7 +233,7 @@ def main() -> None:
             jobs = [(ta, partners, exp, sd, {t: std[t] for t in (ta, *partners)}, nul)
                     for (ta, partners, exp, sd), nul in zip(jobs, nuls)]
             f.write("A\tB\tbest_ncc\tbest_dy\tbest_dx\toverlap_frac\tncc_at_layout\tlayout_dy\tlayout_dx\tstdA\tstdB"
-                    "\tstage_dist\tsecond_ncc\tnull_ncc\tnull_frac\n")
+                    "\tstage_dist\tsecond_ncc\tnull_ncc\tnull_frac\tds\n")
             for k, rows in enumerate(pool.map(work, jobs, chunksize=4)):
                 for r in rows:
                     f.write("\t".join(f"{v:.4f}" if isinstance(v, float) else str(v) for v in r) + "\n")

@@ -71,7 +71,8 @@ Rules:
   not reasonably higher than stage placement in terms of the overall phase correlation scores of the mosaic, then
   use stage placement when prompting for pairs."). For each asked pair, nornir_imageregistration's FFT phase
   correlation (phasecorrelation.find_offset, min_overlap 0, max_overlap 1; tiles padded to twice their size so no
-  placement wraps) runs on the two tiles at ds16, the resolution crosscheck_pairs.py and the calibration score at.
+  placement wraps) runs on the two tiles at the crosscheck TSV's ds (4 for QuantMean, else 16; 16 for a TSV without
+  the column), the resolution crosscheck_pairs.py and the calibration score at.
   The peak and the Stage offset are then scored with crosscheck's masked NCC on their overlaps
   (calibrate.masked_ncc_at). The question starts at the peak only when both hold:
     1. the peak's NCC is at or above the peak threshold for its overlap_frac (calibrate: p99 of the far pairs'
@@ -86,8 +87,8 @@ Rules:
   threshold 0.51; round 1 started 17 of 24 pairs at the peak (NCC 0.74-0.95, 0.25-0.60 above stage) and 7 at stage
   (5 peaks on slivers of under 0.025 overlap that cannot be scored, one peak of NCC 0.01 at 0.65 overlap, and one
   0.77 peak only 0.18 above stage).
-  Tiles: the ds16 level of RESCUE_SECTION_DIR / RESCUE_FILTER when set (exactly crosscheck's tiles), else the 016
-  level of questions.tile_image's TilePyramid. With neither, phase correlation is not run, the question starts at
+  Tiles: that level of RESCUE_SECTION_DIR / RESCUE_FILTER when set (exactly crosscheck's tiles), else that level of
+  questions.tile_image's TilePyramid. With neither, phase correlation is not run, the question starts at
   stage, and plan says so.
 - Each question shows tiles A (the side being joined to) and B (the unlinked side) alone, with versions "stage"
   (capture offset), "phase correlation <NCC>" (when it ran and found a scorable peak) and "layout" (current mosaic)
@@ -131,7 +132,7 @@ MAX_NEEDED = 6        # most placed pairs a boundary needs
 AGREE_PX = 150.0      # full-res px: placements on one boundary agree when their implied moves are this close (2), or
                       # each is this close to the trend of the others (3+)
 MARGIN_FLOOR = 0.1    # NCC: the phase-correlation peak must beat stage by at least this (see the docstring)
-PC_DS = 16            # phase correlation and scoring downsample: crosscheck_pairs.DS, the calibration's resolution
+PC_DS = 16            # phase correlation and scoring downsample when the crosscheck TSV has no ds column
 
 Box = tuple[float, float, float, float]  # minY, minX, maxY, maxX (full-res mosaic px)
 
@@ -320,6 +321,7 @@ class Section:
     joins: list[dict]
     cal: calibrate.Calibration
     pitch: float
+    ds: int
 
     def __init__(self, layout: dict[int, Box], stage: dict[int, Box], joins: list[dict], fragments: dict | None,
                  answers: dict) -> None:
@@ -329,6 +331,7 @@ class Section:
         self.tiles = set(layout) - removed
         calibrate.add_stage_dist(joins, {t: (box[0], box[1]) for t, box in stage.items()})
         self.joins, self.cal = joins, calibrate.from_joins(joins)
+        self.ds = crosscheck_ds(joins)
         cuts = {(min(p["a"], p["b"]), max(p["a"], p["b"])) for p in self.pairs.values() if p["status"] == "cut"}
         self.frags = base_fragments(self.tiles, joins, fragments, self.cal, stage, cuts)
         self.owner = {t: i for i, g in enumerate(self.frags) for t in g}
@@ -422,6 +425,12 @@ class Section:
 def tsv_rows(joins: list[dict]) -> dict[tuple[int, int], dict]:
     """Crosscheck rows by (A, B), A < B."""
     return {(min(j["A"], j["B"]), max(j["A"], j["B"])): j for j in joins}
+
+
+def crosscheck_ds(joins: list[dict]) -> int:
+    """The downsample the crosscheck scored at (its ds column); PC_DS for a TSV without it."""
+    ds = joins[0].get("ds", math.nan) if joins else math.nan
+    return int(ds) if math.isfinite(ds) else PC_DS
 
 
 def peak(rows: dict, a: int, b: int) -> tuple[np.ndarray, float] | None:
@@ -534,7 +543,7 @@ def decide_start(cal: calibrate.Calibration, peak: np.ndarray | None, peak_ncc: 
     """Start at the phase-correlation peak only when its NCC clears the peak threshold for its overlap and beats the
     Stage offset's NCC by margin(); otherwise at stage."""
     if peak is None:
-        return Start("stage", "Start: stage (phase correlation not run: no ds16 tiles)", stage_ncc=stage_ncc)
+        return Start("stage", "Start: stage (phase correlation not run: no tiles)", stage_ncc=stage_ncc)
     need, lead = cal.peak_threshold(peak_frac), margin(cal, peak_frac)
     label = pc_label(peak_ncc)
     s = Start("stage", "", peak, peak_ncc, peak_frac, stage_ncc, need, lead)
@@ -553,28 +562,31 @@ def decide_start(cal: calibrate.Calibration, peak: np.ndarray | None, peak_ncc: 
 
 
 class PairImages:
-    """The section's ds16 tiles as crosscheck_pairs.py scores them, for phase correlation and masked NCC."""
+    """The section's tiles as crosscheck_pairs.py scored them (at its ds: 4 for QuantMean, else 16), for phase
+    correlation and masked NCC."""
     pattern: str | None
+    ds: int
     _cache: dict[int, tuple[np.ndarray, np.ndarray] | None]
 
-    def __init__(self, questions: dict) -> None:
-        self.pattern = self.find_pattern(questions)
+    def __init__(self, questions: dict, ds: int = PC_DS) -> None:
+        self.ds = ds
+        self.pattern = self.find_pattern(questions, ds)
         self._cache = {}
 
     @staticmethod
-    def find_pattern(questions: dict) -> str | None:
-        """The ds16 tile path pattern: RESCUE_SECTION_DIR / RESCUE_FILTER's 016 level when RESCUE_SECTION_DIR is
-        set (RESCUE_FILTER is then required), else the 016 level of questions.tile_image's TilePyramid; None when
+    def find_pattern(questions: dict, ds: int = PC_DS) -> str | None:
+        """The tile path pattern at ds: RESCUE_SECTION_DIR / RESCUE_FILTER's level ds when RESCUE_SECTION_DIR is
+        set (RESCUE_FILTER is then required), else level ds of questions.tile_image's TilePyramid; None when
         neither has tiles."""
         if os.environ.get("RESCUE_SECTION_DIR"):
             import rescue_images
-            folder = rescue_images.level_dir(os.environ["RESCUE_SECTION_DIR"], PC_DS)
+            folder = rescue_images.level_dir(os.environ["RESCUE_SECTION_DIR"], ds)
             return os.path.join(folder, "{tile:03d}.png") if os.path.isdir(folder) else None
         image = questions.get("tile_image", "")
         m = re.search(r"([\\/]TilePyramid[\\/])\d{3}([\\/])", image)
         if m is None:
             return None
-        pattern = image[:m.start()] + f"{m.group(1)}{PC_DS:03d}{m.group(2)}" + image[m.end():]
+        pattern = image[:m.start()] + f"{m.group(1)}{ds:03d}{m.group(2)}" + image[m.end():]
         return pattern if os.path.isdir(os.path.dirname(pattern)) else None
 
     def tile(self, t: int) -> tuple[np.ndarray, np.ndarray] | None:
@@ -611,14 +623,14 @@ class PairImages:
         pb = pc.pad_image_for_phase_correlation(tb[0], min_overlap=0.0, new_width=w, new_height=h, power_of_two=False)
         record = pc.find_offset(pa, pb, min_overlap=0.0, max_overlap=1.0, target_shape=ta[0].shape,
                                 source_shape=tb[0].shape)
-        return np.asarray(record.peak, dtype=float) * PC_DS
+        return np.asarray(record.peak, dtype=float) * self.ds
 
     def score(self, a: int, b: int, off: np.ndarray) -> tuple[float, float]:
         """crosscheck's masked NCC of b at off (full-res, B's origin in A's frame) and its overlap_frac."""
         ta, tb = self.tile(a), self.tile(b)
         if ta is None or tb is None:
             return -math.inf, 0.0
-        return calibrate.masked_ncc_at(ta[0], ta[1], tb[0], tb[1], off, PC_DS)
+        return calibrate.masked_ncc_at(ta[0], ta[1], tb[0], tb[1], off, self.ds)
 
     def start(self, cal: calibrate.Calibration, stage: dict[int, Box], a: int, b: int) -> Start:
         """The pair's start (decide_start) from its phase-correlation peak and Stage offset."""
@@ -706,7 +718,7 @@ def section_of(cfg: dict) -> tuple[Section, dict, dict]:
 def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: PairImages | None = None) -> dict:
     """A build_questions.py spec for the round; records each pair's versions and start in the answers file.
 
-    images: the section's ds16 tiles for phase correlation (PairImages); None or without tiles, every pair starts
+    images: the section's tiles for phase correlation (PairImages); None or without tiles, every pair starts
     at stage."""
     q = cfg["questions"]
     spec = {k: v for k, v in q.items()}
@@ -751,12 +763,12 @@ def plan(cfg: dict) -> str | None:
         status_of(sec)
         return None
     n = len(answers.setdefault("rounds", [])) + 1
-    images = PairImages(cfg["questions"])
+    images = PairImages(cfg["questions"], sec.ds)
     if images.pattern is None:
-        print("PHASE CORRELATION NOT RUN: no ds16 tiles (set RESCUE_SECTION_DIR and RESCUE_FILTER as for "
+        print(f"PHASE CORRELATION NOT RUN: no ds{sec.ds} tiles (set RESCUE_SECTION_DIR and RESCUE_FILTER as for "
               "crosscheck_pairs.py, or use a TilePyramid tile_image); every pair starts at stage")
     else:
-        print(f"phase correlation and scoring at ds{PC_DS}: {images.pattern}")
+        print(f"phase correlation and scoring at ds{images.ds}: {images.pattern}")
     spec = round_spec(cfg, sec, picked, n, images)
     starts = [sec.pairs[key(p["a"], p["b"])]["start"] for p in picked]
     at_peak = sum(s != "stage" for s in starts)

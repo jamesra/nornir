@@ -11,11 +11,20 @@ Reading a crushed tile differs from a Leveled one in three ways, all handled her
 - code 0 is dark tissue, not missing data, so every pixel is valid (a Leveled tile's 0 is padding);
 - a crushed tile uses a small part of its code range, so pictures for people are stretched by the section's own
   percentiles (display_u8).
+
+QuantMean is the crushed section's correlation filter (prepass_quantmean.py): float block means of the Quantized
+level-001 codes, stored as 16-bit 1 + scale * mean at ds4 and ds16. RC3-v2 874 (2026-12-03): ds4 QuantMean
+separated near pairs (NCC 0.64-0.78) from far pairs (p95 0.4) where the ds16 codes did not. Its tiles are 16-bit
+greyscale without a nornir_crush chunk (prepass_quantmean.py adds a nornir_quantmean chunk with scale and max_code;
+RC3's earlier tiles have none). They are read as stored (read_tile), 0 is padding, and pictures are stretched like
+crushed ones. The correlation scripts score a filter at score_ds: QUANTMEAN_DS for QuantMean tiles, 16 for every
+other filter.
 """
 from __future__ import annotations
 
 import functools
 import glob
+import json
 import os
 import sys
 
@@ -23,6 +32,12 @@ import numpy as np
 from PIL import Image
 
 from nornir_imageregistration import noise_crush
+
+QUANTMEAN_KEY = "nornir_quantmean"  # PNG tEXt chunk of a QuantMean tile: {"scale", "max_code", "downsample"}
+QUANTMEAN_DS = 4                    # the downsample the correlation scripts score QuantMean tiles at
+DEFAULT_DS = 16                     # ... and every other filter
+LEGACY_QUANTMEAN = {"scale": 256, "max_code": 255}  # RC3's prepass before the chunk: 8-bit codes, scale 256
+SIXTEEN_BIT = ("I;16", "I;16B", "I;16L", "I")
 
 
 def require_env(name: str, what: str) -> str:
@@ -67,11 +82,49 @@ def crush(channel_dir: str) -> noise_crush.CrushParams | None:
     return None
 
 
+def quantmean_params(im: Image.Image) -> dict | None:
+    """A QuantMean tile's scale and max_code (its nornir_quantmean chunk, else LEGACY_QUANTMEAN for a 16-bit tile
+    without a nornir_crush chunk); None for any other tile. Read only to recognise QuantMean (read_tile, score_ds)."""
+    text = getattr(im, "text", {}) or {}
+    if QUANTMEAN_KEY in text:
+        return json.loads(text[QUANTMEAN_KEY])
+    if im.mode in SIXTEEN_BIT and noise_crush.PNG_TEXT_KEY not in text:
+        return dict(LEGACY_QUANTMEAN)
+    return None
+
+
+def tile_px(ds: float) -> float:
+    """overlap_frac's unit at downsample ds: the pixels of a 255 x 255 ds16 tile (4080 x 4080 full-res)."""
+    return (255.0 * 16.0 / ds) ** 2
+
+
+def min_overlap_px(ds: float) -> float:
+    """The smallest overlap the masked NCC scores at downsample ds: 3000 ds16 px (~4.6% of a tile)."""
+    return 3000.0 * (16.0 / ds) ** 2
+
+
+@functools.cache
+def score_ds(channel_dir: str) -> int:
+    """The downsample the correlation scripts read the filter at: QUANTMEAN_DS when its ds4 tiles are QuantMean,
+    else DEFAULT_DS."""
+    tiles = sorted(glob.glob(os.path.join(level_dir(channel_dir, QUANTMEAN_DS), "*.png")))
+    if tiles:
+        with Image.open(tiles[0]) as im:
+            if quantmean_params(im) is not None:
+                return QUANTMEAN_DS
+    return DEFAULT_DS
+
+
 def read_tile(path: str, params: noise_crush.CrushParams | None) -> np.ndarray:
-    """A tile as float32 grey on a 0..255 scale (crushed codes scaled by the section's largest code)."""
+    """A tile as float32 grey on a 0..255 scale (crushed codes scaled by the section's largest code), except a
+    QuantMean tile: its stored values (1 + scale * mean code, 0 padding), as RC3's crosscheck scored them. On the
+    0..255 scale a crushed tile's texture spans a grey level or two (RC3-v2 1619: std 1.6-1.9), under the masked NCC's
+    flat-overlap floor (std 2) meant for Leveled tiles; in stored units that floor is 2/scale of a code."""
     with Image.open(path) as im:
         if params is not None:
             return np.asarray(im, dtype=np.float32) * (255.0 / params.max_code)
+        if quantmean_params(im) is not None:
+            return np.asarray(im, dtype=np.float32)
         return np.asarray(im if im.mode == "L" else im.convert("L"), dtype=np.float32)
 
 
@@ -81,10 +134,10 @@ def valid_mask(a: np.ndarray, params: noise_crush.CrushParams | None) -> np.ndar
 
 
 def display_u8(a: np.ndarray, valid: np.ndarray | None, params: noise_crush.CrushParams | None) -> np.ndarray:
-    """An image on the 0..255 scale as 8-bit for people: crushed images stretched from their 0.5th to 99.5th
-    percentile of valid pixels; Leveled images as they are."""
+    """An image as 8-bit for people: crushed images, and QuantMean ones (values past 255), stretched from their
+    0.5th to 99.5th percentile of valid pixels; Leveled images as they are."""
     a = np.nan_to_num(np.asarray(a, dtype=np.float32))
-    if params is not None:
+    if params is not None or (a.size and float(a.max()) > 255.0):
         values = a[valid] if valid is not None and valid.any() else a[a > 0]
         if values.size:
             lo, hi = np.percentile(values, [0.5, 99.5])

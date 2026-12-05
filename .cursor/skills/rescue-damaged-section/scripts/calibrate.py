@@ -31,7 +31,7 @@ stage_dist (crosscheck_pairs.py writes it; pair_rounds fills it from the Stage m
 MIN_NULL far pairs with a finite score; otherwise every bin is the fixed MIN_NCC, and the output says why.
 
 Checking against James (pair_rounds answers): for each placed pair, the NCC at his placement: the crosscheck's
-ncc_at_layout when the layout already puts B within MATCH_PX of it; else scored on the ds16 tiles exactly as
+ncc_at_layout when the layout already puts B within MATCH_PX of it; else scored on the tiles exactly as
 crosscheck_pairs.py does, when RESCUE_SECTION_DIR and RESCUE_FILTER are set as for that script; else best_ncc when
 the crosscheck peak is within MATCH_PX of it. Its percentile in its bin's null, whether the fixed and calibrated
 thresholds pass it, and whether the crosscheck peak was within AGREE_PX of his placement. A "no overlap" answer on a
@@ -48,6 +48,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import breakdown
+import rescue_images
 
 NULL_PITCHES = 1.5         # Stage corners further apart than this many pitches: never neighbours in the capture
 QUANTILE = 99.0            # percentile of the null a trusted join must reach
@@ -55,8 +56,7 @@ BIN_EDGES = (0.07, 0.10, 0.15)  # overlap_frac bin edges; minimum overlap is ~0.
 MIN_NULL = 200             # far pairs a bin (and the section) needs: p99 then lies between the 2nd and 3rd highest
 MATCH_PX = 24.0            # full-res px: a layout or peak this close to James's placement scores his placement
 AGREE_PX = 150.0           # full-res px: the crosscheck peak agrees with James's placement
-TILE_PX = 255 * 255        # overlap_frac's unit: overlap px / a 255 x 255 ds16 tile
-MIN_OVERLAP_PX = 3000      # = crosscheck_pairs.MIN_OVERLAP_PX (that module needs RESCUE_SECTION_DIR to import)
+TILE_PX = rescue_images.tile_px(16)  # overlap_frac's unit at ds16; rescue_images.tile_px(ds) at any downsample
 
 
 @dataclass
@@ -224,8 +224,8 @@ def add_stage_dist(joins: list[dict], stage_corner: dict[int, tuple[float, float
 
 def score_placement(a: int, b: int, offset: np.ndarray) -> tuple[float, float] | None:
     """crosscheck_pairs.py's masked NCC of tile b at offset (full-res [dy, dx], b's origin in a's frame) and its
-    overlap_frac, on the ds16 tiles; None when RESCUE_SECTION_DIR is not set or a tile is missing (RESCUE_FILTER
-    is required with it)."""
+    overlap_frac, on its tiles (ds4 QuantMean or ds16: rescue_images.score_ds); None when RESCUE_SECTION_DIR is not
+    set or a tile is missing (RESCUE_FILTER is required with it)."""
     if not os.environ.get("RESCUE_SECTION_DIR"):
         return None
     import crosscheck_pairs as cp
@@ -249,8 +249,8 @@ def masked_ncc_at(ta: np.ndarray, ma: np.ndarray, tb: np.ndarray, mb: np.ndarray
     pa, wa = ta[y0:y1, x0:x1].astype(np.float64), ma[y0:y1, x0:x1].astype(np.float64)
     pb, wb = tb[y0 - sy:y1 - sy, x0 - sx:x1 - sx].astype(np.float64), mb[y0 - sy:y1 - sy, x0 - sx:x1 - sx].astype(np.float64)
     n = float((wa * wb).sum())
-    frac = n / TILE_PX
-    if n < MIN_OVERLAP_PX:
+    frac = n / rescue_images.tile_px(ds)
+    if n < rescue_images.min_overlap_px(ds):
         return -math.inf, frac
     sa, sb = float((pa * wb).sum()), float((wa * pb).sum())
     var_a = float((pa * pa * wb).sum()) - sa * sa / n

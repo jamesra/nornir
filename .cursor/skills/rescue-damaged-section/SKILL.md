@@ -41,8 +41,12 @@ triage, pick the method from the table, and end every round with the same metric
    Hand it to [repair-section-registration](../repair-section-registration/SKILL.md); no mosaic repair.
 5. **Filter.** Set `RESCUE_FILTER` (Leveled or Quantized; below). A crushed (Quantized) section needs ds4 float means
    of the tiles (QuantMean) for the crosscheck: on RC3-v2 874 that separated near pairs (0.64-0.78) from far pairs
-   (p95 0.4) where the ds16 codes did not. The QuantMean variant is RC3-v2's build2 script
-   (`/srv/docker/Logs/nornir-build/rescue/`), not yet in this folder.
+   (p95 0.4) where the ds16 codes did not. Write it with `scripts/prepass_quantmean.py` (reads the Quantized
+   level 001 codes, from the volume when the copy has none), then run every correlation script with
+   `RESCUE_FILTER=QuantMean`: they score QuantMean at ds4 and every other filter at ds16
+   (`rescue_images.score_ds`), and the crosscheck TSV's `ds` column tells pair_rounds which level to read.
+   `overlap_frac` keeps its unit (a ds16 tile's area) at either scale. On RC3-v2 1619 the repo crosscheck
+   matches RC3's local ds4 variant to 1e-4 NCC (2026-12-05).
 6. **Far-pair noise floor vs near pairs.** `crosscheck_pairs.py` + `crosscheck_summary.py` (step 4 below). When the
    immediate neighbours' NCC at the layout does not separate from the far-pair p95, correlation cannot repair the
    section: stop and flag it to James early (RC3 516: far p95 0.58, no method separated tissue from noise; James
@@ -103,7 +107,8 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | Script | Purpose | When |
 |---|---|---|
 | `rescue_images.py` | which filter to read and how (Leveled vs crushed Quantized) | imported by the others |
-| `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16) -> TSV | triage; end of every round |
+| `prepass_quantmean.py` | a crushed section's QuantMean filter (ds4/ds16 block means of the level-001 codes) | once per crushed section, before the crosscheck |
+| `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16; ds4 for QuantMean) -> TSV | triage; end of every round |
 | `crosscheck_summary.py` | median NCC at layout, poor edges, misplaced pairs, culprit tiles | after each crosscheck |
 | `tile_overlap_stats.py` | pairs overlapping > 15/25/50/90% | stacking check; after Translate |
 | `prune_check.py` | Prune mosaic vs scores, flat tiles kept, old vs new prune | prune step |
@@ -193,7 +198,7 @@ be registered by correlation**; plan on a manual merge in Pyre.
    **Nominal overlap differs by section.** 825 was recaptured with 20% overlap, so over 1,600 of its pairs are
    over 15% and only pairs over about 50% are suspect. Work out the section's own overlap from the Stage mosaic
    (tile pitch against tile size) or its capture notes before reading the threshold.
-4. **Diagnose with an all-pairs NCC** (`scripts/crosscheck_pairs.py`, ds16, every pair within 4 stage
+4. **Diagnose with an all-pairs NCC** (`scripts/crosscheck_pairs.py`, ds16 (ds4 for QuantMean), every pair within 4 stage
    pitches, about 39k pairs, 3-4 minutes on 16 cores). Run it with `CROSSCHECK_EXTREMA=1`.
    - Use a **masked** NCC with a minimum overlap (3,000 px at ds16) and a variance floor; without the
      floor flat regions return NCC far above 1.
@@ -463,7 +468,7 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   mosaic, then use stage placement when prompting for pairs"; "Large fragments accumulate warping errors that mean two
   attachments at opposite ends can vary widely. We probably want a selection of evenly spaced attachments to feed
   into the relaxation algorithm to distribute the error across many tiles instead of a single overlap"). Each asked
-  pair is phase-correlated at ds16 (nornir's FFT phase correlation, no overlap limits), and the peak and the Stage
+  pair is phase-correlated at the crosscheck's ds (16; 4 for QuantMean) (nornir's FFT phase correlation, no overlap limits), and the peak and the Stage
   offset are scored with crosscheck's masked NCC. The question starts at the peak only when its NCC clears the
   section's trust threshold for its overlap and beats stage by the section's margin (null p99 minus null median of
   that bin, at least 0.1; RC2 1240: 0.22-0.28); otherwise at stage, and the description says which and why. A layout
