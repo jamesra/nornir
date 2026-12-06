@@ -9,7 +9,7 @@ Run them in this order:
 * ``TEMBuild`` to build mosaics of crushed sections (``Quantized``); it runs ``TEMBuildQuantized``. It assumes ``VolumeData.xml`` already exists. ``TEMBuildLegacy`` builds legacy sections (``Raw8``). ``TEMBuild-import`` is ``TEMImport`` followed by ``TEMBuild``.
 * ``TEMAlign`` after the mosaics exist. It produces the slice-to-volume transforms Viking reads.
 
-The science for these stages is :doc:`../overview_alignment_theory`. Flags below are the ones in ``nornir-buildmanager/scripts``. ``nornir-build <Pipeline> --help`` lists every flag; the pipeline catalogue (:doc:`../pipelines`) is not this recipe.
+The science for these stages is `Alignment theory <https://connectomes.pitt.edu/explanation/alignment-theory.html>`_. Flags below are the ones in ``nornir-buildmanager/scripts``. ``nornir-build <Pipeline> --help`` lists every flag; the pipeline catalogue (:doc:`../pipelines`) is not this recipe.
 
 Running part of a chain
 -----------------------
@@ -76,6 +76,17 @@ Pass the volume directory, or let the script prompt. There are two build scripts
 * ``CreateVikingXML -OutputFile Mosaic``
 
 There is no Histogram or AdjustContrast stage: the import stores the code histogram and display range.
+
+.. _translate-report-and-manual-offsets:
+
+Translate report and manual offsets
+-----------------------------------
+
+When the stage positions of a block of tiles are wrong by more than the pair search covers, ``Mosaic``'s translate step can attach the block in the wrong place: the pairs across the join either fail, leaving the block placed by its stage offset, or are measured at a false peak. Two files guard against that.
+
+* **Translate report.** Beside each translated mosaic, buildmanager writes ``<transform>_TranslateReport.json``. It lists translate's tile groups, the pairs that could not be measured, the manual offsets it applied, and a join check on the final layout. The check scores every overlap by NCC, links tiles through overlaps whose texture continues, and flags any two blocks of three or more tiles that overlap only where it does not. A flagged section is logged and its transform element gets ``NeedsReview="1"``.
+  It also flags a block of ten or more tiles that no matching overlap connects to the main block, even when no overlap joins the two directly (on RC3 1637 the halves meet only through a strip of poorly matched tiles). Translate does not move such a block itself: an automatic repair was tried and set aside (``.cursor/issue-handoff/translate-block-recovery.md``); fix it with a manual offset.
+* **Manual offsets.** ``<transform>_ManualOffsets.csv`` (for example ``Translated_Prune_ManualOffsets.csv``) holds known tile offsets, one per row: ``A B Y X [comment]``, where ``Y X`` is tile B's position minus tile A's in full-resolution pixels. Translate holds each one with ten times the weight of any measured offset, so a single offset across a misjoin reattaches the block. The transform records a checksum of the offsets it was built with: a change rebuilds the mosaic, and a missing file is restored from the report. If the file is gone and the report cannot restore it, the existing mosaic is left in place rather than rebuilt without the offsets.
 
 TEMAlign
 --------
