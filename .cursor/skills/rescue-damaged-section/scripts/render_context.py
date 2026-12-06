@@ -27,7 +27,13 @@ def render(layout: str, cy: float, cx: float, half: float, ds: int) -> tuple[Ima
     """Assemble the tiles meeting the window; return the RGB crop and the window's full-res origin (Y, X)."""
     mosaic = Mosaic.LoadFromMosaicFile(os.path.join(SECTION, layout))
     folder = rescue_images.level_dir(SECTION, ds)
-    ts = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(mosaic, image_folder=folder, image_to_source_space_scale=ds)
+    # A missing level or tile used to render as blank tissue without a word: the tileset drops tiles it cannot find
+    # (RC3-v2 1506, 2026-12-06: QuantMean has no 008 level, and a layout_merge question was built from empty images).
+    missing = [name for name in mosaic.ImageToTransform if not os.path.exists(os.path.join(folder, name))]
+    if missing:
+        raise SystemExit(f"render: {len(missing)} of {len(mosaic.ImageToTransform)} tile images missing in {folder} "
+                         f"(e.g. {missing[0]}); choose a filter (RESCUE_FILTER) or ds that has them")
+    ts =nornir_imageregistration.mosaic_tileset.CreateFromMosaic(mosaic, image_folder=folder, image_to_source_space_scale=ds)
     y0, x0, y1, x1 = cy - half, cx - half, cy + half, cx + half
     keep = {}
     for tid, tile in ts.items():
