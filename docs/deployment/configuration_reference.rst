@@ -265,8 +265,9 @@ Template ``example.nornir-build.run.env``. Read by ``start-nornir-build.ps1``.
    * - ``NORNIR_DOCKER_GPU``
      - auto
      -
-     - ``1`` forces ``--gpus all``. Unset: ``Test-NornirGpu.ps1`` probes and sets it, which picks
-       ``nornir:cupy`` (GPU) or ``nornir:prod`` (CPU).
+     - ``1`` forces ``--gpus all`` and ``nornir:cupy``; ``0`` forces CPU and ``nornir:prod``. Unset:
+       ``Test-NornirGpu.ps1`` probes and picks ``nornir:cupy`` (GPU) or ``nornir:prod`` (CPU). The launcher's
+       ``-Gpu`` / ``-NoGpu`` switches win over the variable.
    * - ``NORNIR_MQTT_ENABLE``
      - ``1``
      -
@@ -479,8 +480,8 @@ Other launcher variables
      - Default
      - Consumer
    * - ``NORNIR_DOCKER_IMAGE``
-     - ``nornir:dev``
-     - ``nd-build.ps1`` image.
+     - ``nornir:cupy`` with ``-Gpu`` or ``NORNIR_DOCKER_GPU=1``, else ``nornir:prod``
+     - ``nd-build.ps1`` image. Set ``nornir:dev`` to run a local dev build.
    * - ``NORNIR_DEV_PORT_PUBLISH``
      -
      - ``docker-run-nornir-dev.ps1``: ``host:container`` pairs separated by ``;``.
