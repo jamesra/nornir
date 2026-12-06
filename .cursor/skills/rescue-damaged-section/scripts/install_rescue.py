@@ -96,7 +96,8 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--old-translated")
     parser.add_argument("--old-grid")
-    parser.add_argument("--annotation-rescue-report", help="path to the report written by remap_mosaic_points.py for this section's annotations")
+    parser.add_argument("--annotation-rescue-report",
+                        help="the VikingAU remap-from-tiles --dry-run report (tiles.json.report.txt) for this section")
     parser.add_argument("--no-annotations", action="store_true", help="the user confirmed this section has no annotations to rescue")
     parser.add_argument("--create-translated-node", action="store_true",
                         help="add a Translated_Prune node (input Prune) when the channel has none")
@@ -104,7 +105,7 @@ def main() -> None:
     rescue_images.filter_name()  # before the volume loads: without RESCUE_FILTER the install stops here, loudly
     if not args.dry_run and not args.annotation_rescue_report and not args.no_annotations:
         raise SystemExit("Policy: annotations must be rescued before a repaired mosaic is installed. Pass "
-                         "--annotation-rescue-report <report> once remap_mosaic_points.py has been run for this section, "
+                         "--annotation-rescue-report <tiles.json.report.txt> from VikingAU remap-from-tiles --dry-run, "
                          "or --no-annotations if the user has confirmed there are none.")
     if args.annotation_rescue_report and not os.path.exists(args.annotation_rescue_report):
         raise SystemExit(f"Annotation rescue report not found: {args.annotation_rescue_report}")

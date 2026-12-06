@@ -29,9 +29,12 @@ triage, pick the method from the table, and end every round with the same metric
 
 ### 1. Triage: cheapest checks first
 
-1. **Corrupt or missing raw tiles.** ImportIDoc fails the whole section on one bad tile (RC2-v2: section 3 has 43
-   zlib-corrupt TIFs, section 19 one of 813, corrupt on backup1 too; RC3: 0-byte raw TIFs, 84 tiles rebuilt from 2022
-   Raw8). Read the import log before anything else; no helper here yet.
+1. **Corrupt or missing raw tiles.** ImportIDoc drops a tile whose pixel data does not decode, records it in
+   `UndecodableTiles.json` beside the import caches and imports the section again without it; missing tiles are
+   dropped too. So a section imports, but with holes (RC2-v2: section 3 has 43 zlib-corrupt TIFs, section 19 one of
+   813, corrupt on backup1 too; RC3: 0-byte raw TIFs, 84 tiles rebuilt from 2022 Raw8). Read `UndecodableTiles.json`
+   and the import log before anything else: a hole from a dropped tile needs the tile restored (another copy, or
+   rebuilt from an older Raw8), not a rescue.
 2. **Tile sets dropped per stage** (Stage, Prune, Translated, Grid): "Check what was dropped at each stage" below. A
    section that only lost a few tiles needs those put back, not a rescue.
 3. **Gain clip.** Clipped tiles from a gain over-correction are an import fault, not a placement one (RC3 1666: fixed
@@ -267,7 +270,11 @@ be registered by correlation**; plan on a manual merge in Pyre.
    old mosaic coordinates to the new ones, through the tiles both mosaics share
    (`scripts/remap_mosaic_points.py`), and volume-space positions are recomputed afterwards from the
    volume transform. `install_rescue.py` enforces this: a real install needs `--annotation-rescue-report` (the
-   report that script writes) or `--no-annotations` after the user confirms the section has none. The
+   `remap-from-tiles --dry-run` report below, `tiles.json.report.txt`) or `--no-annotations` after the user confirms
+   the section has none. Order: `remap-to-tiles` (old mosaic) and the `--dry-run` against `Grid_new.mosaic`, then
+   install with that report, then `remap-from-tiles` without `--dry-run`. The real report only exists after the
+   install, so it cannot be the one install takes. `install_rescue.py` only checks that the file exists: read it
+   first. The
    centre-tile anchor below is only a stopgap; with annotation rescue it is not needed and the mosaic can sit at
    its new coordinates.
    The mapping is `nornir_imageregistration.mosaic_remap.MosaicPointRemapper`: a point at old mosaic position p in
@@ -296,8 +303,9 @@ be registered by correlation**; plan on a manual merge in Pyre.
    new ones (`Translated_old.mosaic`, `Grid_old.mosaic`), run `remap_mosaic_points.py <old> <new> --sample <prefix>`
    for each pair, and deliver the folder `Y:\Volumes\_nornir_work\<section>\annotation_transfer\` with the old and new
    mosaics, the sample reports and a short `README.txt` (tile counts, shared tiles, points with no shared tile).
-   Applying the map to real annotations later needs only those files. Do this before asking to install; the
-   report is what `install_rescue.py --annotation-rescue-report` takes once real annotations have been mapped.
+   Applying the map to real annotations later needs only those files. Do this before asking to install. The
+   sample reports show the map is sound; `install_rescue.py --annotation-rescue-report` takes the VikingAU
+   `--dry-run` report on the real annotations (above).
 8. **Install in production** (needs the user's approval for the section, and step 7 done).
    1. Back up everything you will change to `Y:\_nornir_backups\RC2\<date>-section<N>-rescue\` with the same
       relative layout: the channel `VolumeData.xml` (and `.backup.xml`), `Stage`, `Prune_*`,
@@ -376,7 +384,8 @@ be registered by correlation**; plan on a manual merge in Pyre.
    assembled images only if needed.
 5. Prune: delete `Raw8/PruneScores_*` (they are in the backup), `$NB SetPruneCutoff ... -Value <c>`, `$NB Prune ...
    -DefaultThreshold <c>`; check the Prune mosaic equals the rescue copy's and holds every Grid tile.
-6. `install_rescue.py $V <N> <translated> <grid> --annotation-rescue-report <sample_Grid.report.txt> --no-anchor`
+6. `install_rescue.py $V <N> <translated> <grid> --annotation-rescue-report <tiles.json.report.txt> --no-anchor`
+   (the VikingAU `remap-from-tiles --dry-run` report; run the real `remap-from-tiles` after this step)
    (`--create-translated-node` when the channel lacks Translated_Prune). Record the Grid's sha256.
 7. `$NB -computational_library numpy Assemble ... && CreateBlobFilter ... && AssembleTiles ...` (step 8.6 values), in
    the background. **Run one pipeline at a time per volume:** parallel runs on the same volume collide on
