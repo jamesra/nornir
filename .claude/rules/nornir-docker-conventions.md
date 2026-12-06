@@ -13,8 +13,9 @@ paths:
 
 ## Nornir Docker conventions
 
-Human docs: `docs/deployment/` (https://nornir.github.io/deployment/). Keep this rule and those
-pages consistent.
+Human docs: the deployment how-tos and references are at https://connectomes.pitt.edu/how-to/ and
+https://connectomes.pitt.edu/reference/ (`docs/deployment/` keeps the configuration reference and
+debugging pages; its other pages are moved stubs). Keep this rule and those pages consistent.
 
 ### Entry point
 
@@ -75,7 +76,7 @@ Root **`NORNIR_DOCKER_USER_ROOT`**: **`D:\Docker`** on Windows, **`/srv/docker`*
 ### Network exposure
 
 - Docker-published ports bypass ufw on Linux. **Do not** publish internal ports (MQTT 1883, dashboard
-  8087, debuggers 4024/5678, Docker API) on anything but `127.0.0.1`. Cross-host ports are filtered
+  host port 80, debuggers 4024/5678, Docker API) on anything but `127.0.0.1`. Cross-host ports are filtered
   in the `DOCKER-USER` chain.
 
 ### Submodule workflow

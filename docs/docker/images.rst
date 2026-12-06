@@ -74,7 +74,7 @@ Optional build-arg overrides: place ``build.env`` (shared) and ``.build.<id>.env
 
 ``docker-build.ps1`` reads ``VERSION``, the git SHA, and the build time, and embeds a
 base64-encoded JSON bill of materials. Run the built images with ``stack.ps1``
-(:doc:`../deployment/stacks_and_commands`).
+(`Stack commands <https://connectomes.pitt.edu/reference/stack-commands.html>`__).
 
 Manual ``docker build`` (from monorepo root)::
 
@@ -145,10 +145,10 @@ so ``WORKDIR /workspace`` is usually an **empty** directory unless you mount som
 
   Or use ``docker compose -f nornir-docker/compose.cursor-dev.yaml run --rm cursor-dev``, which
   wires ``NORNIR_TESTDATA_HOST``, ``TESTINPUTPATH``, and ``cursor-dev-entry.sh`` for bind-mounted sources (service **cursor-dev**), or use ``cursor-dev-clone`` for a named-volume clone (see
-  :doc:`../deployment/nornir_dev_and_worker`).
+  `Nornir programmer shell <https://connectomes.pitt.edu/how-to/nornir-programmer-shell.html>`__).
 
 GPU runtime
 -----------
 
-Use ``nd-build -Gpu`` (:doc:`../deployment/stacks_and_commands`) / ``NORNIR_DOCKER_GPU=1`` or ``docker run --gpus all`` to expose NVIDIA
+Use ``nd-build -Gpu`` (`Stack commands <https://connectomes.pitt.edu/reference/stack-commands.html>`__) / ``NORNIR_DOCKER_GPU=1`` or ``docker run --gpus all`` to expose NVIDIA
 devices. A GPU is **not** required at image build time.

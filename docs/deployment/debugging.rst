@@ -45,7 +45,7 @@ so a staging certificate does not hide a running service.
    * - Stack
      - Health URL
    * - ``nornir-dashboard``
-     - ``http://127.0.0.1:8087/`` (``/api/health`` returns ``{"ok": true, ...}``)
+     - ``http://127.0.0.1/`` (``/api/health`` returns ``{"ok": true, ...}``)
    * - ``viking-proxy``
      - ``http://127.0.0.1/healthz``
    * - ``viking-identity``
@@ -119,4 +119,4 @@ Before you change code
 
 * Reproduce with ``stack.ps1 <stack> logs`` and the persistent log first.
 * ``stack.ps1 doctor`` explains most start failures (missing keys, secret files, certificate,
-  DNS). The full symptom list is :doc:`troubleshooting`.
+  DNS). The full symptom list is `Troubleshoot server hosts <https://connectomes.pitt.edu/how-to/troubleshoot-server-hosts.html>`__.

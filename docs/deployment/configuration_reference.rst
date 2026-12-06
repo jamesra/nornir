@@ -56,7 +56,7 @@ Template ``example.host.env``. Machine settings for every stack on the host; no 
    * - ``NORNIR_DOCKER_USER_ROOT``
      - ``D:\Docker`` / ``/srv/docker``
      - yes
-     - Layout root (:doc:`host_layout`). Filled in by ``Initialize-DockerHost.ps1``. Also read from
+     - Layout root (`Host layout <https://connectomes.pitt.edu/reference/host-layout.html>`__). Filled in by ``Initialize-DockerHost.ps1``. Also read from
        the process environment by every launcher.
    * - ``DEPLOY_REPO_ROOT_HOST``
      - checkout containing ``stack.ps1``
@@ -302,7 +302,7 @@ Template ``example.nornir-build.run.env``. Read by ``start-nornir-build.ps1``.
 -------------------------------------------------
 
 Template ``example.nornir-dashboard.run.env`` (``start-dashboard.ps1`` still reads the legacy
-``dashboard.run.env``). Consumed by ``compose.dashboard.yaml``. Full table: :doc:`dashboard`.
+``dashboard.run.env``). Consumed by ``compose.dashboard.yaml``. Full table: `Watch builds on the dashboard <https://connectomes.pitt.edu/how-to/watch-builds-on-the-dashboard.html>`__.
 
 .. list-table::
    :header-rows: 1
@@ -313,7 +313,7 @@ Template ``example.nornir-dashboard.run.env`` (``start-dashboard.ps1`` still rea
      - Meaning
    * - ``NORNIR_DASHBOARD_BIND_HOST``
      - ``127.0.0.1``
-     - Host address the UI port 8087 is published on.
+     - Host address the UI is published on (host port ``NORNIR_DASHBOARD_HOST_PORT``, default 80; the app listens on 80 inside the container by compose, its own default is 8087).
    * - ``NORNIR_MQTT_BIND_HOST``
      - ``127.0.0.1``
      - Host address the broker port 1883 is published on (template and compose default).
@@ -340,7 +340,7 @@ Template ``example.nornir-dashboard.run.env`` (``start-dashboard.ps1`` still rea
 --------------------------
 
 Shared by ``start-nornir-build.ps1``, cursor-dev net mounts, and the worker's
-``-DevParityMounts``. Format details: :doc:`nornir_build_appliance`.
+``-DevParityMounts``. Format details: `Run the build appliance <https://connectomes.pitt.edu/how-to/run-the-build-appliance.html>`__.
 
 .. list-table::
    :header-rows: 1
@@ -369,7 +369,7 @@ Shared by ``start-nornir-build.ps1``, cursor-dev net mounts, and the worker's
      - unset (commented ``mosquitto``) / ``1883`` / ``1``
      - MQTT for containers started with this file. Leave ``NORNIR_MQTT_HOST`` unset so
        ``nornir-build`` joins the dashboard network; files copied from the old template set it to
-       ``host.docker.internal`` (:doc:`troubleshooting`).
+       ``host.docker.internal`` (`Troubleshoot server hosts <https://connectomes.pitt.edu/how-to/troubleshoot-server-hosts.html>`__).
 
 Inside the containers (set by the launchers, read by ``mount-network-shares.sh``):
 ``NORNIR_NET_MOUNTS=1`` (path B enabled), ``NORNIR_NET_MOUNTS_MANIFEST``
@@ -381,7 +381,7 @@ cursor-dev (``Run/nornir-dev/.env`` bridged to ``nornir-docker/.env``)
 ------------------------------------------------------------------------
 
 Template ``nornir-docker/dev/example.cursor-dev.run.env``. Compose substitutes these and also
-passes the whole file into the container (``env_file``). See :doc:`nornir_dev_and_worker`.
+passes the whole file into the container (``env_file``). See `Nornir programmer shell <https://connectomes.pitt.edu/how-to/nornir-programmer-shell.html>`__.
 
 .. list-table::
    :header-rows: 1
