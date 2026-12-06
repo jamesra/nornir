@@ -454,7 +454,8 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
 - **Adjacent-pair rounds for misjoined or fragmented sections** (James, 2026-12-03: "broken down into adjacent pairs.
   Keep collecting offsets (or no overlaps) until you can build a relaxation grid that is run as part of the
   translation step"). `scripts/pair_rounds.py` (rules and config in its docstring) asks two-tile `image_overlap`
-  questions about Stage neighbours (no diagonals) across the boundaries between fragments, and turns the answers into
+  questions about Stage neighbours (no diagonals) across the boundaries between fragments (once a boundary has a
+  placed pair, the pairs that overlap with that placement applied, start "joined"), and turns the answers into
   the section's `<OutputTransform>_ManualOffsets.csv` (e.g. `Translated_Prune_ManualOffsets.csv`), which the Translate
   pipeline reads: a placed pair is a known offset (10x weight in the relaxation), a "no overlap" pair is the row
   `A B nan nan no overlap`, and translate drops that pair's measured offset. Changing the CSV changes its checksum, so

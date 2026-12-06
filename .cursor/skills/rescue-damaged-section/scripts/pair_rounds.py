@@ -39,7 +39,13 @@ Rules:
   connected: it stays one fragment, and the nan row drops that offset in Translate. Isolating a tile instead would
   make the planner ask James about it for no gain (RC3 1506's scattered cuts 22-458, 23-459, 462-494).
 - Candidate pairs are Stage neighbours that overlap in the capture grid and are not diagonal (each tile's centre lies
-  within the other's span along Y or X), with the two tiles in different fragments, not yet answered. A pair answered
+  within the other's span along Y or X), with the two tiles in different fragments, not yet answered. Across a
+  boundary that already has a placed pair, the candidates are instead the pairs that overlap (not diagonal) in the
+  joined layout: the current layout with the second fragment moved by the boundary's median implied move. A placed
+  pair can move a fragment by about a tile pitch from Stage, and then its Stage neighbours along the boundary no
+  longer overlap (RC3-v2 1506: after 621-622 placed p001, 17 Stage-neighbour pairs on that edge were answered "no
+  overlap"). These pairs start at the joined offset ("joined" version) unless the phase-correlation peak beats it,
+  as below for stage. When the joined layout puts no pair in overlap, the Stage neighbours stay the candidates. A pair answered
   unsure (or anything that is not a placement or "no overlap") is asked again in a later round, at most MAX_REASKS
   more times, after the fresh pairs.
 - Evenly spaced attachments (James, 2026-12-03: "Large fragments accumulate warping errors that mean two attachments
@@ -91,7 +97,8 @@ Rules:
   questions.tile_image's TilePyramid. With neither, phase correlation is not run, the question starts at
   stage, and plan says so.
 - Each question shows tiles A (the side being joined to) and B (the unlinked side) alone, with versions "stage"
-  (capture offset), "phase correlation <NCC>" (when it ran and found a scorable peak) and "layout" (current mosaic)
+  (capture offset; only when the tiles overlap at Stage), "joined" (above; only when it differs from stage),
+  "phase correlation <NCC>" (when it ran and found a scorable peak) and "layout" (current mosaic)
   only when the layout puts the two tiles in overlap: a layout far away is noise (q000652, RC3 1506 654/655, started
   at the layout (-6998, -6252) with the tiles far apart; its crosscheck peak was 0.39 and stage (-3604, 0) was the
   sensible start). The description says in one line which start was chosen and why. plan prints how many pairs
@@ -131,6 +138,7 @@ TILES_PER_PAIR = 4    # about one placed pair per this many tiles along a bounda
 MAX_NEEDED = 6        # most placed pairs a boundary needs
 AGREE_PX = 150.0      # full-res px: placements on one boundary agree when their implied moves are this close (2), or
                       # each is this close to the trend of the others (3+)
+JOINED_SAME_PX = 1.0  # a joined offset this close to Stage's is asked as a Stage neighbour
 MARGIN_FLOOR = 0.1    # NCC: the phase-correlation peak must beat stage by at least this (see the docstring)
 PC_DS = 16            # phase correlation and scoring downsample when the crosscheck TSV has no ds column
 
@@ -254,6 +262,13 @@ def boxes_overlap(boxes: dict[int, Box], a: int, b: int) -> bool:
     return min(ba[2], bb[2]) > max(ba[0], bb[0]) and min(ba[3], bb[3]) > max(ba[1], bb[1])
 
 
+def touching(boxes: dict[int, Box], tiles: list[int], other: list[int]) -> set[int]:
+    """The tiles whose boxes meet the bounding box of the other tiles' boxes (a body can hold a whole section)."""
+    b = np.array([boxes[t] for t in other], dtype=float)
+    y0, x0, y1, x1 = b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max()
+    return {t for t in tiles if boxes[t][2] > y0 and boxes[t][3] > x0 and boxes[t][0] < y1 and boxes[t][1] < x1}
+
+
 def trend_check(centres: np.ndarray, moves: np.ndarray) -> tuple[float, int | None]:
     """How far a boundary's implied moves disagree, and the most likely outlier (index; None below 3 answers).
 
@@ -314,6 +329,8 @@ class Section:
     frags: list[list[int]]
     owner: dict[int, int]
     adjacent: list[tuple[int, int]]
+    joined: dict[tuple[int, int], np.ndarray]
+    candidates: list[tuple[int, int]]
     pairs: dict[str, dict]
     boundaries: dict[tuple[int, int], dict]
     group: dict[int, int]
@@ -339,6 +356,32 @@ class Section:
         self.pitch = self._pitch()
         self._boundaries()
         self._groups()
+        self._candidates()
+
+    def _candidates(self) -> None:
+        """The pairs a round may ask (module docstring): across a boundary with a placed pair, the pairs that overlap
+        in the layout once the boundary's median move is applied to its second fragment (self.joined holds their
+        offset there); across any other boundary, or one where that finds none, the Stage neighbours."""
+        self.joined = {}
+        for (fa, fb), bd in self.boundaries.items():
+            dy, dx = bd["move"]
+            boxes = {t: self.layout[t] for t in self.frags[fa]}
+            boxes |= {t: (y0 + dy, x0 + dx, y1 + dy, x1 + dx) for t in self.frags[fb] for y0, x0, y1, x1 in [self.layout[t]]}
+            near = touching(boxes, self.frags[fa], self.frags[fb]) | touching(boxes, self.frags[fb], self.frags[fa])
+            for a, b in adjacent_pairs(boxes, near):
+                if {self.owner[a], self.owner[b]} == {fa, fb}:
+                    self.joined[(a, b)] = offset(boxes, a, b)
+        rejoined = {frozenset((self.owner[a], self.owner[b])) for a, b in self.joined}
+        self.candidates = [(a, b) for a, b in self.adjacent
+                           if frozenset((self.owner[a], self.owner[b])) not in rejoined] + sorted(self.joined)
+
+    def joined_offset(self, a: int, b: int) -> np.ndarray | None:
+        """B's origin in A's frame in the joined layout (_candidates), or None when the pair is not a joined one."""
+        if (a, b) in self.joined:
+            return self.joined[(a, b)]
+        if (b, a) in self.joined:
+            return -self.joined[(b, a)]
+        return None
 
     def _pitch(self) -> float:
         """Median Stage centre distance of adjacent pairs (full-res px)."""
@@ -389,6 +432,7 @@ class Section:
             self.boundaries[(fa, fb)] = {"pairs": len(rows), "independent": independent, "needed": need,
                                          "spread": spread, "agree": spread <= AGREE_PX,
                                          "settled": independent >= need and spread <= AGREE_PX,
+                                         "move": np.median(moves, axis=0),
                                          "tiles": {t for _, a, b in rows for t in (a, b)},
                                          "centres": list(centres),
                                          "outlier": None if worst is None else centres[worst]}
@@ -451,7 +495,7 @@ def choose(sec: Section, rows: dict, max_pairs: int = MAX_PAIRS) -> list[dict]:
             if ga != gb:
                 waiting |= {ga, gb} - {sec.body}
     by_group: dict[int, dict[tuple[int, int], list]] = defaultdict(lambda: defaultdict(list))
-    for a, b in sec.adjacent:
+    for a, b in sec.candidates:
         fa, fb = sec.owner[a], sec.owner[b]
         ga, gb = sec.group[fa], sec.group[fb]
         if ga == gb:
@@ -504,20 +548,22 @@ def choose(sec: Section, rows: dict, max_pairs: int = MAX_PAIRS) -> list[dict]:
 
 @dataclass
 class Start:
-    """Where a pair question starts, and why: the phase-correlation peak or the Stage offset."""
-    label: str                      # "stage" or the phase-correlation version label
+    """Where a pair question starts, and why: the phase-correlation peak or the base offset (Stage, or the joined
+    layout's for a pair across a boundary with a placed pair)."""
+    label: str                      # the base ("stage" or "joined") or the phase-correlation version label
     reason: str                     # one line for the question description
     peak: np.ndarray | None = None  # phase-correlation peak, full-res [dy, dx] (B's origin in A's frame)
     peak_ncc: float = -math.inf
     peak_frac: float = 0.0
-    stage_ncc: float = -math.inf
+    stage_ncc: float = -math.inf    # NCC at the base offset
     threshold: float = math.nan
     margin: float = math.nan
+    base: str = "stage"
 
     @property
     def at_peak(self) -> bool:
         """True when the question starts at the phase-correlation peak."""
-        return self.label != "stage"
+        return self.label != self.base
 
 
 def margin(cal: calibrate.Calibration, overlap_frac: float) -> float:
@@ -539,25 +585,25 @@ def pc_label(ncc: float) -> str:
 
 
 def decide_start(cal: calibrate.Calibration, peak: np.ndarray | None, peak_ncc: float, peak_frac: float,
-                 stage_ncc: float) -> Start:
+                 stage_ncc: float, base: str = "stage") -> Start:
     """Start at the phase-correlation peak only when its NCC clears the peak threshold for its overlap and beats the
-    Stage offset's NCC by margin(); otherwise at stage."""
+    base offset's NCC (stage_ncc; base "stage" or "joined") by margin(); otherwise at the base."""
     if peak is None:
-        return Start("stage", "Start: stage (phase correlation not run: no tiles)", stage_ncc=stage_ncc)
+        return Start(base, f"Start: {base} (phase correlation not run: no tiles)", stage_ncc=stage_ncc, base=base)
     need, lead = cal.peak_threshold(peak_frac), margin(cal, peak_frac)
     label = pc_label(peak_ncc)
-    s = Start("stage", "", peak, peak_ncc, peak_frac, stage_ncc, need, lead)
+    s = Start(base, "", peak, peak_ncc, peak_frac, stage_ncc, need, lead, base)
     gain = peak_ncc - stage_ncc if math.isfinite(peak_ncc) else -math.inf
     if not peak_ncc >= need:
-        s.reason = (f"Start: stage (phase correlation NCC {fmt(peak_ncc)} is below this section's peak threshold "
+        s.reason = (f"Start: {base} (phase correlation NCC {fmt(peak_ncc)} is below this section's peak threshold "
                     f"{need:.2f} for its overlap {peak_frac:.3f})")
     elif not gain >= lead:
-        s.reason = (f"Start: stage (phase correlation NCC {fmt(peak_ncc)} beats stage {fmt(stage_ncc)} by less than "
-                    f"the section's margin {lead:.2f})")
+        s.reason = (f"Start: {base} (phase correlation NCC {fmt(peak_ncc)} beats {base} {fmt(stage_ncc)} by less "
+                    f"than the section's margin {lead:.2f})")
     else:
         s.label = label
         s.reason = (f"Start: phase correlation (NCC {fmt(peak_ncc)} >= threshold {need:.2f} at overlap "
-                    f"{peak_frac:.3f}, and {fmt(gain)} above stage {fmt(stage_ncc)}, margin {lead:.2f})")
+                    f"{peak_frac:.3f}, and {fmt(gain)} above {base} {fmt(stage_ncc)}, margin {lead:.2f})")
     return s
 
 
@@ -632,15 +678,17 @@ class PairImages:
             return -math.inf, 0.0
         return calibrate.masked_ncc_at(ta[0], ta[1], tb[0], tb[1], off, self.ds)
 
-    def start(self, cal: calibrate.Calibration, stage: dict[int, Box], a: int, b: int) -> Start:
-        """The pair's start (decide_start) from its phase-correlation peak and Stage offset."""
-        st = offset(stage, a, b)
+    def start(self, cal: calibrate.Calibration, stage: dict[int, Box], a: int, b: int,
+              joined: np.ndarray | None = None) -> Start:
+        """The pair's start (decide_start) from its phase-correlation peak and its base offset: the joined layout's
+        (Section.joined_offset) when given, else Stage's."""
+        base, st = ("stage", offset(stage, a, b)) if joined is None else ("joined", joined)
         pk = self.phase_peak(a, b)
-        stage_ncc = self.score(a, b, st)[0]
+        base_ncc = self.score(a, b, st)[0]
         if pk is None:
-            return decide_start(cal, None, -math.inf, 0.0, stage_ncc)
+            return decide_start(cal, None, -math.inf, 0.0, base_ncc, base)
         peak_ncc, frac = self.score(a, b, pk)
-        return decide_start(cal, pk, peak_ncc, frac, stage_ncc)
+        return decide_start(cal, pk, peak_ncc, frac, base_ncc, base)
 
 
 def load_json(path: str | None, default: object = None) -> object:
@@ -725,24 +773,32 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
     spec |= {"out": os.path.join(cfg["out"], f"round_{n:02d}"), "batch": f"{cfg['batch']}-r{n:02d}", "questions": []}
     for p in picked:
         a, b = p["a"], p["b"]
-        st = images.start(sec.cal, sec.stage, a, b) if images is not None and images.pattern else \
-            decide_start(sec.cal, None, -math.inf, 0.0, -math.inf)
-        versions = {"stage": offset(sec.stage, a, b)}
+        joined = sec.joined_offset(a, b)
+        stage_off = offset(sec.stage, a, b)
+        if joined is not None and np.linalg.norm(joined - stage_off) <= JOINED_SAME_PX:
+            joined = None  # the placed pairs agree with Stage here: ask it as a Stage neighbour
+        st = images.start(sec.cal, sec.stage, a, b, joined) if images is not None and images.pattern else             decide_start(sec.cal, None, -math.inf, 0.0, -math.inf, "stage" if joined is None else "joined")
+        versions = {"stage": stage_off} if boxes_overlap(sec.stage, a, b) else {}
+        if joined is not None:
+            versions["joined"] = joined
         if st.peak is not None:
             versions[pc_label(st.peak_ncc)] = st.peak
         if boxes_overlap(sec.layout, a, b):
             versions["layout"] = offset(sec.layout, a, b)
         versions = {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in versions.items()}
         size = len(sec.group_tiles(p["group"]))
-        side = "the main body" if sec.group[sec.owner[a]] == sec.body else \
-            f"a group of {len(sec.group_tiles(sec.group[sec.owner[a]]))} tiles"
-        shown = "stage = capture position" + (", phase correlation = FFT peak with its NCC" if st.peak is not None
-                                              else "") + (", layout = current mosaic" if "layout" in versions else "")
+        side = "the main body" if sec.group[sec.owner[a]] == sec.body else             f"a group of {len(sec.group_tiles(sec.group[sec.owner[a]]))} tiles"
+        shown = ", ".join(text for k, text in (
+            ("stage", "stage = capture position"),
+            ("joined", "joined = current mosaic with this boundary's placed pairs applied"),
+            ("peak", "phase correlation = FFT peak with its NCC"),
+            ("layout", "layout = current mosaic")) if k in versions or (k == "peak" and st.peak is not None))
+        where = f"its Stage neighbour in {side}" if joined is None else             f"in {side}, next to it once the placed pairs on this boundary are applied"
         spec["questions"].append({
             "a": a, "b": b, "start": {"label": st.label, "offset": versions[st.label]},
             "versions": [{"label": k, "offset": v} for k, v in versions.items()],
             "description": (f"Pair round {n}: tile {b} belongs to a group of {size} tile(s) not yet linked to the main "
-                            f"body; tile {a} is its Stage neighbour in {side}. Place B where its texture continues A's, "
+                            f"body; tile {a} is {where}. Place B where its texture continues A's, "
                             f"or answer 'no overlap'. Versions: {shown}. {st.reason}.")})
         print(f"  {a}|{b}: {st.reason}")
         prev = sec.pairs.get(key(a, b), {})
@@ -771,8 +827,8 @@ def plan(cfg: dict) -> str | None:
         print(f"phase correlation and scoring at ds{images.ds}: {images.pattern}")
     spec = round_spec(cfg, sec, picked, n, images)
     starts = [sec.pairs[key(p["a"], p["b"])]["start"] for p in picked]
-    at_peak = sum(s != "stage" for s in starts)
-    print(f"starts: {at_peak} at the phase-correlation peak, {len(starts) - at_peak} at stage")
+    at_peak = sum(s not in ("stage", "joined") for s in starts)
+    print(f"starts: {at_peak} at the phase-correlation peak, {len(starts) - at_peak} at stage or joined")
     answers["rounds"].append({"round": n, "batch": spec["batch"], "pairs": [key(p["a"], p["b"]) for p in picked]})
     os.makedirs(cfg["out"], exist_ok=True)
     path = os.path.join(cfg["out"], f"round_{n:02d}.spec.json")
@@ -884,7 +940,7 @@ def status_of(sec: Section) -> dict:
     rows = []
     for g in left:
         tiles = sec.group_tiles(g)
-        askable = any(sec.askable(a, b) is not None for a, b in sec.adjacent
+        askable = any(sec.askable(a, b) is not None for a, b in sec.candidates
                       if (sec.group[sec.owner[a]] == g) != (sec.group[sec.owner[b]] == g))
         rows.append({"tiles": len(tiles), "first": tiles[:6], "askable": askable})
     disagree = [(k, v["spread"]) for k, v in sec.boundaries.items() if not v["agree"]]

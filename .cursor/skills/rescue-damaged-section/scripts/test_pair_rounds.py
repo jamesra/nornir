@@ -449,6 +449,46 @@ def test_a_long_boundary_gets_evenly_spaced_pairs():
     assert min(np.diff(rows)) >= 3  # spread out, not clustered
 
 
+def test_after_a_placed_pair_moves_a_fragment_the_candidates_overlap_in_the_joined_layout():
+    """RC3-v2 1506: a placed pair moved p001 about a tile pitch from Stage; its Stage neighbours along the edge no
+    longer overlap, so the next round asks the pairs that overlap with the placed pair applied."""
+    boxes = tall_grid(20)
+    body, frag = halves(boxes)
+    answers: dict = {}
+    sec = section(boxes, answers, groups=(body, frag))
+    first = pr.choose(sec, {})
+    ask(sec, first)
+    p = first[0]
+    shift = np.array([PITCH, 0.0])  # the fragment sits one row lower than Stage says
+    answer(answers, [placed_line(p["a"], p["b"], pr.offset(boxes, p["a"], p["b"]) + shift, 10)] +
+           [placed_line(q["a"], q["b"], (0, 0), 11 + i, answer="no overlap", data={}) for i, q in enumerate(first[1:])])
+    sec = section(boxes, answers, groups=(body, frag))
+    assert sec.boundaries[(0, 1)]["move"].tolist() == shift.tolist()
+    again = pr.choose(sec, {})
+    assert again and all(q["a"] in body and q["b"] in frag for q in again)
+    # body tile a (row r, column 1) now meets fragment tile b one row up (row r - 1, column 2)
+    assert all(q["a"] // 4 == q["b"] // 4 + 1 and q["a"] % 4 == 1 and q["b"] % 4 == 2 for q in again)
+    spec = pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, again, 2)
+    q = spec["questions"][0]
+    assert [v["label"] for v in q["versions"]] == ["stage", "joined", "layout"]  # corners overlap at Stage
+    assert q["start"] == {"label": "joined", "offset": [round(float(v), 1) for v in
+                                                         pr.offset(boxes, q["a"], q["b"]) + shift]}
+    assert "once the placed pairs on this boundary are applied" in q["description"]
+
+
+def test_a_placed_pair_at_stage_keeps_the_stage_neighbours(stage):
+    answers: dict = {}
+    sec = section(stage, answers)
+    picked = [p for p in pr.choose(sec, {}) if p["b"] in FRAG]
+    ask(sec, picked)
+    p = picked[0]
+    answer(answers, [placed_line(p["a"], p["b"], pr.offset(stage, p["a"], p["b"]), 10)])
+    sec = section(stage, answers)
+    assert sec.joined and all(np.allclose(sec.joined_offset(a, b), pr.offset(stage, a, b)) for a, b in sec.joined)
+    spec = pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, [{**picked[1], "group": 1}], 2)
+    assert spec["questions"][0]["start"]["label"] == "stage"
+
+
 def test_needed_scales_with_the_boundary_within_limits():
     for n_rows, need in ((3, 2), (9, 2), (16, 4), (40, 6)):
         boxes = tall_grid(n_rows)
