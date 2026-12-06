@@ -24,12 +24,17 @@ import argparse
 import io
 import json
 import math
+import os
+import sys
 import urllib.request
 
 import numpy as np
 from PIL import Image
-from review_client import SERVER, call
 from scipy import fft
+
+# The review site's client is installed once per host (review-service-questions skill, "Scripts"), not kept here.
+sys.path.insert(0, os.environ.get("REVIEW_CLIENT") or os.path.expanduser("~/.review-kit"))
+from review_client import SERVER, call  # noqa: E402
 
 MIN_OVERLAP_FRACTION = 0.02  # of the smaller image's area; smaller overlaps are noise
 MIN_NCC_GAIN = 0.005  # absolute floor on the NCC gain over James's placement

@@ -138,7 +138,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `install_rescue.py` | install and lock Translated/Grid (anchor, checks) | install |
 | `backup_section.sh` | back up one section's channel before an install | install into a mirror |
 | `remap_entry.py` | add a section to the batch annotation-remap folder | after every install |
-| `review_kit/` (`review_client.py`, `build_questions.py`, `nudge_placement.py`, `envelope.py`) | review service client and builders | see review-service-questions |
+| `review_kit/` (`build_questions.py`, `nudge_placement.py`, `envelope.py`) | review question builders (the client is installed separately) | see review-service-questions |
 | `test_breakdown.py`, `test_layout_merge_batch.py`, `test_pair_rounds.py` | tests | after editing those scripts |
 
 ## Setup

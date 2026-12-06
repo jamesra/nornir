@@ -26,11 +26,19 @@ The v1 static question sets were retired on 2026-12-02 (James, item 113); every 
 Checking your answered and open questions when a session starts is the
 [Review-queue-on-start](../../rules/Review-queue-on-start.mdc) rule.
 
-**Scripts.** The client and builders live with the mosaic skill, in
-[`../rescue-damaged-section/scripts/review_kit/`](../rescue-damaged-section/scripts/review_kit/): `review_client.py`
-(submit, answers, mine, applied, status, withdraw, finalize, pyre-stos, stos-answer), `build_questions.py` (tile-pair
-batches), `nudge_placement.py`, `envelope.py` (the question envelope the builders share). The paths below are from
-the repo root, `RK=.cursor/skills/rescue-damaged-section/scripts/review_kit`. The page-to-nornir transform converter
+**Scripts.** The client, `review_client.py` (submit, answers, mine, applied, status, withdraw, finalize, pyre-stos,
+stos-answer, self-update; `submit --priority 1-3 --workflow "<text>"`), belongs to the review site
+([agent-hub](https://github.com/jamesra/agent-hub/tree/main/review-kit), owner Agent Hub RC). The site serves it, and
+each host keeps one copy in `$REVIEW_CLIENT` (the RC2 dev container sets it to a mounted folder), or else in
+`~/.review-kit`. Install once:
+`python -c "import os,urllib.request as u;d=os.environ.get('REVIEW_CLIENT') or os.path.expanduser('~/.review-kit');os.makedirs(d,exist_ok=True);u.urlretrieve('http://192.168.0.6:8097/client/review_client.py',os.path.join(d,'review_client.py'))"`.
+Then `RC=${REVIEW_CLIENT:-$HOME/.review-kit}`, run it as `python $RC/review_client.py <cmd>`, and keep it current
+with `python $RC/review_client.py self-update`.
+The builders live with the mosaic skill, in
+[`../rescue-damaged-section/scripts/review_kit/`](../rescue-damaged-section/scripts/review_kit/): `build_questions.py`
+(tile-pair batches), `nudge_placement.py` (imports the installed client), and `envelope.py` (the question envelope
+the builders share). The paths below are from the repo root, `RK=.cursor/skills/rescue-damaged-section/scripts/review_kit`.
+The page-to-nornir transform converter
 for section pairs (`similarity.py`) is in [repair-section-registration](../repair-section-registration/SKILL.md).
 
 **Domain rules live with the repair skills.** Mosaic questions (`layout_merge`, disconnected parts, one layout
@@ -145,7 +153,7 @@ without images.
    `piece_overlap_batch.py`, `pair_rounds.py`) are in the mosaic skill.
 2. Submit:
    - From the workstation or the RC2 dev container:
-     `python $RK/review_client.py submit <out>`. It prints the question URLs and a `/next` link for
+     `python $RC/review_client.py submit <out>`. It prints the question URLs and a `/next` link for
      the project; send those to the Dispatcher.
    - From build2 (can't reach the container):
      1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.

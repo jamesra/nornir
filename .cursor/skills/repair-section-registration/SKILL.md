@@ -153,4 +153,4 @@ How to ask in general: [review-service-questions](../review-service-questions/SK
 | `scripts/pose_check.py` | carry an old pose through the old->new mosaic map; compare with a new pose; `--write-carried` | a Manual hand fix exists for a repaired section |
 | `scripts/score_stos.py` | contrasted masked NCC of a `.stos`, optional magenta/green overlay | ranking poses; before and after every change |
 | `scripts/similarity.py` (`test_similarity.py`) | review page transform <-> `CenteredSimilarity2DTransform` | writing back a web placement; seeding a question from a `.stos` |
-| `review_client.py pyre-stos` / `stos-answer` (`../rescue-damaged-section/scripts/review_kit/`) | Pyre task question; write the registered `.stos` back with local paths | hand registration in Pyre |
+| `review_client.py pyre-stos` / `stos-answer` (installed client: review-service-questions, "Scripts") | Pyre task question; write the registered `.stos` back with local paths | hand registration in Pyre |
