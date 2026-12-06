@@ -53,6 +53,19 @@ scripts, dead ends, "would do differently".
   marks sat where pieces were stacked. Would now run a stacking check before any question, and use pair rounds.
 - **1619:** translate base unusable; the 2022 layout also piles tiles. Breakdown rounds R1-R4, re-import, then a
   315-piece question (withdrawn). Dead ends: pre-passes, noise-floor tweaks, a pitch taken from a piled layout.
+- **Pair rounds vs layout_merge (2026-12-06, image 1.7.31; answers → change in tiles linked to the body):**
+  - 1506 (median NCC 0.60): r01 24 → −2 (breakdown planning); r02 37 (3 re-asks) → +62; r03 24 → +23; r04 24 → +13.
+    On seed planning 85 answers → +98, 0.87 answers per linked tile. After r05: 557/857 linked, 71 groups open.
+  - 1619 (median NCC 0.44): r01 24 → +2, r02 24 → +20, r03 13 → 0, r04 16 → +3; 77 answers → +25, about 3.1 per
+    linked tile. After r05: 96/593 linked, 282 groups open. The rounds mostly join small groups to each other.
+  - 1619 layout_merge: 2 answers, +0 linked. One "no overlap" (orphan group, 22 tiles; the answer did not exist yet).
+    One placement (f028, 3 tiles onto f004, which is not linked to the body). Only James's moved pieces and his own
+    `grouped` are joins: f040, only in the derived `groups`, scored NCC −0.03 to 0.10.
+  - The calibrated trust rule passed 38/52 of James's placed 1506 joins (fixed 0.5 rule 44/52) and 112/192 on 1619;
+    peaks were > 150 px off on 11 of 1506's.
+  - A body↔piece boundary where a placed join moved the piece about a tile pitch (1506 p001, 178 tiles, join 621-622):
+    17 Stage-neighbour pairs along it were all "no overlap". Ask one layout_merge of the piece against the body
+    (versions stage and the join's layout) instead of more pairs.
 - **1666:** gain over-correction → TileGains fix (buildmanager 0eecd77) → re-import. Placement still open.
 - **258:** not misjoined: the whole section is rotated about 110° (a stos fix, not a mosaic repair).
 - Cross-cutting: crushed tiles need ds4 float means (QuantMean) for crosscheck; check Stage-pitch pile-ups and
