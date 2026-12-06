@@ -19,7 +19,7 @@ description: >-
 
 | Step | Module | Does |
 |------|--------|------|
-| `CheckTrainingSet` | `training_set.py` | Refuses a bad `-SetVersion` or changed creation rules. Writes nothing. |
+| `CheckTrainingSet` | `training_set.py` | Refuses a bad `-SetVersion`, changed creation rules, or a `-Filters` with no Tileset where another filter of the channel has one. Writes nothing. |
 | `IngestGeometries` | `ingest.py` via `pipeline.py` | OData or `-Geometries` dump into per-section spills in the work folder. Skipped by `-Cleanup` and `-Repair`. |
 | `ExportSectionCrops` | `pipeline.py`, `planning.py`, `stitch.py`, `masks.py`, `update.py` | Per local section (Channel/Filter regex): plan, stitch crops, rasterize masks, write JSON. |
 | `ExportRemoteSections` | `pipeline.py`, `remote_tiles.py` | Same, with tiles fetched through `-VikingXML`. No-op without it. |
