@@ -1,7 +1,7 @@
 TEM build scripts
 =================
 
-How to run these scripts (arguments, running part of a chain, legacy sections, troubleshooting) moved to `Run the TEM scripts <https://connectomes.pitt.edu/how-to/run-the-tem-scripts.html>`__; the order of the work is `Build a volume <https://connectomes.pitt.edu/how-to/build-a-volume.html>`__. This page is the reference: the stages and flags each script passes, the import's crush format, and the Translate report files.
+How to run these scripts (arguments, running part of a chain, legacy sections, troubleshooting) moved to `Run the TEM scripts <https://connectomes.pitt.edu/how-to/run-the-tem-scripts.html>`__; the order of the work is `Build a volume <https://connectomes.pitt.edu/how-to/build-a-volume.html>`__. This page is the reference: the stages and flags each script passes and the import's crush format.
 
 Flags below are the ones in ``nornir-buildmanager/scripts/*.sh``. ``nornir-build <Pipeline> --help`` lists every flag of one stage; the pipeline catalogue is :doc:`../pipelines`. Every script also passes the global options ``-debug -computational_library <cupy|numpy>`` (``cupy`` when a GPU is usable, else ``numpy``, unless ``NORNIR_COMPUTATIONAL_LIBRARY`` is set).
 
@@ -61,11 +61,7 @@ There is no Histogram or AdjustContrast stage: the import stores the code histog
 Translate report and manual offsets
 -----------------------------------
 
-When the stage positions of a block of tiles are wrong by more than the pair search covers, ``Mosaic``'s translate step can attach the block in the wrong place: the pairs across the join either fail, leaving the block placed by its stage offset, or are measured at a false peak. Two files guard against that.
-
-* **Translate report.** Beside each translated mosaic, buildmanager writes ``<transform>_TranslateReport.json``. It lists translate's tile groups, the pairs that could not be measured, the manual offsets it applied, and a join check on the final layout. The check scores every overlap by NCC, links tiles through overlaps whose texture continues, and flags any two blocks of three or more tiles that overlap only where it does not. A flagged section is logged and its transform element gets ``NeedsReview="1"``.
-  It also flags a block of ten or more tiles that no matching overlap connects to the main block, even when no overlap joins the two directly (on RC3 1637 the halves meet only through a strip of poorly matched tiles). Translate does not move such a block itself: an automatic repair was tried and set aside; fix it with a manual offset.
-* **Manual offsets.** ``<transform>_ManualOffsets.csv`` (for example ``Translated_Prune_ManualOffsets.csv``) holds known tile offsets, one per row: ``A B Y X [comment]``, where ``Y X`` is tile B's position minus tile A's in full-resolution pixels. Translate holds each one with ten times the weight of any measured offset, so a single offset across a misjoin reattaches the block. The transform records a checksum of the offsets it was built with: a change rebuilds the mosaic, and a missing file is restored from the report. If the file is gone and the report cannot restore it, the existing mosaic is left in place rather than rebuilt without the offsets.
+What the Translate report and the manual offsets file hold, and how to fix a section's tile placement with a manual offset, moved to `Fix a section's tile placement with manual offsets <https://connectomes.pitt.edu/how-to/fix-tile-placement-with-manual-offsets.html>`__.
 
 TEMAlign
 --------
@@ -84,7 +80,7 @@ A bad pair is fixed by hand before the later stages are treated as final: `Corre
 * ``SliceToVolume -Downsample 16 -InputGroup Grid -OutputGroup SliceToVolume -NoLinearBlend`` — one mapping per section onto the center section.
 * ``ScaleVolumeTransforms -InputGroup SliceToVolume -InputDownsample 16 -OutputDownsample 1`` — scale that mapping to full resolution.
 * ``LinearizeVolume -InputGroup SliceToVolume -InputDownsample 1 -OutputGroup SliceToVolumeLinear -min_blend 0.005 -max_blend 0.05 -travel_limit 512 -reblend_iterations 8 -reblend_tolerance 0.5`` — a blended variant of the same mapping.
-* ``CreateVikingXML -OutputFile SliceToVolume -StosGroup SliceToVolume1 -StosGroup SliceToVolumeLinear1 -StosMap SliceToVolume`` — the Viking manifest. Those StosGroup names are the labels in Viking's File → Transform → SliceToVolume menu.
+* ``CreateVikingXML -OutputFile SliceToVolume -StosGroup SliceToVolume1 -StosGroup SliceToVolumeLinear1 -StosMap SliceToVolume`` — the Viking manifest. Those StosGroup names are the labels in Viking's Volume → Transform → SliceToVolume menu.
 * ``MosaicToVolume -InputTransform Grid -OutputTransform ChannelToVolume -Channels '(?!Registered)'`` — map each mosaic channel into volume space.
 * ``Assemble -Channels '(?!Registered)' -Filters '^(Leveled|Quantized)$' -Downsample 32 -NoInterlace -Transform ChannelToVolume -ChannelPrefix Registered_`` — write ``Registered_*`` channels at downsample 32: legacy sections from their Leveled tiles, crushed sections from their Quantized tiles (their Leveled filter has no tiles).
 * ``AdjustAssembledContrast -Channels Registered -InputFilter Quantized -OutputFilter Leveled -Downsample 32`` — Leveled images of the crushed sections' registered Quantized images, so every section exports Leveled.
