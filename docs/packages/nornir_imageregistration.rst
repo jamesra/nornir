@@ -3,7 +3,7 @@ nornir-imageregistration
 
 Core **image registration** algorithms for aligning 2D images into larger mosaics and 3D volumes.
 
-The alignment walkthrough is :doc:`../overview_alignment_theory`. CPU versus GPU, and where phase correlation, grid refine, and the blob filter live, is :doc:`../performance/gpu`.
+The alignment walkthrough is `Alignment theory <https://connectomes.pitt.edu/explanation/alignment-theory.html>`__. CPU versus GPU, and where phase correlation, grid refine, and the blob filter live, is :doc:`../performance/gpu`.
 
 * **Python import:** ``nornir_imageregistration``
 

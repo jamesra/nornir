@@ -8,7 +8,7 @@ Mission
 
 Nornir's goal is to take large sets of overlapping images in 2D and 3D and produce **registered** (aligned) 2D and 3D volumes at any practical size and scale.
 
-**Theory and figures:** for a guided walkthrough of mosaic capture, tile alignment, slice-to-slice registration, and volume mapping—with the original figures from the public manual—see :doc:`overview_alignment_theory`.
+**Theory:** for a guided walkthrough of mosaic capture, tile alignment, slice-to-slice registration, and volume mapping, see `Alignment theory <https://connectomes.pitt.edu/explanation/alignment-theory.html>`__.
 
 **Documentation convention:** narrative and API reference for the umbrella project live in this monodoc. Each ``nornir-*`` package also has a short ``README.md`` at its repository root with an introduction and links back here.
 

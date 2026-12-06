@@ -1,7 +1,7 @@
 Concepts
 ========
 
-:doc:`overview` states what Nornir is for. :doc:`overview_alignment_theory` walks through mosaic capture, slice-to-slice registration, and slice-to-volume mapping, and names the ``nornir-build`` command for each stage.
+:doc:`overview` states what Nornir is for. `Alignment theory <https://connectomes.pitt.edu/explanation/alignment-theory.html>`__ walks through mosaic capture, slice-to-slice registration, and slice-to-volume mapping, and names the ``nornir-build`` command for each stage.
 
 Glossary
 --------

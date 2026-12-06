@@ -8,7 +8,7 @@ New users
 
 * :doc:`host_requirements` — whether this machine can run Pyre, a pipeline, or Docker.
 * :doc:`overview` — what Nornir is, and where Viking and SBFSEM-tools fit.
-* :doc:`overview_alignment_theory` — how a volume is built, with figures.
+* `Alignment theory <https://connectomes.pitt.edu/explanation/alignment-theory.html>`__ — how a volume is built.
 * :doc:`packages/pyre_install` — Windows installer for the interactive tool.
 * :doc:`guides/pyre_use` — mouse, keyboard, and registration controls.
 * :doc:`deployment/index` — deploy the servers and containers; :doc:`deployment/nornir_build_appliance` sets up the build appliance and opens a shell.
