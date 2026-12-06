@@ -134,7 +134,7 @@ Template ``example.host.env``. Machine settings for every stack on the host; no 
        ``segmentationdemo`` (40444) to it, and it is the default ``SEGMENTATION_UPSTREAM_HOST`` of
        published ``models.json`` rows. A segmentation server on its own IP (macvlan) is set with
        ``VIKING_UPSTREAM_SEGMENTATION=<IP>:443`` in the proxy run env instead
-       (:ref:`deploy-segmentation-network`).
+       (`segmentation network <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__).
    * - ``VIKING_IIS_HOST``
      -
      - ``web``
@@ -200,7 +200,7 @@ Template ``example.host.secrets.env``. Mode ``600`` on Linux.
    * - ``GITHUB_TOKEN``
      -
      -
-     - GitHub fine-grained PAT (:doc:`accounts_and_tokens`). The launchers never load it into the
+     - GitHub fine-grained PAT (`Accounts and tokens <https://connectomes.pitt.edu/how-to/accounts-and-tokens.html>`__). The launchers never load it into the
        host process; it reaches containers only through ``--env-file``. Also run
        ``docker login ghcr.io`` once per host.
 
@@ -492,7 +492,7 @@ Other launcher variables
      - ``stack.ps1``, in a compose stack's run env: comma list of extra compose files merged after
        the registry's, for host-specific variations. Relative paths resolve against
        connectomes-deploy (``DEPLOY_REPO_ROOT_HOST``). Examples:
-       ``stacks/viking-segmentation/compose.macvlan.yaml`` (:ref:`deploy-segmentation-network`),
+       ``stacks/viking-segmentation/compose.macvlan.yaml`` (`segmentation network <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__),
        ``stacks/viking-proxy/compose.backend.yaml``. A missing file stops ``up``.
        ``Run/<stack>/compose.generated.yaml`` (written by ``model``) is merged after them.
    * - ``STACK_PROFILES``

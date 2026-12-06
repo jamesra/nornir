@@ -25,7 +25,7 @@ Glossary
     The set of tiles that covers an area larger than one field of view, plus the transform that lays them out. Stored as a ``.mosaic`` file.
 
 **Pyramid level**
-    A downsampled copy of a tile or assembled image. Lower levels are smaller and are what registration usually measures.
+    A downsampled copy of a tile or assembled image. A level is named by its downsample factor: level 1 is full resolution, and higher levels are smaller. Registration usually measures a downsampled level (for example 4 for mosaics, 16 or 32 for section alignment).
 
 **Prune**
     Drop tiles that do not have enough texture to align. The ``Prune`` pipeline does this before ``Mosaic``.

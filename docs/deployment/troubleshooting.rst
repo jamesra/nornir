@@ -15,7 +15,7 @@ Hosts, SSH, and stack.ps1
      - Cause and fix
    * - ``pwsh: command not found`` on a target, or a remote command hangs
      - PowerShell 7 is missing. Ubuntu: re-run ``bootstrap-ubuntu.sh``. Windows: install PowerShell 7
-       and set OpenSSH ``DefaultShell`` to ``pwsh`` (:ref:`deploy-windows-openssh`).
+       and set OpenSSH ``DefaultShell`` to ``pwsh`` (`SSH access <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__).
    * - ``permission denied while trying to connect to the Docker daemon socket``
      - The deploy user was added to the ``docker`` group but has not logged in again. Log out and
        back in (``ssh`` sessions too), or ``newgrp docker``.
@@ -60,7 +60,7 @@ Network and TLS
      - Cause and fix
    * - A port is reachable from outside although ufw denies it
      - Docker-published ports bypass ufw. Bind internal ports to ``127.0.0.1`` and filter
-       cross-host ports in ``DOCKER-USER`` (:doc:`ports_and_remote_access`).
+       cross-host ports in ``DOCKER-USER`` (`Ports and remote access <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__).
    * - ``certs status``: "certificate does not cover: ..."
      - The certificate lacks a SAN for some ``VIKING_HOSTNAME_*``. Get a wildcard
        ``*.<domain>`` (or SAN) certificate; a wildcard only covers single-label names, so keep
@@ -82,7 +82,7 @@ Network and TLS
        ``web`` (Pitt firewall or ``DOCKER-USER``). On macvlan: the network ACL does not allow
        ``web`` to ``<IP>:443``, or ``VIKING_UPSTREAM_SEGMENTATION`` is not set in the proxy run
        env. Either way, ``stack.ps1 certs push -From web`` may not have copied the certificate to
-       the segmentation host (:ref:`deploy-segmentation-network`).
+       the segmentation host (`segmentation network <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__).
    * - A ``<prefix>.segmentation`` model name fails, the default one works
      - ``segmentation.map`` is not in ``Data/viking-proxy/models.d/`` on ``web`` or the proxy was
        not restarted after it changed; or the certificate lacks ``*.segmentation.<domain>`` (or
