@@ -83,7 +83,7 @@ See also
 --------
 
 * User changelog: :doc:`pyre_changelog`
-* How to drive the UI: :doc:`../guides/pyre_use`
+* How to drive the UI: `Correct a registration in Pyre <https://connectomes.pitt.edu/how-to/correct-a-registration-in-pyre.html>`__
 * Machine requirements: :doc:`../host_requirements`
 * Package overview: :doc:`other_packages`
 * Full manual: https://nornir.github.io/

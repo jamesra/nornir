@@ -28,4 +28,4 @@ Open `docs/_build/html/index.html`. On Unix with `make`: `make -C docs html`.
 - Version banner: repo-root `VERSION` (read in `docs/conf.py`).
 - CI: `.github/workflows/docs.yml` builds on PRs; on `main`/`master` push it deploys to `nornir/nornir.github.io` when secret `NORNIR_ORG_GITHUB_IO_DEPLOY_TOKEN` is set (otherwise publish is skipped with a warning).
 - Human-facing publish instructions: `docs/development/publishing_documentation.rst`.
-- Pyre controls: mouse/keyboard text in `nornir-pyre/pyre/README.txt` (Help dialog); public narrative in `docs/guides/pyre_use.rst`; root `README.rst` stays a short landing page.
+- Pyre controls: mouse/keyboard text in `nornir-pyre/pyre/README.txt` (Help dialog); public narrative in the Pyre how-to [Correct a registration in Pyre](https://connectomes.pitt.edu/how-to/correct-a-registration-in-pyre.html) (source `D:\src\git\connectomes-docs\source\how-to\correct-a-registration-in-pyre.md`); root `README.rst` stays a short landing page.

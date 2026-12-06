@@ -10,7 +10,7 @@ Scripts and libraries for **constructing 3D volumes** from 2D image sets using t
 
 * :doc:`../api/nornir_buildmanager`
 
-The command sequence from import through VikingXML is :doc:`../guides/build_volume`. A grouped list of pipeline names is :doc:`../pipelines`.
+The command sequence from import through VikingXML is `Build a volume <https://connectomes.pitt.edu/how-to/build-a-volume.html>`__. A grouped list of pipeline names is :doc:`../pipelines`.
 
 VolumeData dirty / save ownership
 ---------------------------------

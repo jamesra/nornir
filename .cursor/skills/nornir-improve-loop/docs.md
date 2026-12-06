@@ -28,8 +28,8 @@ page is one change: remove it from `docs/`, leave a link to its new place, and u
 
 | Kind | Where |
 |------|-------|
-| Tutorial | new: connectomes-docs `source/`; existing: `docs/start.rst`, `docs/guides/build_volume.rst` (a first volume end to end, on a fixture volume) |
-| How-to | new: connectomes-docs `source/`; existing: `docs/guides/` (one task per page), `docs/deployment/` (one host or stack task per page) |
+| Tutorial | new: connectomes-docs `source/`; existing, now on connectomes-docs (`D:\src\git\connectomes-docs\source\how-to\`): [Get started with Nornir](https://connectomes.pitt.edu/how-to/get-started-with-nornir.html), [Build a volume](https://connectomes.pitt.edu/how-to/build-a-volume.html) (a first volume end to end, on a fixture volume); `docs/start.rst` and `docs/guides/build_volume.rst` are stubs |
+| How-to | new: connectomes-docs `source/`; existing: connectomes-docs `source/how-to/` ([how-to index](https://connectomes.pitt.edu/how-to/index.html), one task per page; Nornir guides there are stubs in `docs/guides/`), `docs/deployment/` (one host or stack task per page) |
 | Reference | `docs/pipelines.rst` (pipeline catalogue), `docs/api/` (autodoc), `docs/packages/` (one page per package), `docs/deployment/configuration_reference.rst`, `docs/docker/` |
 | Explanation | new: connectomes-docs `source/`; existing: `docs/concepts.rst` (glossary), `docs/overview_alignment_theory.rst`, `docs/performance/`; the architecture component page `docs/architecture.rst` stays here, C4 context and container pages are on connectomes-docs (categories.md Architecture); `docs/decisions/` (decision records) stays here |
 
@@ -78,5 +78,5 @@ Categories 20-22 in [categories.md](categories.md):
   script kept next to it under `docs/_static/figures/<stage>/` from fixture data, so a wake can regenerate it; keep
   each image small (a few hundred KB) and never use real-volume data the lab has not published.
 - **22, other Docs-track candidates:** the rest of the core list, plus: Pyre controls in `nornir-pyre/pyre/README.txt`
-  that differ from `docs/guides/pyre_use.rst`; `NORNIR_*` environment variables read in code but documented nowhere,
+  that differ from the Pyre how-to [Correct a registration in Pyre](https://connectomes.pitt.edu/how-to/correct-a-registration-in-pyre.html) (source `D:\src\git\connectomes-docs\source\how-to\correct-a-registration-in-pyre.md`); `NORNIR_*` environment variables read in code but documented nowhere,
   or documented in two places; package READMEs that grew past a landing page.

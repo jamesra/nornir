@@ -1,7 +1,7 @@
 Pipeline catalogue
 ==================
 
-``nornir-build <Name> --help`` prints the flags for one pipeline. Definitions live in ``nornir-buildmanager/nornir_buildmanager/config/Pipelines.xml``. The walkthrough with copy-paste examples is :doc:`guides/build_volume`. This page only groups the stages a volume usually runs, in order.
+``nornir-build <Name> --help`` prints the flags for one pipeline. Definitions live in ``nornir-buildmanager/nornir_buildmanager/config/Pipelines.xml``. The walkthrough with copy-paste examples is `Build a volume <https://connectomes.pitt.edu/how-to/build-a-volume.html>`__. This page only groups the stages a volume usually runs, in order.
 
 Import
 ------
