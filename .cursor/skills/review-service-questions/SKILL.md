@@ -1,7 +1,7 @@
 ---
 name: review-service-questions
 description: >-
-  Ask James questions on the review service (review-kit, http://192.168.0.6:8097): the question types, which type
+  Ask James questions on the review service (review-kit in the agent-hub repo, http://192.168.0.6:8097): the question types, which type
   for which question, how to ask (one tile at a time, per seam before the whole result, notes come with every
   answer), and the build / submit / relay / answers / nudge / applied / finalize procedure, with the project and goal
   rules. Shared by the mosaic repair skill (rescue-damaged-section) and the section-registration repair skill
@@ -16,7 +16,11 @@ only those two tiles." Put every question for James that needs images or a click
 static page answered in chat:
 - an internal-only container on the workstation, http://192.168.0.6:8097/ (LAN and VPN; `review.codepharm.net` once
   it resolves);
-- formats, types and API: `nornir-docker/review-kit/README.md`.
+- formats, types and API: https://github.com/jamesra/agent-hub/blob/main/review-kit/README.md
+  (`D:\src\git\agent-hub\review-kit\README.md`);
+- the service itself (code, container, deploy, watcher, adding a question type) is in the agent-hub repo since
+  2026-12-06, owned by the Agent Hub RC session; its procedures are agent-hub's `review-kit-service` skill. Ask that
+  session for service changes; this skill covers asking and applying answers.
 
 The v1 static question sets were retired on 2026-12-02 (James, item 113); every question goes through the service.
 Checking your answered and open questions when a session starts is the

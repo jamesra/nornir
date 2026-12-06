@@ -23,7 +23,7 @@ The server is REVIEW_KIT_URL, default http://192.168.0.6:8097 (the workstation's
 once it resolves). Hosts that can't reach it (build2) use the storage2 relay instead: copy the batch folder to
 claude-transfer/review/inbox/<batch>/, write READY last, and read
 http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json (errors: <batch>.error.txt).
-Formats: nornir-docker/review-kit/README.md.
+Formats: https://github.com/jamesra/agent-hub/blob/main/review-kit/README.md (agent-hub repo).
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def served_url(path: str) -> str:
                      "put the images where a volume web server serves them, not in blobs")
 
 
-MAX_BLOB = 64 * 1024 * 1024  # review-kit server/review_service.py MAX_BLOB
+MAX_BLOB = 64 * 1024 * 1024  # agent-hub review-kit/server/review_service.py MAX_BLOB
 
 def call(path: str, body: object = None, method: str | None = None, ctype: str = "application/json") -> dict:
     """JSON request to the server; exit with its error message on failure."""

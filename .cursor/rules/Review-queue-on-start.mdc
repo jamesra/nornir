@@ -5,8 +5,8 @@ alwaysApply: true
 
 ## Check the review queue on start
 
-James answers agents' questions on the review site (http://192.168.0.6:8097; `nornir-docker/review-kit`). A
-watcher messages the asking session after each burst of answers. It only runs while questions are open, and a
+James answers agents' questions on the review site (http://192.168.0.6:8097; code in the agent-hub repo,
+https://github.com/jamesra/agent-hub/tree/main/review-kit). A watcher messages the asking session after each burst of answers. It only runs while questions are open, and a
 session that was offline, restarted or replaced can miss its message. James, 2026-12-01: "Have the sessions related to
 building volumes check the question queues on start."
 
