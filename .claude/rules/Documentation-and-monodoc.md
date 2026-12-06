@@ -21,7 +21,7 @@ paths:
 
 - Each `nornir-*` package keeps a **short** landing file: what it does, a link to https://nornir.github.io/, and links to its section and API pages.
 - **Do not** duplicate long guides or hand-maintained API listings in READMEs; link to Sphinx autodoc.
-- **Pyre exception:** in-app Help (`Help → Mouse and Keyboard Controls`, F1) reads `nornir-pyre/pyre/README.txt`, not the root `README.rst`. When changing controls, keep the control text in that packaged file (and in `package-data`) and update `docs/guides/pyre_use.rst`. Do not remove `CONTROLS_HELP_ANCHOR` (`Mouse Controls`) without updating `pyre/resource_paths.py` and `tests/test_help_text.py`.
+- **Pyre exception:** in-app Help (`Help → Mouse and Keyboard Controls`, F1) reads `nornir-pyre/pyre/README.txt`, not the root `README.rst`. When changing controls, keep the control text in that packaged file (and in `package-data`) and update the how-to in connectomes-docs, `source/how-to/correct-a-registration-in-pyre.md` (https://connectomes.pitt.edu/how-to/correct-a-registration-in-pyre.html). Do not remove `CONTROLS_HELP_ANCHOR` (`Mouse Controls`) without updating `pyre/resource_paths.py` and `tests/test_help_text.py`.
 
 ## Publishing
 
