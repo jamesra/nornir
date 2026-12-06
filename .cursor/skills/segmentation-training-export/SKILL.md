@@ -54,17 +54,25 @@ The re-run cache is beside the output, not in it: `../_work_cache/<output folder
 
 `nornir-build` (entry point `nornir_buildmanager.build:Execute`; same as `python -m nornir_buildmanager`). Global flags go before the volume path.
 
+**Export into a working folder, then copy into the set.** `-Output` defaults to `<volume>/AnnotationCrops`. Re-runs
+(`-Update`, `-RefreshOData`) work in place there, next to their `_work_cache`. Publishing copies that folder into a new
+set folder (`SAM2TrainingData/<TEM|SEM>/<set>/<VOL>/`), and a published set is never written again: a later
+re-export goes to the working folder with the next `-SetVersion` (`v4.1`), and is then copied into `v4.1/<VOL>/`.
+Never point `-Output` at a published set folder.
+
 ```powershell
-# New set from a local volume
+# New set from a local volume (writes /storage4/RPC3/AnnotationCrops; then copy it to Y:/SAM2TrainingData/TEM/v4/RPC3)
 venv\pyre314\Scripts\nornir-build.exe -computational_library numpy /storage4/RPC3 ExportTrainingData `
-  -OData https://websvc.codepharm.net/RPC3/OData -Output Y:/SAM2TrainingData/TEM/v4/RPC3 `
+  -OData https://websvc.codepharm.net/RPC3/OData `
   -SetVersion v4 -Channels TEM -Filters Leveled -StructureTypeId 1,3 -Workers 16 -MaskWorkers 8
 
-# Another lab's volume (local folder may be empty); later runs add -Update
+# Another lab's volume (local folder may be empty); later runs add -Update. Copy to Y:/SAM2TrainingData/SEM/v1/CPED
 venv\pyre314\Scripts\nornir-build.exe -computational_library numpy /storage4/CPED ExportTrainingData `
   -VikingXML http://v2223.host.s.uw.edu/Neitz/CPED/cped.xml -OData https://websvc.codepharm.net/NeitzCPED/OData `
-  -Output Y:/SAM2TrainingData/SEM/v1/CPED -SetVersion v1 -Channels SEM -Filters Leveled -StructureTypeId 1,3 -Update
+  -SetVersion v1 -Channels SEM -Filters Leveled -StructureTypeId 1,3 -Update
 ```
+
+A volume built with `TEMBuildQuantized.sh` has its Viking tiles only under `Quantized`: pass `-Filters Quantized`.
 
 | Flag | Meaning |
 |------|---------|
