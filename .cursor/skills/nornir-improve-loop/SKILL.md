@@ -34,7 +34,6 @@ Files (each subagent reads only its own, see Each wake; Task prompts carry the s
   - [core/architecture.md](core/architecture.md): the Architecture track, candidates A1-A4.
   - [core/decision-records.md](core/decision-records.md): an answered decision becomes a record in the repo.
   - [core/ledger.py](core/ledger.py): the only way to read or edit the ledger (see Ledger).
-- `ledger.py` (this folder): the previous ledger tool, kept only until the run that started 2026-12-05 ends; use `core/ledger.py`.
 
 The gates lean on [nornir-review-issue-fixing](../nornir-review-issue-fixing/SKILL.md), [hypothesis-testing](../hypothesis-testing/SKILL.md), [nornir-headless-unit-tests](../nornir-headless-unit-tests/SKILL.md), [nornir-debug-profiling](../nornir-debug-profiling/SKILL.md), [nornir-serial-batched-primitives](../nornir-serial-batched-primitives/SKILL.md), and the rules in [`.cursor/rules/`](../../rules/).
 
