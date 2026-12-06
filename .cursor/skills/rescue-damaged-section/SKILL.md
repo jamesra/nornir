@@ -123,7 +123,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment; `seams`: cut where James marked | misjoined sections |
 | `mosaic_parts.py` | connected parts of a layout (disconnected parts move on their own) | used by the builders |
 | `pair_rounds.py` | adjacent tile-pair rounds -> ManualOffsets.csv | fragmented or misjoined sections |
-| `layout_merge_batch.py` | `layout_merge` questions (at most 8 multi-tile pieces) | a few fragments |
+| `layout_merge_batch.py` | `layout_merge` questions (at most 8 multi-tile pieces); `apply`: answer -> scored ManualOffsets rows | a few fragments |
 | `piece_overlap_batch.py` | `image_overlap` questions placing a piece on the main body | one piece |
 | `tile_place_frames.py`, `render_context.py` | candidate frames and neighbourhood renders for "where does this tile go?" | `approve_images` questions |
 | `review_page.py` | before/now/fixed seam review page | static review aid |
@@ -408,8 +408,8 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   wrong, and that is what he fixes). Split the region into its rigid fragments (tile groups that are right among
   themselves in either layout); `pieces` = one transparent PNG per fragment with `start` = its origin in the
   installed layout, `fixed: true` on the main body; `versions` = each layout's fragment origins; `focus` = the tile
-  that raised it. `placed` gives every fragment's origin: move each fragment's tiles by (answer − start), then
-  re-run refine. `no overlap` (James, 2026-12-05, q000874): no movable piece shares tissue with the fixed body or
+  that raised it. `placed` gives every fragment's origin: move each fragment's layout tiles by (answer −
+  layout_origin), then re-run refine. `no overlap` (James, 2026-12-05, q000874): no movable piece shares tissue with the fixed body or
   another piece; write no join rows, leave them where they are, and don't ask again. In a `placed` answer, `groups`
   also holds pieces that merely touch a piece he moved where he left it; only `grouped` is his own Group selected.
   Score a derived pair (masked NCC) before writing its rows, and drop it when the overlap does not match (RC3 1619
@@ -419,6 +419,11 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin. It refuses a region with
   more than 8 movable pieces or any single-tile movable piece (after splitting disconnected parts) and points to
   `pair_rounds.py`.
+  Apply: `layout_merge_batch.py apply <pieces.json> <answers> <offsets.csv> [<region> ...]` (relay answers JSON or
+  `review_client.py answers` lines) writes "James qNNN (layout_merge A-B)" ManualOffsets rows for the overlapping tile
+  pairs between `moved` (+ his `grouped`) pieces and the fixed or other moved ones, never the derived `groups`;
+  replaces that question's earlier rows, leaves other rows alone, and scores each row (masked NCC, best within
+  ±400 px), warning when a piece pair is all under the calibrated threshold. Rules in its docstring.
 - **Place one piece on the main body** (one tile or a fragment): `image_overlap` (rules in the shared skill);
   builder `scripts/piece_overlap_batch.py <spec.json>`.
 - **Which tiles a section keeps** (prune; James, 2026-12-02, q000232: a prune question is its own type): `prune`.
