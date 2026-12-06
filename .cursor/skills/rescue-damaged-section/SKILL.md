@@ -423,7 +423,11 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   `review_client.py answers` lines) writes "James qNNN (layout_merge A-B)" ManualOffsets rows for the overlapping tile
   pairs between `moved` (+ his `grouped`) pieces and the fixed or other moved ones, never the derived `groups`;
   replaces that question's earlier rows, leaves other rows alone, and scores each row (masked NCC, best within
-  ±400 px), warning when a piece pair is all under the calibrated threshold. Rules in its docstring.
+  ±400 px), warning when a piece pair is all under the calibrated threshold. A movable piece he left where the
+  question put it is kept: its overlap rows ("layout_merge kept A-B") are written only where they reach the
+  threshold, so an unmoved piece's place counts as confirmed only where the tissue matches (RC3-v2 1506 q000951: he
+  moved body_2 and left p001 at r05, the place he was asked to check; a version answer that moves nothing reads the
+  same). Rules in its docstring.
 - **Place one piece on the main body** (one tile or a fragment): `image_overlap` (rules in the shared skill);
   builder `scripts/piece_overlap_batch.py <spec.json>`.
 - **Which tiles a section keeps** (prune; James, 2026-12-02, q000232: a prune question is its own type): `prune`.

@@ -46,18 +46,26 @@ of pieces.json. The tile boxes come from the region's layout (pieces.json `layou
 - version: the same, with the chosen version's offsets as the origins (a piece it does not list stays at its start)
   and the pieces whose origin differs from start as moved. The versions come from pieces.json, else from the answer's
   payload (review_client.py answers --context).
+- Kept pieces: the movable pieces the answer leaves where the question put them (not moving, not removed). He saw
+  them and saved the layout, but leaving a piece alone is weaker than placing it (q000875: f040, never touched, scored
+  NCC -0.03 to 0.10 against f028's new place), so their rows are written only where they score: see Scoring. This
+  is how an unmoved piece's place is confirmed (RC3-v2 1506 q000951, 2026-12-06: he moved only body_2 and left p001
+  at r05, the place the question asked him to check; a version answer that moves nothing is the same).
 - Rows: every pair of overlapping, not diagonal tiles (pair_rounds.adjacent_pairs on the moved tile boxes) of two
-  different placed pieces, at least one of them moving, with comment "James <qid> (layout_merge <piece A>-<piece B>)".
+  different placed pieces, at least one of them moving or kept, with comment
+  "James <qid> (layout_merge <piece A>-<piece B>)", or "(layout_merge kept <piece A>-<piece B>)" when one is kept.
   Rows this question wrote before (that comment) are replaced, so a re-answer updates them; a pair that already has
   a row from anything else is left alone and listed. Every other line of the CSV stays as it is.
 - no overlap, unsure: no rows (rows the question wrote before are taken out); the answer and its note are printed.
 - removed and marks are printed (tiles to leave out, seams to cut); nothing is done with them.
 - Scoring: each new row is scored with crosscheck's masked NCC on the section's tiles at the crosscheck ds
   (pair_rounds.PairImages, QuantMean ds4 or ds16; set CROSSCHECK_EXTREMA=1 when the crosscheck was scored with the
-  extrema mask, as on RC3), with the best NCC within BEST_PX. When every row between two pieces scores under the
-  section's calibrated threshold (calibrate.py, from crosscheck_pairs.tsv where crosscheck_pairs.py writes it; else
-  the fixed MIN_NCC) it warns: James's placements are approximate (`precision`), so refine or ask again. The rows are
-  written either way. Without the tile folder scoring is skipped, with a message.
+  extrema mask, as on RC3), with the best NCC within BEST_PX, against the section's calibrated threshold
+  (calibrate.py, from crosscheck_pairs.tsv where crosscheck_pairs.py writes it; else the fixed MIN_NCC). A kept
+  piece's row is written only when its own NCC reaches the threshold. Rows of moving pieces are written either way;
+  when every row between two pieces scores under the threshold it warns: James's placements are approximate
+  (`precision`), so refine or ask again. Without the tile folder scoring is skipped, with a message, and no kept
+  rows are written.
 """
 import json
 import os
@@ -174,7 +182,8 @@ def split_parts(ts: dict, reg: dict, margin: float) -> list[dict]:
 
 def build(spec_path: str) -> None:
     """Render every region's pieces and write batch.json and pieces.json."""
-    spec = json.load(open(spec_path))
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
     out, layout, ds = spec["out"], spec["layout"], spec.get("ds", 8)
     os.makedirs(out, exist_ok=True)
     ts = pt.tiles_of(layout)
@@ -268,7 +277,8 @@ def build(spec_path: str) -> None:
         print(reg["name"], len(pieces), "pieces,", n_tiles, "tiles, levels", levels, flush=True)
     with open(os.path.join(out, "batch.json"), "w") as f:
         json.dump(env.batch_file(spec, questions), f, indent=1)
-    json.dump(record, open(os.path.join(out, "pieces.json"), "w"), indent=1)
+    with open(os.path.join(out, "pieces.json"), "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=1)
 
 
 @dataclass
@@ -279,11 +289,13 @@ class MergeRow:
     offset: np.ndarray
     piece_a: str
     piece_b: str
+    kept: bool = False  # one of the pieces is a kept piece: written only where it scores
 
     def tile_offset(self, qid: str) -> TileOffset:
         """The row, with the comment that marks it as this question's."""
+        kind = "kept " if self.kept else ""
         return TileOffset(A=self.a, B=self.b, Y=float(self.offset[0]), X=float(self.offset[1]),
-                          Comment=f"James {qid} (layout_merge {self.piece_a}-{self.piece_b})")
+                          Comment=f"James {qid} (layout_merge {kind}{self.piece_a}-{self.piece_b})")
 
 
 def own_rows(qid: str) -> re.Pattern:
@@ -339,9 +351,9 @@ def answer_for(answers: list[dict], region: str) -> dict | None:
     return mine[-1] if mine else None
 
 
-def placement(rec: dict, ans: dict) -> tuple[dict[str, np.ndarray], set[str]]:
-    """The move [dy, dx] of the layout tiles of every piece a placed or version answer places (fixed pieces and the
-    moving ones, removed pieces left out), and the moving pieces (module docstring)."""
+def placement(rec: dict, ans: dict) -> tuple[dict[str, np.ndarray], set[str], set[str]]:
+    """The move [dy, dx] of the layout tiles of every piece a placed or version answer places (fixed, moving and kept
+    pieces, removed pieces left out), the moving pieces and the kept ones (module docstring)."""
     pieces, data = rec["pieces"], ans.get("data") or {}
     start = {n: np.asarray(p["start"], dtype=float) for n, p in pieces.items()}
     fixed = {n for n, p in pieces.items() if p.get("fixed")}
@@ -374,15 +386,17 @@ def placement(rec: dict, ans: dict) -> tuple[dict[str, np.ndarray], set[str]]:
     missing = sorted(n for n in moving if n not in origin)
     if missing:
         raise SystemExit(f"{ans.get('id')}: the answer gives no origin for moved pieces {missing}")
+    kept = set(pieces) - fixed - removed - moving
     layout_origin = {n: np.asarray(p["layout_origin"], dtype=float) for n, p in pieces.items()}
-    moves = {n: start[n] - layout_origin[n] for n in fixed - removed}
+    moves = {n: start[n] - layout_origin[n] for n in (fixed | kept) - removed}
     moves |= {n: origin[n] - layout_origin[n] for n in moving}
-    return moves, moving
+    return moves, moving, kept
 
 
-def merge_rows(boxes: dict[int, pr.Box], rec: dict, moves: dict[str, np.ndarray], moving: set[str]) -> list[MergeRow]:
+def merge_rows(boxes: dict[int, pr.Box], rec: dict, moves: dict[str, np.ndarray], moving: set[str],
+               kept: set[str] = frozenset()) -> list[MergeRow]:
     """Rows for every overlapping, not diagonal pair of tiles (pair_rounds.adjacent_pairs on the moved boxes) of two
-    different placed pieces, at least one of them moving."""
+    different placed pieces, at least one of them moving or kept; MergeRow.kept when one is kept."""
     owner = {int(t): n for n in moves for t in rec["pieces"][n]["tiles"]}
     missing = sorted(t for t in owner if t not in boxes)
     if missing:
@@ -391,17 +405,18 @@ def merge_rows(boxes: dict[int, pr.Box], rec: dict, moves: dict[str, np.ndarray]
     for t, n in owner.items():
         (y0, x0, y1, x1), (dy, dx) = boxes[t], moves[n]
         placed[t] = (y0 + dy, x0 + dx, y1 + dy, x1 + dx)
-    near = [placed[t] for t, n in owner.items() if n in moving]
+    active = moving | kept
+    near = [placed[t] for t, n in owner.items() if n in active]
     if not near:
         return []
     lo, hi = np.min([b[:2] for b in near], axis=0), np.max([b[2:] for b in near], axis=0)
-    # only the tiles that reach the moving pieces' box: a fixed body can hold a whole section
+    # only the tiles that reach the moving and kept pieces' box: a fixed body can hold a whole section
     keep = {t for t, b in placed.items() if b[2] > lo[0] and b[3] > lo[1] and b[0] < hi[0] and b[1] < hi[1]}
     rows = []
     for a, b in pr.adjacent_pairs({t: placed[t] for t in keep}, keep):
         pa, pb = owner[a], owner[b]
-        if pa != pb and (pa in moving or pb in moving):
-            rows.append(MergeRow(a, b, pr.offset(placed, a, b), pa, pb))
+        if pa != pb and (pa in active or pb in active):
+            rows.append(MergeRow(a, b, pr.offset(placed, a, b), pa, pb, kept=pa in kept or pb in kept))
     return rows
 
 
@@ -451,6 +466,24 @@ def score_rows(rows: list[MergeRow], scorer: Scorer, threshold: Callable[[float]
             print(f"  WARNING: all {len(ok)} rows between {pa} and {pb} score under the threshold. James's placement "
                   f"is approximate (precision {precision} full-res px per screen px): refine it or ask again before "
                   "Translate. The rows are written.")
+
+
+def scored_kept(rows: list[MergeRow], scorer: Scorer | None, threshold: Callable[[float], float]) -> list[MergeRow]:
+    """The rows to write: every moving piece's row, and a kept piece's row only where its NCC reaches the threshold
+    for its overlap (none without a scorer)."""
+    kept = [r for r in rows if r.kept]
+    if kept and scorer is None:
+        print(f"  {len(kept)} kept-piece rows not written: they need scoring, and there are no tiles to score on")
+    out = [r for r in rows if not r.kept]
+    for r in kept if scorer is not None else []:
+        ncc, frac = scorer(r.a, r.b, r.offset)
+        need = threshold(frac)
+        ok = ncc >= need
+        print(f"  kept {r.a}|{r.b} {r.piece_a}-{r.piece_b}: NCC {pr.fmt(ncc)} (overlap {frac:.3f}, threshold "
+              f"{need:.2f}): {'written' if ok else 'not written'}")
+        if ok:
+            out.append(r)
+    return out
 
 
 def layout_boxes(layout: str) -> dict[int, pr.Box]:
@@ -503,12 +536,14 @@ def apply(pieces_path: str, answers_path: str, csv_path: str, regions: list[str]
             print(f"  marks (bad seams to cut, breakdown.py split): {json.dumps(data['marks'])}")
         rows: list[MergeRow] = []
         if kind in ("placed", "version"):
-            moves, moving = placement(rec, ans)
+            moves, moving, kept = placement(rec, ans)
             for n in sorted(moves):
-                print(f"  {n}: {'moves' if n in moving else 'stays'} {moves[n][0]:+.1f},{moves[n][1]:+.1f} from the layout")
+                how = "moves" if n in moving else "kept, stays" if n in kept else "stays"
+                print(f"  {n}: {how} {moves[n][0]:+.1f},{moves[n][1]:+.1f} from the layout")
             if rec["layout"] not in boxes:
                 boxes[rec["layout"]] = boxes_of(rec["layout"])
-            rows = merge_rows(boxes[rec["layout"]], rec, moves, moving)
+            rows = merge_rows(boxes[rec["layout"]], rec, moves, moving, kept)
+            rows = scored_kept(rows, scorer, threshold or (lambda frac: breakdown.MIN_NCC))
         elif kind in ("no overlap", "unsure"):
             print("  no rows")
         else:
@@ -521,7 +556,7 @@ def apply(pieces_path: str, answers_path: str, csv_path: str, regions: list[str]
         for o in clash:
             print(f"  left alone (the pair has a row from another source): {str(o).rstrip()}")
         ids = {o.ID for o in new}
-        written = [r for r in rows if (r.a, r.b) in ids]
+        written = [r for r in rows if (r.a, r.b) in ids and not r.kept]  # kept rows were scored above
         if written and scorer is None:
             print("  scoring skipped: no tiles to score on")
         elif written:

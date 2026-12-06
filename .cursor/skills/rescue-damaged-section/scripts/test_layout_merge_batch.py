@@ -111,6 +111,8 @@ def rc3_boxes() -> dict[int, tuple]:
     f028_65 = pos[65] + move("f028")
     pos[66] = f028_65 + np.array([0.0, 3000.0]) - move("f040")  # right of f028's 65 once f040 moves with it
     pos[67] = pos[66] + np.array([PITCH, 0.0])
+    for i, t in enumerate([19, 51, 68, 69, 81, 112, 113]):  # f038, f041, f029: kept, far from everything
+        pos[t] = np.array([200000.0 + i * 2 * TILE, 200000.0])
     return {t: (v[0], v[1], v[0] + TILE, v[1] + TILE) for t, v in pos.items()}
 
 
@@ -212,7 +214,32 @@ def test_rows_that_score_under_the_threshold_warn_but_are_written(tmp_path, caps
     _, rows = run(tmp_path, scorer=scorer, threshold=lambda frac: 0.5)
     text = capsys.readouterr().out
     assert "WARNING: all 3 rows between f028 and fixed score under the threshold" in text
-    assert len(rows) == 3 and len(calls) == 3 * (1 + (2 * lmb.BEST_PX // lmb.BEST_STEP + 1) ** 2)
+    kept = [c for c in calls if {66, 67} & set(c)]  # f040's kept rows: scored once, not written
+    assert kept and "not written" in text
+    assert len(rows) == 3 and len(calls) - len(kept) == 3 * (1 + (2 * lmb.BEST_PX // lmb.BEST_STEP + 1) ** 2)
+
+
+def test_a_kept_piece_gets_the_rows_that_score(tmp_path):
+    """q000951 (RC3-v2 1506): a piece he left where the question put it is confirmed where its overlaps score."""
+    def scorer(a: int, b: int, off: np.ndarray) -> tuple[float, float]:
+        return (0.8 if (a, b) == (65, 66) else 0.2), 0.3
+
+    _, rows = run(tmp_path, scorer=scorer, threshold=lambda frac: 0.5)
+    got = {o.ID: o for o in rows}
+    assert sorted(got) == [(32, 80), (33, 64), (34, 65), (65, 66)]
+    assert got[(65, 66)].Comment == "James q000875 (layout_merge kept f028-f040)"
+    boxes = rc3_boxes()
+    move_f028 = np.array(ANSWER["data"]["pieces"]["f028"]) - PIECES[REGION]["pieces"]["f028"]["layout_origin"]
+    move_f040 = (np.array(PIECES[REGION]["pieces"]["f040"]["start"])
+                 - PIECES[REGION]["pieces"]["f040"]["layout_origin"])  # kept: stays at its start
+    want = np.array(boxes[66][:2]) + move_f040 - np.array(boxes[65][:2]) - move_f028
+    assert abs(got[(65, 66)].Y - want[0]) < 1e-6 and abs(got[(65, 66)].X - want[1]) < 1e-6
+
+
+def test_kept_rows_need_scoring(tmp_path, capsys):
+    _, rows = run(tmp_path)
+    assert sorted(o.ID for o in rows) == [(32, 80), (33, 64), (34, 65)]
+    assert "kept-piece rows not written: they need scoring" in capsys.readouterr().out
 
 
 def test_review_client_answer_lines_match_by_subject(tmp_path):
