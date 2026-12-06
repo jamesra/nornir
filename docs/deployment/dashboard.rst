@@ -81,7 +81,7 @@ also reads ``NORNIR_DASHBOARD_STALE_SWEEP_INTERVAL`` (``60``) and
 ``NORNIR_DASHBOARD_RETENTION_SWEEP_INTERVAL`` (``86400``). Malformed numbers log a warning and use
 the default.
 
-Generate the token with ``stack.ps1 secrets new nornir-dashboard`` (:doc:`accounts_and_tokens`). Clients send it as ``Authorization: Bearer <token>``, an
+Generate the token with ``stack.ps1 secrets new nornir-dashboard`` (`Accounts and tokens <https://connectomes.pitt.edu/how-to/accounts-and-tokens.html>`__). Clients send it as ``Authorization: Bearer <token>``, an
 ``X-Dashboard-Token`` header, or ``?token=``; open ``http://127.0.0.1:8087/?token=<token>`` once
 and the page keeps it for the session. ``/``, ``/static/*`` and ``/api/health`` are not gated.
 

@@ -221,7 +221,7 @@ Tools
      - On the IIS host: imports ``Certs/<name>/cert.pfx`` and binds it to ``VIKING_HOSTNAME_WEBSVC``.
    * - ``stack.ps1 tunnel -Target <name>``
      - ``ssh -N`` with a ``-L`` forward for every entry in that target's ``Tunnels``
-       (:doc:`ports_and_remote_access`).
+       (`Ports and remote access <https://connectomes.pitt.edu/reference/ports-and-remote-access.html>`__).
    * - ``stack.ps1 prune [-Days 14] [-Force]``
      - Lists ``Work/nornir-build-*`` (and legacy ``mounted-configs/nornir-build-*``) folders older
        than ``-Days``, skipping any folder a running container mounts. ``-Force`` deletes them.
