@@ -79,8 +79,9 @@ asking about publishing"); a release that resets servers or causes an outage sti
    no `build` folders. In Git Bash prefix `MSYS_NO_PATHCONV=1`; prod prints import warnings on stdout, so
    do not feed `python -c` output into `grep`.
 6. **Push from the clone:** `& .\nornir-docker\docker-push.ps1 -Images prod,cupy` (`-List` first:
-   both `dirty` means GHCR differs). Floating `:prod` / `:cupy` and `:<variant>-<VERSION>` are
-   overwritten unless `VERSION` was bumped (**nornir-bump-version**).
+   both `dirty` means GHCR differs). Floating `:prod` / `:cupy` move to the new image;
+   `:<variant>-<VERSION>` is immutable: if GHCR already has it on another digest, the push refuses
+   and pushes nothing. Bump `VERSION` (**nornir-bump-version**) before building a release.
 7. **Confirm the public digest** anonymously, as a client without credentials sees it; each must equal
    the local `docker image inspect nornir:<tag> --format '{{.Id}}'`:
    ```bash
@@ -147,12 +148,17 @@ run `start-dashboard.ps1 -Rebuild`, or on a client `docker-pull.ps1 -Images dash
 Tags: each image pushes a floating tag and a versioned tag from the root `VERSION` file,
 e.g. `ghcr.io/jamesra/nornir:cupy` + `:cupy-<VERSION>`, `nornir-dashboard:latest` +
 `:<VERSION>`, `sam2-trainer:dev` + `:dev-<VERSION>`. Viking images (`-Images viking`, opt-in)
-take an 8-character revision tag instead. The versioned tag is **overwritten** on every push
-until `VERSION` is bumped (skill **nornir-bump-version**), so it does not identify a build; use
-the digest and the revision label.
+take an 8-character revision tag instead. Versioned tags are **immutable** (since 2026-12-06):
+the script pushes one only when GHCR does not have it, skips it when GHCR has it on the same
+digest, and otherwise stops before pushing anything, with
+`Not pushing anything: versioned tags are immutable` naming the tag, the GHCR digest and the
+local one. Bump `VERSION` (skill **nornir-bump-version**) and rebuild; there is no override, and
+`-Force` does not re-push a versioned tag. A failed registry check on a versioned tag also
+refuses. Floating tags still move. Before this, re-pushes moved `nornir:cupy-1.7.6`,
+`prod-1.7.6`, `nornir-dashboard:1.7.6` and `nornir-annotation-gallery:1.7.6` to other digests.
 
 `Unchanged. Skipping` (remote digest equals the local image) or a warning `Image is N hours old`:
-you did not rebuild. `-Force` pushes anyway.
+you did not rebuild. `-Force` pushes the floating tag anyway.
 
 ## 4. Verify what was pushed
 
@@ -184,7 +190,7 @@ stack.ps1 nornir-build pull -Target compute            # same, on a server (depl
 1. **Not rebuilt.** Push said `Unchanged. Skipping`, or the revision label is not your `HEAD`. Rebuild (`-Force` if build skipped it), push again.
 2. **Built from another checkout.** The revision label is the umbrella `HEAD` of the tree that ran `docker-build.ps1`; uncommitted submodule edits do not change it. Build on the machine and branch you meant to publish.
 3. **Client did not retag.** They ran `docker pull ghcr.io/...`, not `docker-pull.ps1` / `stack.ps1 <stack> pull`. On the client, the local tag's `RepoDigests` must contain the GHCR digest.
-4. **Versioned tag reused.** `-PreferVersioned` or a `:cupy-<VERSION>` reference resolves to whatever was pushed last under that VERSION. Compare digests, not tag names.
+4. **Versioned tag reused.** Tags pushed before 2026-12-06 (e.g. `:cupy-1.7.6`) may have been re-pushed, so `-PreferVersioned` or a `:cupy-<VERSION>` reference can resolve to a later build. Compare digests, not tag names.
 5. **Pinned reference.** No `nornir-docker/compose*.yaml` pins `@sha256` today; check run-env image overrides (for example `SEGMENTATION_IMAGE`) for a digest or old tag.
 6. **Container not recreated.** `stack.ps1 nornir-build up` does nothing when the container is running; use `rebuild`. For compose stacks pulled from GHCR use `up`, not `rebuild` (compose `rebuild` runs `build --pull` from source). Script stacks (`Engine = 'script'` in `deploy/stacks.psd1`, e.g. nornir-build) have no build step: `rebuild` removes the container and runs `up`, so it does use the pulled image.
 7. **Wrong owner.** `NORNIR_GHCR_OWNER` differs between publisher and client.
