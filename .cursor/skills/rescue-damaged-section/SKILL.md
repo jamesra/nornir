@@ -409,7 +409,11 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   themselves in either layout); `pieces` = one transparent PNG per fragment with `start` = its origin in the
   installed layout, `fixed: true` on the main body; `versions` = each layout's fragment origins; `focus` = the tile
   that raised it. `placed` gives every fragment's origin: move each fragment's tiles by (answer − start), then
-  re-run refine. Withdraw any open `approve_images` tile-place question it replaces (`supersedes`).
+  re-run refine. `no overlap` (James, 2026-12-05, q000874): no movable piece shares tissue with the fixed body or
+  another piece; write no join rows, leave them where they are, and don't ask again. In a `placed` answer, `groups`
+  also holds pieces that merely touch a piece he moved where he left it; only `grouped` is his own Group selected.
+  Score a derived pair (masked NCC) before writing its rows, and drop it when the overlap does not match (RC3 1619
+  q000875: f040 sat next to the moved f028, NCC −0.03 to 0.10 on every overlap). Withdraw any open `approve_images` tile-place question it replaces (`supersedes`).
   Builder: `scripts/layout_merge_batch.py <spec.json>` (spec in its docstring: regions of pieces with `tiles`,
   `fixed`, `offset`; `versions` as moves; `focus`); it writes batch.json for `review_client.py submit` and
   pieces.json with each piece's `layout_origin`, so move = answer origin − layout_origin. It refuses a region with
