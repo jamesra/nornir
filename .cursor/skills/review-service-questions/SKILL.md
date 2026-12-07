@@ -158,7 +158,8 @@ without images.
    - From build2 (can't reach the container):
      1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
      2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
-        or `<batch>.error.txt`.
+        or `<batch>.error.txt`. If rogue1 doesn't answer from build2 (seen 2026-12-07), ask a workstation
+        session to read it; don't re-submit.
 3. Answers:
    - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
      verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.

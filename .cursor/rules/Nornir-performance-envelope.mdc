@@ -1,6 +1,6 @@
 ---
 description: NAS/GPU/RAM performance envelope for Nornir I/O and compute decisions
-globs: nornir-imageregistration/**/*.py
+globs: nornir-imageregistration/**/*.py,nornir-buildmanager/**/*.py,nornir-shared/**/*.py
 alwaysApply: false
 ---
 
@@ -18,6 +18,12 @@ Execution locality and transfer cost: [Numpy-CuPy-compatibility.mdc](Numpy-CuPy-
 | GPU | **Ada RTX 4500 class or better** | Assume that VRAM/throughput; still minimize host↔device transfers. |
 
 ## Decision checklist
+
+- **No standing I/O for a one-time fix** (James, 2026-12-07). Don't add per-run reads, stats or checksums of
+  existing files to catch a problem that a re-run or deleting the affected folder fixes. Record what you need
+  when writing (an attribute, a manifest, metadata already loaded), and check that. If a fix needs new
+  normal-case I/O, measure it and post it as a review-site `choose_one` (keep / cheaper / revert); don't decide
+  it in code.
 
 - Will this add many small NAS IOPS? Batch, coalesce, or stage to `/tmp` first.
 - If using `/tmp`, is capacity (up to **512 GB–1 TB**) documented for operators?

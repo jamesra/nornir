@@ -14,6 +14,10 @@ unpushed commits and submodule pointers are in-flight work, not mess to clean up
     run it there, then `git -C <repo> worktree remove <scratch path>`.
 - **Stage by path, only files you changed:** `git -C <repo> commit -m "..." -- <paths>`. No `git add -A`,
   `git add .` or `commit -a` unless the user said to include everything regardless of author.
+- **A file that also holds someone else's uncommitted hunks:** commit only yours through a private index:
+  `GIT_INDEX_FILE=<scratch>/idx git read-tree HEAD`, `git apply --cached <your.patch>`, `write-tree`,
+  `commit-tree -p HEAD`, then `update-ref <branch> <new> <old HEAD>` (fails if the branch moved), then
+  `git reset -- <path>`. Their hunks stay in the working tree.
 - **Before committing**, run `git -C <repo> status` and `git -C <repo> log -3 --oneline`. Leave files,
   staged entries and commits you did not make alone; mention them in your report.
 - A submodule `+` in `git submodule status` that you did not cause is another session's work: ask
