@@ -52,7 +52,8 @@ jobs:
       - name: Download CI fixture zip (cache miss)
         if: steps.fixture-cache.outputs.cache-hit != 'true'
         id: fixture-download
-        continue-on-error: true
+        # No continue-on-error: a missing fixture pack must turn the run red. Skipping the B-class tests while
+        # reporting green hid that they had never run (release ci-testdata-v1 missing, Docs RC 2026-12-06).
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
