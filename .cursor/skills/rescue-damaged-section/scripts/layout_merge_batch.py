@@ -43,6 +43,8 @@ of pieces.json. The tile boxes come from the region's layout (pieces.json `layou
   Never the derived `groups`: it adds pieces that merely touch a moved piece (RC3 1619 q000875: f040 was only in
   `groups`, and its overlaps scored NCC -0.03 to 0.10). A moving piece's tiles move by answer origin - layout_origin;
   fixed pieces stay at their layout position + (start - layout_origin). Removed pieces get no rows.
+  A fixed piece in `unlocked` (his "Unlock fixed") that he moved is a moving piece, with all its tiles; the layout is
+  re-anchored on a piece he did not move (a fixed one first), and an answer where every piece moved is refused.
 - version: the same, with the chosen version's offsets as the origins (a piece it does not list stays at its start)
   and the pieces whose origin differs from start as moved. The versions come from pieces.json, else from the answer's
   payload (review_client.py answers --context).
@@ -382,10 +384,26 @@ def placement(rec: dict, ans: dict) -> tuple[dict[str, np.ndarray], set[str], se
     if unknown:
         raise SystemExit(f"{ans.get('id')}: pieces {unknown} are not in pieces.json for this region")
     removed = set(data.get("removed") or [])
+    # A fixed piece he unlocked ("Unlock fixed", James 2026-12-06, q000955: "body_2 cannot be moved, and I need to
+    # move either the left or right half") and then moved is no longer the anchor: it moves with all its tiles.
+    moved_unlocked = (set(data.get("unlocked") or []) & fixed & moving) - removed
+    fixed -= moved_unlocked
     moving -= fixed | removed
     missing = sorted(n for n in moving if n not in origin)
     if missing:
         raise SystemExit(f"{ans.get('id')}: the answer gives no origin for moved pieces {missing}")
+    if moved_unlocked:
+        # Re-anchor on a piece he did not move (a fixed one first): his frame may have drifted with the moved
+        # anchor, so shift every moved origin by that piece's start - origin. Refuse when nothing stayed put.
+        anchors = sorted(n for n in (fixed | (set(pieces) - moving)) - removed if n in origin)
+        anchors.sort(key=lambda n: n not in fixed)
+        if not anchors:
+            raise SystemExit(f"{ans.get('id')}: he moved every piece, including unlocked fixed {sorted(moved_unlocked)}; "
+                             "no piece is left to anchor the layout on. Ask again with one piece locked.")
+        shift = start[anchors[0]] - origin[anchors[0]]
+        origin = {n: v + shift for n, v in origin.items()}
+        print(f"{ans.get('id')}: unlocked fixed {sorted(moved_unlocked)} moved; anchored on {anchors[0]} "
+              f"(shift [{shift[0]:.1f}, {shift[1]:.1f}])")
     kept = set(pieces) - fixed - removed - moving
     layout_origin = {n: np.asarray(p["layout_origin"], dtype=float) for n, p in pieces.items()}
     moves = {n: start[n] - layout_origin[n] for n in (fixed | kept) - removed}

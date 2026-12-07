@@ -251,3 +251,43 @@ def test_review_client_answer_lines_match_by_subject(tmp_path):
         f.write(json.dumps(older) + "\n" + json.dumps(line) + "\n")
     answers = lmb.read_answers(path)
     assert lmb.answer_for(answers, REGION)["answer"] == "placed"
+
+
+# --- unlocked fixed pieces (agent-hub dd4c87e, James 2026-12-06, q000955: he moved body_2, a fixed half) ----------
+SPLIT = {"pieces": {
+    "body": {"tiles": [0, 1], "layout_origin": [1000.0, 1000.0], "start": [1000.0, 1000.0], "fixed": True},
+    "body_2": {"tiles": [2, 3], "layout_origin": [1000.0, 9000.0], "start": [1000.0, 9000.0], "fixed": True},
+    "p001": {"tiles": [4], "layout_origin": [5000.0, 5000.0], "start": [5000.0, 5000.0], "fixed": False}}}
+
+
+def unlocked_answer(pieces: dict, moved: list[str], unlocked: list[str]) -> dict:
+    return {"id": "q000955", "answer": "placed",
+            "data": {"pieces": pieces, "moved": moved, "unlocked": unlocked, "removed": [], "grouped": []}}
+
+
+def test_a_moved_unlocked_fixed_piece_moves_and_the_other_anchors():
+    ans = unlocked_answer({"body": [1000, 1000], "body_2": [1100, 8950], "p001": [5000, 5000]}, ["body_2"], ["body_2"])
+    moves, moving, kept = lmb.placement(SPLIT, ans)
+    assert moving == {"body_2"} and kept == {"p001"}
+    assert np.allclose(moves["body_2"], [100, -50]) and np.allclose(moves["body"], [0, 0])
+    assert np.allclose(moves["p001"], [0, 0])
+
+
+def test_a_drifted_frame_is_re_anchored_on_the_unmoved_fixed_piece():
+    # his whole frame drifted by (+20, +30) with the anchor unlocked: only offsets to body count
+    ans = unlocked_answer({"body": [1020, 1030], "body_2": [1120, 8980], "p001": [5020, 5030]}, ["body_2"], ["body_2"])
+    moves, _, _ = lmb.placement(SPLIT, ans)
+    assert np.allclose(moves["body_2"], [100, -50]) and np.allclose(moves["body"], [0, 0])
+
+
+def test_unlocked_but_not_moved_stays_fixed():
+    ans = unlocked_answer({"body": [1000, 1000], "body_2": [1000, 9000], "p001": [5300, 5000]}, ["p001"], ["body_2"])
+    moves, moving, _ = lmb.placement(SPLIT, ans)
+    assert moving == {"p001"} and np.allclose(moves["body_2"], [0, 0]) and np.allclose(moves["p001"], [300, 0])
+
+
+def test_every_piece_moved_is_refused():
+    ans = unlocked_answer({"body": [1100, 1000], "body_2": [1100, 9000], "p001": [5100, 5000]},
+                          ["body", "body_2", "p001"], ["body", "body_2"])
+    with pytest.raises(SystemExit, match="no piece is left to anchor"):
+        lmb.placement(SPLIT, ans)
