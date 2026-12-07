@@ -65,18 +65,21 @@ From each package's `pyproject.toml` / `setup.py` dependencies and imports:
 
 ## Procedure
 
-### 1. Inventory (umbrella + every submodule: dirty files and commits ahead of upstream)
+### 1. Inventory (umbrella + every submodule: dirty files and commits no remote has)
+
+`ahead` counts commits on HEAD or any local branch that no remote has. Unlike `@{u}..HEAD` it also works on a
+detached HEAD and on a branch with no upstream (Docs RC, 2026-12-07).
 
 PowerShell:
 
 ```powershell
-foreach ($r in @('.') + (git config -f .gitmodules --get-regexp 'path$' | ForEach-Object { ($_ -split ' ')[1] })) { $s = git -C $r status --porcelain=v1; $a = git -C $r rev-list --count '@{u}..HEAD' 2>$null; if ($s -or $a -ne '0') { "== $r [$(git -C $r rev-parse --abbrev-ref HEAD)] ahead=$a"; $s } }
+foreach ($r in @('.') + (git config -f .gitmodules --get-regexp 'path$' | ForEach-Object { ($_ -split ' ')[1] })) { $s = git -C $r status --porcelain=v1; $a = git -C $r rev-list --count HEAD --branches --not --remotes; if ($s -or $a -ne '0') { "== $r [$(git -C $r rev-parse --abbrev-ref HEAD)] ahead=$a"; $s } }
 ```
 
 bash:
 
 ```bash
-for r in . $(git config -f .gitmodules --get-regexp 'path$' | awk '{print $2}'); do s=$(git -C $r status --porcelain=v1); a=$(git -C $r rev-list --count @{u}..HEAD 2>/dev/null || echo '?'); if [ -n "$s" ] || [ "$a" != 0 ]; then echo "== $r [$(git -C $r rev-parse --abbrev-ref HEAD)] ahead=$a"; echo "$s"; fi; done
+for r in . $(git config -f .gitmodules --get-regexp 'path$' | awk '{print $2}'); do s=$(git -C $r status --porcelain=v1); a=$(git -C $r rev-list --count HEAD --branches --not --remotes); if [ -n "$s" ] || [ "$a" != 0 ]; then echo "== $r [$(git -C $r rev-parse --abbrev-ref HEAD)] ahead=$a"; echo "$s"; fi; done
 ```
 
 Also run `git submodule status` in the umbrella. A `+` line is a pointer that differs from `HEAD`.
@@ -207,8 +210,8 @@ after a package bump").
 for r in . $(git config -f .gitmodules --get-regexp 'path$' | awk '{print $2}'); do
   b=$(git config -f .gitmodules submodule.$r.branch || echo dev)
   echo "== $r [$b]"
-  git -C $r log --oneline @{u}..HEAD                                     # unpushed commits
-  git -C $r branch -a --no-merged origin/$b --format='%(refname:short)' | grep -v '^origin$'  # unmerged branches
+  git -C $r log --oneline HEAD --branches --not --remotes                # commits no remote has (detached HEAD too)
+  git -C $r branch -a --no-merged origin/$b --format='%(refname:short)' | grep -v '^origin$'  # unmerged branches; the work branch itself shows while it has unpushed commits
   git -C $r branch -a --list 'cursor/*' 'origin/cursor/*'                # agent branches
   git -C $r stash list                                                   # old stashes (lost-work candidates)
   git -C $r worktree list                                                # incl. prunable ones
