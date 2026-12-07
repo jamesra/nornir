@@ -60,8 +60,7 @@ Changing `nornir-shared`, `nornir-pools` or `nornir-imageregistration`: also run
 ### When TESTINPUTPATH matters
 
 - Host `TESTINPUTPATH=D:\nornir-testdata`, `TESTOUTPUTPATH=C:\Temp\Nornir`; container
-  `/nornir-testdata` (read-only). Layout: `TEST_DATA_SETUP.md` (its commands predate the `test/` to
-  `tests/` rename; use the ones above).
+  `/nornir-testdata` (read-only). Layout, markers and the CI fixture pack: `TEST_DATA_SETUP.md`.
 - Needed by tests reading `Images/`, `PlatformRaw/`, `Transforms/`, `VolumeMetaData/`: buildmanager
   `tests/pipeline/**` and importers, the imageregistration B-class list in `unit-tests.yml`,
   `nornir-shared/tests/test_images.py`.
