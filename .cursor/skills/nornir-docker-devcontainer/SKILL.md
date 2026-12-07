@@ -135,14 +135,15 @@ The container commits; the host pushes. Keep no push credentials in the containe
 
 **cursor-dev-clone** commits live only in the `nornir-docker_cursor-dev-work` volume until pushed. `NORNIR_CLONE_REFRESH=1` deletes `/workspace`, and every commit on no remote with it. When the entry script stops with "git pull --ff-only ... failed", it prints the count of such commits (umbrella and submodules); get them out before refreshing. From the host (the container may be stopped), with `<out>` an empty host folder:
 
+One line, the same in pwsh and bash (split over lines, e.g. a here-string in a CRLF `.ps1`, bash gets `--remotes\r`):
+
 ```bash
-docker run --rm --entrypoint bash -v nornir-docker_cursor-dev-work:/workspace:ro -v <out>:/out nornir:dev-cursor-base -c '
-  git config --global safe.directory "*"
-  cd /workspace && git bundle create /out/umbrella.bundle HEAD --branches --not --remotes
-  git submodule foreach --quiet --recursive "git bundle create /out/\$(echo \$sm_path | tr / _).bundle HEAD --branches --not --remotes || true"'
+docker run --rm --entrypoint bash -v nornir-docker_cursor-dev-work:/workspace:ro -v <out>:/out nornir:dev-cursor-base -c 'git config --global safe.directory "*"; cd /workspace && git bundle create /out/umbrella.bundle HEAD --branches --not --remotes; git submodule foreach --quiet --recursive "git bundle create /out/\$(echo \$sm_path | tr / _).bundle HEAD --branches --not --remotes || true"'
 ```
 
-`git bundle` refuses an empty bundle; that message means the repo has nothing unpushed. On the host, per bundle: `git -C <repo> fetch <out>/<name>.bundle "refs/heads/*:refs/remotes/clone/*"`, then merge or cherry-pick from `clone/<branch>` and push per [nornir-commit-push](../nornir-commit-push/SKILL.md). Only then set `NORNIR_CLONE_REFRESH=1`.
+`git bundle` refuses an empty bundle; that message means the repo has nothing unpushed. On the host, per bundle, fetch the branches **and HEAD**: submodules in the clone are on a detached HEAD, so their commits are only on HEAD (Docs RC, 2026-12-07: fetching only branches lost them):
+`git -C <repo> fetch <out>/<name>.bundle "refs/heads/*:refs/remotes/clone/*" "HEAD:refs/remotes/clone/HEAD"`.
+Then merge or cherry-pick from `clone/HEAD` (submodules) or `clone/<branch>`, and push per [nornir-commit-push](../nornir-commit-push/SKILL.md). Only then set `NORNIR_CLONE_REFRESH=1`.
 
 ## Quick verification checklist
 
