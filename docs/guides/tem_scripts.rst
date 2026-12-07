@@ -38,8 +38,8 @@ TEMBuild
 * ``Mosaic -InputFilter Quantized -RegistrationDownsample 4 -InputTransform Prune -OutputTransform Grid -Channels TEM``
 * ``Assemble -Channels TEM -Filters Quantized -Downsample 16,32 -NoInterlace -Transform Grid``
 * ``AdjustAssembledContrast -InputFilter Quantized -OutputFilter Leveled -Downsample 16,32 -Channels TEM`` — each assembled level passed to Assemble becomes an 8-bit ``Leveled`` image, mapped linearly over the import's display range. Edit ``CrushDisplayMin``/``CrushDisplayMax`` on the ``Quantized`` filter to change it (a reimport of the section recomputes them); the next run rebuilds the images.
-* ``MosaicReport -PruneFilter Quantized -ContrastFilter Quantized -AssembleFilter Leveled -AssembleDownsample 16 -Output MosaicReport``
 * ``AssembleTiles -Filters Quantized -Transform Grid -Channels TEM -Shape 512,512`` — full-resolution 512 x 512 tiles of the ``Grid`` mosaic, on the codes, so Viking can load any region quickly.
+* ``MosaicReport -PruneFilter Quantized -ContrastFilter Quantized -AssembleFilter Leveled -AssembleDownsample 16 -Output MosaicReport`` — QA report for the mosaic; it runs after AssembleTiles so it shows the tiles as built.
 * ``CreateVikingXML -OutputFile Mosaic``
 
 There is no Histogram or AdjustContrast stage: the import stores the code histogram and display range.
