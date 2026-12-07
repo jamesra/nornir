@@ -75,14 +75,16 @@ A bad pair is fixed by hand before the later stages are treated as final: `Corre
 * ``SelectBestRegistrationChain -StosGroup StosBrute -Downsample 64 -InputStosMap PotentialRegistrationChain -OutputStosMap FinalStosMap`` — choose the chain and write ``FinalStosMap``.
 * ``RefineSectionAlignment -InputGroup StosBrute -InputDownsample 64 -OutputGroup Grid -OutputDownsample 32 -Filter Leveled`` — first grid refine, from the brute result at 64 to a grid at 32.
 * ``AssembleStosOverlays -StosGroup Grid -Downsample 32 -StosMap FinalStosMap`` — overlays of that grid.
-* ``CreateVikingXML -StosGroup Grid32 -StosMap FinalStosMap -OutputFile Grid32`` — publish that pass. ``Grid32`` is a StosGroup name Viking can show.
 * ``RefineSectionAlignment -InputGroup Grid -InputDownsample 32 -OutputGroup Grid -OutputDownsample 16 -Filter Leveled`` — second grid refine, 32 to 16.
 * ``SliceToVolume -Downsample 16 -InputGroup Grid -OutputGroup SliceToVolume -NoLinearBlend`` — one mapping per section onto the center section.
 * ``ScaleVolumeTransforms -InputGroup SliceToVolume -InputDownsample 16 -OutputDownsample 1`` — scale that mapping to full resolution.
 * ``LinearizeVolume -InputGroup SliceToVolume -InputDownsample 1 -OutputGroup SliceToVolumeLinear -min_blend 0.005 -max_blend 0.05 -travel_limit 512 -reblend_iterations 8 -reblend_tolerance 0.5`` — a blended variant of the same mapping.
-* ``CreateVikingXML -OutputFile SliceToVolume -StosGroup SliceToVolume1 -StosGroup SliceToVolumeLinear1 -StosMap SliceToVolume`` — the Viking manifest. Those StosGroup names are the labels in Viking's Volume → Transform → SliceToVolume menu.
 * ``MosaicToVolume -InputTransform Grid -OutputTransform ChannelToVolume -Channels '(?!Registered)'`` — map each mosaic channel into volume space.
 * ``Assemble -Channels '(?!Registered)' -Filters '^(Leveled|Quantized)$' -Downsample 32 -NoInterlace -Transform ChannelToVolume -ChannelPrefix Registered_`` — write ``Registered_*`` channels at downsample 32: legacy sections from their Leveled tiles, crushed sections from their Quantized tiles (their Leveled filter has no tiles).
 * ``AdjustAssembledContrast -Channels Registered -InputFilter Quantized -OutputFilter Leveled -Downsample 32`` — Leveled images of the crushed sections' registered Quantized images, so every section exports Leveled.
+* ``CreateVikingXML -StosGroup Grid32 -StosMap FinalStosMap -OutputFile Grid32`` — the manifest of the first grid pass. ``Grid32`` is a StosGroup name Viking can show.
+* ``CreateVikingXML -OutputFile SliceToVolume -StosGroup SliceToVolume1 -StosGroup SliceToVolumeLinear1 -StosMap SliceToVolume`` — the Viking manifest. Those StosGroup names are the labels in Viking's Volume → Transform → SliceToVolume menu.
+
+  Each manifest lists every section's mosaic transforms and tile pyramid levels, so both run after MosaicToVolume (the ``ChannelToVolume`` transforms) and Assemble (which builds the ``Quantized`` tile level 32 it needs). One run then writes the final manifests; a second run of an unchanged volume leaves them as they are. ``Mosaic.VikingXML`` is written by TEMBuild, so it lists those only after the next TEMBuild.
 * ``MosaicReport -PruneFilter Raw8 -ContrastFilter Raw8 -AssembleFilter Leveled -AssembleDownsample 32 -Output VolumeReport`` — QA report for the volume.
 * ``ExportImages -Channels Registered -Filters Leveled -Downsample 32 -Output <volume>/Registered`` — export the registered leveled images next to the volume.
