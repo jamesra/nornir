@@ -79,9 +79,6 @@ without images.
   with `parent`), `none fits`.
 - **Frame colours** (James, 2026-12-03): each frame or version has one colour on the view border, chip and the
   options that pick it; set `choices[i].frame` = the frame's label on every `approve_images` choice that picks a frame.
-- **Comparing registrations of two sections** (current vs old, stos versions): `approve_images` with
-  `frames[i].layers` = [{image, role: a|b, label}]. The browser overlays the layers, each with its own contrast;
-  don't composite PNGs yourself (James, q001060).
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
 - **Which tiles a section keeps**: `prune` (James, 2026-12-02, q000232: a prune question is its own type; payload and
   answer in the mosaic skill).
@@ -93,6 +90,10 @@ without images.
   tile ids) so the page knows which side holds several tiles.
 - **Register a section pair** (`.stos`): a `task` with `pyre`, or a section-pair `image_overlap` with rotation and
   scale; both in [repair-section-registration](../repair-section-registration/SKILL.md).
+- **Compare images that James must window himself** (registration versions over a fixed neighbour, before/after):
+  `approve_images` frames with `layers` [{image, role a|b, label}], drawn in the browser, each layer with its own
+  contrast window (agent-hub 32e33b2). Never pre-composited colour frames: he can't adjust each layer's contrast
+  (q001060).
 
 ## What the answers mean
 
@@ -162,8 +163,9 @@ without images.
    - From build2 (can't reach the container):
      1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
      2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
-        or `<batch>.error.txt`. If rogue1 doesn't answer, ask Agent Hub RC by SendMessage (it answers in
-        about a minute); don't re-submit.
+        or `<batch>.error.txt`. If rogue1 doesn't answer (2026-12-07: unreachable from outside while James's Pitt VPN
+        was on), ask Agent Hub RC by SendMessage for the question id; don't re-submit. Don't wait on it: the answer
+        watcher still messages the owner session.
 3. Answers:
    - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
      verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
