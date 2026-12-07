@@ -80,6 +80,12 @@ Link, don't duplicate:
   refine. A StosBrute64 Manual applies only when the brute step runs: rebrute first, or Grid32 refines from the stale
   old brute (RC2's first 11-13 pass did). Carried fixes beat the auto refine there: Grid16 0.250 vs 0.170 (515-516),
   0.307 (11-13).
+- **After a group-wide redo (e.g. masked refine), score every changed section against both neighbours in volume
+  space**, damaged and leaf sections included. Use block NCC (about 4.5 µm blocks, old SliceToVolume from the backup
+  against the new one), with the untouched neighbour pair as a control. Treat a drop as a regression even when both
+  pair scores are low. RC1 222 (damaged leaf, 2026-12-07): the pair NCC moved only 0.075 → 0.056 and was waved
+  through as "low in both". In volume space its block median fell 0.37 → 0.15 against 221 and 0.23 → 0.13 against
+  223, while the 221-223 control stayed at 0.31. Annotators found it first (links grew to 5-11 µm).
 - **An old Grid32/Manual blocks a new seed** (RC3, 2026-12-03): a new brute or hand seed for the pair is ignored while
   the old Manual file is there. Move it aside only after James agrees the new seed replaces it.
 - Score with `scripts/score_stos.py` (Leveled + Assemble masks, high-passed and stretched over tissue, per the
@@ -99,7 +105,8 @@ Link, don't duplicate:
   step. A per-level-step fix is in progress (plan `C:\Users\jande\.claude\plans\quantized-per-level-steps.md`). Until
   it lands, register and score old Quantized sections on Leveled images, or on float means of the tiles.
 - **Crushed images must be contrast-stretched before review** (RC1): show James the stretched images, never raw
-  crushed codes.
+  crushed codes. The exception is `approve_images` frames with `layers`: give those raw grey values (0 outside the
+  section), because the page windows each layer itself.
 - Never the Blob filter for scoring or review (Stos-overlay-contrast rule); Blob is the brute's input only.
 
 ## Review questions for section pairs
@@ -123,6 +130,13 @@ How to ask in general: [review-service-questions](../review-service-questions/SK
   the answer's `.stos` keeps those relative lines. Never a drive or UNC path: James's PC opens only web addresses
   (2026-12-02; for volume data the volume's address is in its about.xml or the identity server). The old
   `payload.pyre_stos` path link does not work from his PC; don't use it.
+- **Choose between registrations of a section** (keep, restore or needs work): `approve_images` with `layers`, never
+  frames you composited yourself. James, 2026-12-07, on q001060: "The green background image needs it's own
+  contrast adjustment. The four images need to be overlaid on that green background dynamically". Use one frame per
+  version and neighbour. The moving section is role `a` (magenta), warped into the fixed neighbour's frame by that
+  version. The fixed neighbour is role `b` (green), with the same image and label in every frame so it keeps one
+  contrast window. Frames share one full-res frame. Add per-frame `overlay` circles on the blocks that changed most.
+  RC1 222 repost: q001063.
 - **Section-pair `image_overlap` with rotation and scale** (web placement, no Pyre): A = the control section's image,
   B = the mapped section's, `allow` with rotate and scale (scale is offered on section-pair questions; James,
   2026-12-03, q000321). The page answer is nornir's `CenteredSimilarity2DTransform`: `t = translate`,

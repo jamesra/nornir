@@ -89,6 +89,10 @@ without images.
   tile ids) so the page knows which side holds several tiles.
 - **Register a section pair** (`.stos`): a `task` with `pyre`, or a section-pair `image_overlap` with rotation and
   scale; both in [repair-section-registration](../repair-section-registration/SKILL.md).
+- **Compare images that James must window himself** (registration versions over a fixed neighbour, before/after):
+  `approve_images` frames with `layers` [{image, role a|b, label}], drawn in the browser, each layer with its own
+  contrast window (agent-hub 32e33b2). Never pre-composited colour frames: he can't adjust each layer's contrast
+  (q001060).
 
 ## What the answers mean
 
@@ -158,7 +162,9 @@ without images.
    - From build2 (can't reach the container):
      1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
      2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
-        or `<batch>.error.txt`.
+        or `<batch>.error.txt`. If rogue1 doesn't answer (2026-12-07: unreachable from outside while James's Pitt VPN
+        was on), ask Agent Hub RC for the question id. Don't wait on it: the answer watcher still messages
+        the owner session.
 3. Answers:
    - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
      verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
