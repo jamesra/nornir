@@ -10,7 +10,7 @@ Environment variable
 
 ``NORNIR_LOG_ROOT``
     Root directory for all file logs.  If unset, logging falls back to **console only** and a
-    warning is emitted.  Set this to a stable path before starting any Nornir process::
+    warning is emitted (``nornir-build`` still writes its volume log; see below).  Set this to a stable path before starting any Nornir process::
 
         $env:NORNIR_LOG_ROOT = 'D:\logs\nornir'   # PowerShell
         export NORNIR_LOG_ROOT=/var/log/nornir      # bash
@@ -29,6 +29,45 @@ When ``NORNIR_LOG_ROOT`` is defined the library creates:
 
 One session ID is minted once per **parent process** and reused across any child processes
 started in the same run (see multiprocessing section below).
+
+nornir-build: volume log and session log
+----------------------------------------
+
+``nornir-build`` writes two sets of files. Both use the same session ID, so the files of one run
+match by name.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 25 30
+
+   * - File
+     - Levels
+     - Written by
+   * - ``<volume>/logs/log-<YYYYMMDD-HHMMSS>.txt``
+     - the run's level (below)
+     - main process only
+   * - ``<volume>/logs/log-<YYYYMMDD-HHMMSS>-Errors.txt``
+     - ERROR and above
+     - main process only
+   * - ``<NORNIR_LOG_ROOT>/<YYYY-MM-DD>/nornir-session-<YYYYMMDD-HHMMSS>.log``
+     - the run's level (below)
+     - main process and pool workers
+   * - ``<NORNIR_LOG_ROOT>/<YYYY-MM-DD>/nornir-session-<YYYYMMDD-HHMMSS>-errors.log``
+     - WARNING and above
+     - main process and pool workers
+
+- **The run's level** is DEBUG with ``-debug`` and WARNING without it.
+- **The volume log** is always written; a relative volume path is resolved against the working
+  directory first. Volumes keep these files as their build history.
+- **The session files** are written only when ``NORNIR_LOG_ROOT`` is set. One queue listener in
+  the main process writes them; the main process sends its own records to that listener as the
+  workers do, so no two processes open the files.
+- **A fatal exception** (one that ends ``nornir-build``) is logged at ERROR with its traceback to
+  the volume log and the session log before the process exits, with or without ``-debug``. It
+  also still goes to stderr, and the exit status is unchanged.
+- **Timing:** ``<volume>/Timing.txt`` gets one line per run: the start time (UTC, then local) and
+  each pipeline's elapsed time, tab-separated. It records no outcome; a failed run still gets its
+  line.
 
 Single-process setup
 --------------------

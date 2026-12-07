@@ -25,7 +25,16 @@ Container stdout and stderr go to Docker's log (``logs`` above). Files that must
 
 * ``nornir-build``: ``Logs/nornir-build`` is mounted at ``/var/log/nornir`` and
   ``NORNIR_LOG_ROOT=/var/log/nornir``, so every ``nornir-build`` session writes its unified log
-  there (``nornir_shared.misc.SetupLogging``; see :doc:`../development/logging`).
+  there (``nornir_shared.misc.SetupLogging``; see :doc:`../development/logging`):
+
+  - ``/var/log/nornir/<YYYY-MM-DD>/nornir-session-<YYYYMMDD-HHMMSS>.log``: the main process and
+    its pool workers, at DEBUG with ``-debug``, otherwise WARNING and above.
+  - ``.../nornir-session-<YYYYMMDD-HHMMSS>-errors.log`` next to it: WARNING and above.
+
+  Each run also writes the volume's own log, main process only:
+  ``<volume>/logs/log-<YYYYMMDD-HHMMSS>.txt`` (same level as the session log) and
+  ``<volume>/logs/log-<YYYYMMDD-HHMMSS>-Errors.txt`` (ERROR and above). A run that stops on an
+  exception logs the traceback at ERROR to both logs, as well as to stderr.
 * Viking stacks: whatever their compose file mounts from ``STACK_LOGS_DIR``.
 
 Read them on the host (``less /srv/docker/Logs/nornir-build/...``) or through VS Code
