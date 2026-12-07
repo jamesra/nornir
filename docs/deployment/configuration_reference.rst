@@ -546,6 +546,26 @@ except where a row says it raises.
      - ``nornir-build`` creates the directory if needed and points ``TEMP``, ``TMP`` and ``TMPDIR``
        at it before a pipeline (or a ``--then`` chain) starts. ``nornir_imageregistration.temporaryfiles.gettempdir``
        returns it, and caches the first answer for the process.
+   * - ``NORNIR_COMPUTATIONAL_LIBRARY``
+     - ``nornir-imageregistration/nornir_imageregistration/computational_lib.py`` (module level, at
+       import; ``_verify_default_cupy``); written by ``nornir-buildmanager/nornir_buildmanager/build.py``
+       ``init_computational_library`` and by ``SetActiveComputationLib``
+     - Unset: CuPy when it imports and a CUDA device answers (``cudaGetDeviceCount`` > 0, asked once on
+       the first backend query), else NumPy with one warning. ``numpy`` or ``cupy`` (case and spaces
+       ignored); other text counts as unset.
+     - Backend of a process until ``SetActiveComputationLib`` picks one. ``cupy`` is an explicit request
+       and skips the device check, so a missing device fails on first use (``cupy`` without the CuPy
+       package still gives NumPy). Multiprocessing children always start on NumPy. ``nornir-build``
+       overwrites the variable from ``-computational_library`` (default ``detect``: ``cupy`` only when
+       ``HasCudaDevice`` answers, else ``numpy``), and ``SetActiveComputationLib`` rewrites it to the
+       backend in effect (``numpy`` after a failed CuPy runtime probe). Under ``nornir-build`` use the
+       flag; the variable applies to Pyre, scripts and tests.
+   * - ``NORNIR_COMPUTATIONAL_LIBRARY_REQUESTED``
+     - Written by ``nornir-buildmanager/nornir_buildmanager/build.py`` ``init_computational_library``;
+       no package code reads it
+     - Set by ``nornir-build``; do not set by hand. ``numpy`` or ``cupy``.
+     - The backend ``nornir-build`` asked for after resolving ``detect``. A run whose CuPy probe failed
+       shows ``cupy`` here and ``numpy`` in ``NORNIR_COMPUTATIONAL_LIBRARY``.
    * - ``NORNIR_RUN_ID``
      - ``nornir-shared/nornir_shared/mqtt_config.py`` ``get_or_create_run_id``
      - Unset or blank: ``<NORNIR_LOG_SESSION_ID or timestamp>-<8 hex digits>``, exported back into the
@@ -558,11 +578,42 @@ except where a row says it raises.
      - ``0``. Basic flag (true: ``1``, ``true``, ``yes``; anything else is false).
      - ``1`` also publishes the messages to the old flat ``nornir/log/*`` topics in addition to the
        run-scoped topics.
+   * - ``NORNIR_MQTT_BIND``
+     - ``nornir-shared/nornir_shared/mqtt_config.py`` ``MQTT_BIND_HOST`` (read at import)
+     - ``127.0.0.1``. A host address.
+     - Address a mosquitto broker started by Nornir listens on (``start_mosquitto_broker`` when no broker
+       answers). Clients connect to ``NORNIR_MQTT_HOST``. Not the dashboard stack's
+       ``NORNIR_MQTT_BIND_HOST``.
    * - ``NORNIR_KEEP_PROCESS_POOLS``
      - ``nornir-pools/nornir_pools/__init__.py`` ``_keep_process_pools``
      - Unset (false). ``1``, ``true``, ``yes``, ``on``.
      - ``CloseProcessPools`` waits for the tasks but does not shut the process pools down. A debugging
        aid: pipelines already keep process pools across stages through ``ReleaseStagePools``.
+   * - ``NORNIR_POOL_BLAS_THREADS``
+     - ``nornir-pools/nornir_pools/__init__.py`` ``blas_threads_per_worker``
+     - Unset: ``ceil(cores / workers)``. A positive integer (minimum 1); a non-integer keeps the default.
+     - BLAS/OpenMP threads per process-pool worker (``threadpoolctl``, plus ``OMP_NUM_THREADS``,
+       ``OPENBLAS_NUM_THREADS``, ``MKL_NUM_THREADS`` for its children). Without a cap every worker
+       sized its BLAS pool to the whole machine.
+   * - ``NORNIR_POOL_DIAG``
+     - ``nornir-pools/nornir_pools/__init__.py`` ``_pool_diag_enabled``
+     - Unset (off). ``1``, ``true``, ``yes``, ``on``.
+     - Logs pool name, kind and active task count on each lifecycle call; see :doc:`../performance/pools`.
+   * - ``NORNIR_POOL_SHUTDOWN_TIMEOUT``
+     - ``nornir-pools/nornir_pools/multiprocessthreadpool.py`` ``_shutdown_timeout``
+     - Unset, ``0`` or negative: wait forever. Seconds (a float); a non-number logs an error and waits
+       forever.
+     - How long a pool's shutdown waits for its tasks before terminating the workers.
+       ``ClosePools(timeout=)`` sets it for the duration of the call.
+   * - ``NORNIR_POOL_EXIT_TIMEOUT``
+     - same file, ``_exit_timeout``
+     - ``60``. Seconds (a float, clamped to 0 or more); a non-number keeps ``60``.
+     - How long shutdown waits for idle workers to exit after every task finished.
+   * - ``NORNIR_POOL_WORKER``
+     - Written by ``nornir-imageregistration/nornir_imageregistration/computational_lib.py``
+       ``ConfigureForkPoolWorker``; only tests read it
+     - Set by Nornir in each pool worker (``1``); do not set by hand.
+     - Marks a process-pool worker, which runs NumPy whatever ``NORNIR_COMPUTATIONAL_LIBRARY`` says.
    * - ``NORNIR_MEMMAP_POOL_DIR``
      - ``nornir-imageregistration/nornir_imageregistration/core/_core.py`` ``_memmap_pool_file``
      - Unset: ``TESTOUTPUTPATH``, else the operating system temp directory. A directory path (created if
@@ -574,6 +625,50 @@ except where a row says it raises.
        ``use_legacy_iterate_fetch``
      - Unset (optimised fetch). ``1``, ``true``, ``yes``.
      - Turns the optimised fetch used by pipeline ``Iterate`` filters off.
+   * - ``NORNIR_LOG_PIPELINE_PROGRESS``
+     - ``nornir-buildmanager/nornir_buildmanager/pipelinemanager.py`` ``_should_log_pipeline_progress``
+     - Unset (off). Flag.
+     - Logs the per-iterate pipeline dumps (``Iterate: Mapping``, ``MappingNodeObj = ...``), like
+       ``nornir-build -verbose``. Independent of ``-debug``.
+   * - ``NORNIR_METADATA_SAVE_INTERVAL_S``
+     - ``nornir-buildmanager/nornir_buildmanager/volumemanager/save_throttle.py``
+       ``save_interval_seconds``
+     - ``30``. Seconds (a float); ``0`` saves every time; negative or unparsable text keeps ``30``.
+     - Checkpoint interval for containers a stage marks with ``throttle_saves`` (grid refine's
+       StosGroups): their ``VolumeData.xml`` is saved at most once per interval and when an
+       ``Iterate`` ends or the pipeline exits. A killed process loses at most one interval of
+       metadata; the next run redoes that work.
+   * - ``NORNIR_VOLUME_METADATA_SHADOW_SQLITE``
+     - ``nornir-buildmanager/nornir_buildmanager/metadata/feature_flags.py`` ``shadow_sqlite_enabled``
+     - On when unset. Flag; a false value turns it off.
+     - Every ``VolumeData.xml`` container save also updates ``VolumeData.db`` at the volume root. XML
+       stays the source of truth. See ``nornir-buildmanager/README.md``.
+   * - ``NORNIR_VOLUME_METADATA_SHADOW_VERIFY``
+     - same file, ``shadow_verify_enabled``
+     - Unset (off). Flag.
+     - Reloads each shadow write from SQLite and compares it with the saved XML; a mismatch is a
+       warning. Costs about a quarter of a Grid32 refine pair; tests and port checks turn it on.
+   * - ``NORNIR_VOLUME_METADATA_READ_SQLITE``
+     - same file, ``read_sqlite_enabled``
+     - Unset (off). Flag.
+     - Container loads build their tree from ``VolumeData.db`` when its rows match the parsed
+       ``VolumeData.xml``; any difference falls back to the XML with a warning.
+   * - ``NORNIR_MTIME_SKEW_TOLERANCE_SEC``
+     - ``nornir-shared/nornir_shared/files.py`` ``mtime_skew_tolerance_ns``
+     - ``2.0``. Seconds (a float); negative clamps to 0; unparsable or infinite text keeps ``2.0``.
+     - Deadband for freshness checks that compare mtimes (import caches, segmentation-training
+       exports). An SMB server stamps mtime when the writeback arrives, so a correct output can look
+       slightly older than its input.
+   * - ``NORNIR_IMPORT_STAGE``
+     - ``nornir-buildmanager/nornir_buildmanager/importers/source_staging.py`` ``staging_enabled``
+     - On when unset. Flag; a false value turns it off.
+     - ``ImportMRC`` copies the next section MRC files from a network share to local disk while the
+       current one imports, and reads pixels from the copy. Skipped when the source is already on the
+       staging filesystem or free space is short.
+   * - ``NORNIR_IMPORT_STAGE_DIR``
+     - same file, ``default_stage_dir``
+     - Unset or blank: ``nornir_import_stage`` in the system temp directory. A directory path.
+     - Where staged copies go. Holds at most the current file plus two prefetched ones.
    * - ``NORNIR_GUI_PLOTS``
      - ``nornir-buildmanager/nornir_buildmanager/build.py`` (module level, at import)
      - Unset: matplotlib uses the ``Agg`` backend. ``1``, ``true``, ``yes``, ``on``.
@@ -581,6 +676,11 @@ except where a row says it raises.
        session is headless: ``NORNIR_HEADLESS`` true, or no ``DISPLAY`` off Windows
        (``nornir-shared/nornir_shared/headless.py``). Builds use ``Agg`` because plotting from a worker
        thread crashed under ``QtAgg``.
+   * - ``NORNIR_SKIP_MOSAIC_PLOTS``
+     - ``nornir-buildmanager/nornir_buildmanager/operations/diagnostics.py`` ``PlotMosaicOverlaps``
+     - Unset (off). Flag.
+     - Always skips the tile-overlap SVG of a mosaic layout, including the one
+       ``GenerateMosaicLayoutSVG`` asks for. Headless sessions already skip it for Mosaic builds.
    * - ``NORNIR_GPU_CONTRAST_BATCH_MB``
      - ``nornir-imageregistration/nornir_imageregistration/core/_core.py``
        ``_DEFAULT_GPU_BATCH_MB`` (read at import)
@@ -597,6 +697,22 @@ except where a row says it raises.
      - Host memory for decoded source tiles ahead of the GPU in ``ConvertImagesInDictGpuPyramid``
        (the default when the caller gives no batch size). Lowering it lowers memory use and slows
        NAS-bound sections.
+   * - ``NORNIR_PYRAMID_IN_MEMORY``
+     - ``nornir-buildmanager/nornir_buildmanager/operations/tile.py`` ``pyramid_memory_budget_bytes``
+     - On when unset. ``0``, ``false``, ``no``, ``off`` turn it off.
+     - Builds the next pyramid level in RAM, skipping the local temp directory, when its estimated
+       encoded tiles fit the budget below. Off also when ``psutil`` is missing.
+   * - ``NORNIR_PYRAMID_MEMORY_FRACTION``
+     - same file, same function
+     - ``0.25``. A float, clamped to 0..1; unparsable text keeps ``0.25``.
+     - Fraction of the currently available RAM one pyramid level may hold (0.25 lets four concurrent
+       builds share the machine).
+   * - ``NORNIR_TILESET_MAX_IN_FLIGHT``
+     - same file, ``_tileset_max_in_flight_tasks``
+     - Four per logical processor. A positive integer; anything else logs a warning and keeps the
+       default.
+     - Cap on queued ImageMagick tileset tasks (each a ``magick montage | magick convert`` pipeline),
+       so a wide section does not queue thousands of subprocesses.
    * - ``NORNIR_ASSEMBLE_DISTANCE_WARP_ORDER``
      - ``nornir-imageregistration/nornir_imageregistration/assemble.py``
        ``_assemble_distance_warp_order``
@@ -605,6 +721,59 @@ except where a row says it raises.
        (any other text raises ``ValueError``).
      - Spline order for the distance plane that decides which tile wins an overlap in ``assemble``. The
        image warp is unchanged; ``0`` or ``1`` can move a seam winner by 1 grey level.
+   * - ``NORNIR_ASSEMBLE_SERIAL_GPU``
+     - ``nornir-imageregistration/nornir_imageregistration/mosaic_tileset.py``
+       ``_assemble_serial_gpu_enabled``
+     - Unset (off). Flag.
+     - On CuPy, assembles with serial ``TilesToImage`` instead of ``TilesToImageThreaded`` (which
+       overlaps per-tile CPU inverse-transform work while GPU warps stay serialized).
+   * - ``NORNIR_ASSEMBLE_PREFETCH``
+     - ``nornir-imageregistration/nornir_imageregistration/assemble_tiles.py``
+       ``_assemble_prefetch_enabled``
+     - Unset: on under CuPy, off under NumPy. Basic flag.
+     - ``TilesToImage`` loads upcoming tile images on a thread pool.
+   * - ``NORNIR_ASSEMBLE_GRID_EXTRAPOLATE``
+     - same file, ``_assemble_grid_extrapolate``
+     - Unset (off). Basic flag.
+     - Tile warps in assemble request RBF extrapolation outside the grid mesh. Off because edge
+       tiles needing it are rare and it is costly.
+   * - ``NORNIR_ASSEMBLE_INVERSE_SCIPY``
+     - ``nornir-imageregistration/nornir_imageregistration/transforms/gridtransform.py``
+       ``_assemble_inverse_use_scipy``
+     - Unset (off: CuPy ``LinearNDInterpolator``). Basic flag.
+     - On CuPy, builds grid inverse interpolators with SciPy Qhull on the host. The CuPy default
+       differs from SciPy by up to 1 grey level on 8-bit tiles; degenerate meshes use SciPy either way.
+   * - ``NORNIR_MAX_ASSEMBLE_BUFFER_BYTES``
+     - ``nornir-imageregistration/nornir_imageregistration/assemble.py`` ``_max_assemble_buffer_bytes``
+     - Unset or blank: 16 GiB (``17179869184``). An integer number of bytes; a non-integer raises
+       ``ValueError`` when an image is assembled.
+     - Ceiling on one assemble output canvas (image plus its float16 distance buffer). A larger request
+       raises ``ValueError``: it usually means an exploded mosaic transform.
+   * - ``NORNIR_OVERLAP_MASK_CACHE_MB``
+     - ``nornir-imageregistration/nornir_imageregistration/overlapmasking.py`` ``_cache_budget_bytes``
+     - ``256``. Megabytes (a float, clamped to 0 or more); unparsable text keeps the default.
+     - LRU budget for overlap masks cached on the GPU (``GetOverlapMaskOnDevice``); ``0`` disables the
+       cache.
+   * - ``NORNIR_OVERLAP_MASK_HOST_CACHE_MB``
+     - same file, same function
+     - ``512``. As above.
+     - LRU budget for overlap masks cached in host memory (``GetOverlapMask``).
+   * - ``NORNIR_CUVS_NN_MIN_POINTS``
+     - ``nornir-imageregistration/nornir_imageregistration/nearest_neighbor.py`` ``cuvs_nn_min_points``
+     - ``4096``. An integer (minimum 1); a non-integer keeps the default.
+     - Point count from which nearest-neighbour search uses cuVS brute force instead of SciPy
+       ``cKDTree`` (CuPy with cuVS only); see :doc:`../performance/gpu`.
+   * - ``NORNIR_STOS_BRUTE_COARSE_GRID_DIM``
+     - ``nornir-imageregistration/nornir_imageregistration/stos_brute.py`` ``_coarse_grid_settings``
+     - Unset, ``0`` or negative: off. An integer number of pixels; a non-integer logs a warning and
+       leaves it off.
+     - Opt-in two-stage StosBrute scale search: score the whole angle x scale grid on images decimated
+       to this largest dimension, then rescore the best few at full size. Changes registration output.
+   * - ``NORNIR_STOS_BRUTE_COARSE_GRID_TOPK``
+     - same file, same function
+     - ``3``. An integer (minimum 1); a non-integer logs a warning and keeps ``3``.
+     - How many coarse-grid winners are rescored at full size. Read only when
+       ``NORNIR_STOS_BRUTE_COARSE_GRID_DIM`` is on.
    * - ``NORNIR_PHASE_PROFILE_LOG``
      - ``nornir-shared/nornir_shared/profiling.py`` ``_default_log_path``;
        ``nornir-pyre/pyre/phase_profile.py`` ``ensure_configured``
@@ -614,6 +783,20 @@ except where a row says it raises.
        ``NORNIR_LOG_ROOT`` is set. In Pyre, ``0``, ``false``, ``no``, ``off`` turn profiling off.
      - Where the NDJSON phase timings are written. ``NORNIR_PHASE_PROFILE_PSTATS`` is the matching
        cProfile output, and ``NORNIR_PHASE_PROFILE_JOBS=0`` turns Pyre's per-job profiling off.
+   * - ``NORNIR_PHASE_PROFILE_SESSION``, ``NORNIR_PHASE_PROFILE_RUN_ID``
+     - ``nornir-shared/nornir_shared/profiling.py`` ``PhaseProfiler.__init__``
+     - Unset or blank: ``nornir`` and ``default``. Any text.
+     - The ``sessionId`` and ``runId`` fields of each phase-profile record when the caller passes none.
+   * - ``NORNIR_PROFILE``
+     - ``nornir-pools/nornir_pools/multiprocessthreadpool.py`` ``NonDaemonPool``;
+       ``nornir-imageregistration/nornir_imageregistration/phasecorrelation.py`` and ``stos_brute.py``
+       (``__main__`` only)
+     - Unset: off. In ``nornir_pools`` any value turns it on and names the output directory (created;
+       an unusable path falls back to a new temp directory). The two ``__main__`` profilers need a
+       flag true value.
+     - Pool workers write cProfile stats per pool, merged at exit; see :doc:`../performance/profiling`.
+       ``python -m nornir_imageregistration.phasecorrelation`` (or ``.stos_brute``) runs the legacy
+       fixture profiler only when it is set.
 
 Refine-grid variables are read by
 ``RefineRuntimeConfig.from_env`` in
@@ -646,6 +829,29 @@ between passes is picked up.
      - On when unset. ``0``, ``false``, ``off``, ``no`` turn it off.
      - Decodes the next STOS pair's images on background threads while the current pair refines
        (``refine_shared/image_prefetch.py``).
+   * - ``NORNIR_REFINE_GPU_TRANSFORM``
+     - On when unset. Flag; any false value turns it off.
+     - Under CuPy, mosaic prewarp and STOS exact-ROI sampling map coordinates through the mesh on the
+       device (cupyx ``LinearNDInterpolator``); not bit-identical to SciPy's host lookup. Off keeps the
+       host transform.
+   * - ``NORNIR_REFINE_PREWARP_MODE``
+     - Unset or blank: process pool, cross-pass prewarp cache on NumPy only. Text containing any of
+       ``serial``, ``thread``, ``cache``, ``singlewarp``.
+     - Mosaic prewarp dispatch and caching. ``serial`` uses the serial pool (and wins over
+       ``thread``); ``thread`` the shared thread pool; ``cache`` allows the cross-pass prewarp cache
+       under CuPy; ``singlewarp`` derives coverage from the warp itself instead of warping a second
+       ones-image.
+   * - ``NORNIR_DISABLE_PREWARP_CACHE``
+     - Unset (off). Flag.
+     - Turns the cross-pass prewarp cache off on both backends.
+   * - ``NORNIR_REFINE_TILE_PARALLEL``
+     - Unset (off). Flag.
+     - Measures mosaic tiles' vertices on the shared thread pool instead of serially; results are
+       combined in tile order, so output is unchanged.
+   * - ``NORNIR_REFINE_LEGACY_MATCH``
+     - On when unset. Flag; any false value turns it off.
+     - Mosaic refine measures vertices with the ir-refine-grid estimator (``legacy_cell_match``); off
+       restores the single-peak estimator.
    * - ``NORNIR_REFINE_PASS_DIAGNOSTICS``
      - Off when unset. Flag; true values ``1``, ``true``, ``yes``, ``on``.
      - Writes ``refine_pass<NN>_diagnostics.npz`` and ``.csv`` (per-cell role and ZNCC) for each pass, without
@@ -671,6 +877,10 @@ between passes is picked up.
      - ``0.001``. A float, clamped to 0 or more; unparsable text keeps the default.
      - Minimum intensity standard deviation of a cell's source ROI. Below it the cell is skipped and
        rejected as ``LOW_CONTENT``.
+   * - ``NORNIR_REFINE_SHARP_WARPS``
+     - On when unset. Flag; any false value turns it off.
+     - Tags discontinuity cells and relaxes their travel limit (the two rows below); off tags none
+       (``refine_shared/discontinuity.py``).
    * - ``NORNIR_REFINE_DISCONTINUITY_K``
      - ``1.5``. A float, clamped to 0.1 or more; unparsable text keeps the default.
      - Multiplier of ``max_travel`` for how far a cell's raw peak may disagree with its neighbour median
@@ -679,9 +889,51 @@ between passes is picked up.
      - ``2.5``. A float, clamped to 1.0 or more; unparsable text keeps the default.
      - How much larger a travel the stable discontinuity cells are allowed
        (``refine_shared/discontinuity.py`` ``discontinuity_travel_relax``).
+   * - ``NORNIR_REFINE_FINALIZE_LEGACY``
+     - Unset (off). Flag.
+     - Restores the older distance-primary finalize gate with a 2% weight floor
+       (``refine_shared/finalize.py`` ``use_legacy_finalize_gate``).
+   * - ``NORNIR_REFINE_FINALIZED_RECHECK_MODE``
+     - ``all``. ``all``, ``shadow``, ``local``; other text gives ``all``.
+     - Which finalized cells are re-registered each pass. ``all``: every one. ``local`` and ``shadow``
+       skip cells whose scoring inputs are unchanged since a successful recheck; ``local`` also skips
+       cells whose local mesh moved no more than 0.2 x the finalize stability epsilon, and ``shadow``
+       only logs those (``refine_shared/finalized_recheck.py``).
+   * - ``NORNIR_LOG_GPU_MEM``
+     - Unset (off). Flag.
+     - Logs the CuPy memory pool's used and total bytes at the start of mosaic refine and around each
+       pass's prewarp and release (``local_distortion_correction.py`` ``_log_refinement_gpu_memory``,
+       read on every call).
 
 ``NORNIR_REFINE_PHASE_TIMING=1`` (per-pass phase buckets) is described in
 :doc:`../performance/profiling`.
+
+``NORNIR_REFINE_TRUSTED_MESH`` is set by the refine A/B runner
+(``refine_assessment/ab_runner.py``) but no refine code reads it.
+
+Test harness variables are read only by pytest code, never by a build:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 28 48
+
+   * - Variable
+     - Read in
+     - Default and effect
+   * - ``NORNIR_ALLOW_LEAKED_WORKERS``
+     - ``nornir-imageregistration/conftest.py`` ``pytest_sessionfinish``
+     - Unset, blank or ``0``: a session that leaves pool worker processes behind fails, and the
+       survivors are killed. Any other value skips that check entirely (nothing is reported or killed).
+   * - ``NORNIR_REQUIRE_GRID_REFINE_INPUT_SECTION``
+     - ``nornir-imageregistration/tests/grid_seam_metrics.py``
+       ``require_grid_refine_input_section_fixture``
+     - Unset: tests needing the grid refine input section skip when it is missing. ``1``, ``true``,
+       ``yes``: they fail instead.
+   * - ``NORNIR_VOLUME_METADATA_TIMINGS_VOLUME_PATH``
+     - ``nornir-buildmanager/tests/test_metadata_sqlite_read_timings.py`` (through
+       ``metadata/feature_flags.py`` ``timings_volume_path``)
+     - Unset: the test copies its PMG fixture volume. A volume root: the timings run on that volume
+       in place and rebuild its ``VolumeData.db`` (skipped if it has no ``VolumeData.xml``). See ``nornir-buildmanager/README.md``.
 
 Deprecated names
 ----------------
@@ -711,6 +963,9 @@ Deprecated names
    * - ``Builds/nornir-cursor-worker/.env.cursor-worker``, ``nornir-docker/.env.cursor-worker``
      - ``Run/nornir-cursor-worker/nornir-cursor-worker.run.env``
      - yes, as fallbacks
+   * - ``NORNIR_TILE_TWO_STAGE_SAVE=0``
+     - none: ``AssembleTilesetNumpy`` always saves in two stages
+     - no; a false value logs a warning
    * - ``Initialize-NornirBuildAppliance.ps1 -MonorepoRoot``
      - connectomes-deploy ``Initialize-DockerHost.ps1 -Role compute -NornirRepoRoot`` (``-RepoRoot``
        is still accepted as an alias)
