@@ -101,7 +101,7 @@ Pass `--gpus all` on every run (or use compose `deploy` reservations) to see GPU
 3. `submodule-sync.sh`: by default init missing submodules only (preserves host checkout branches) and warn on `+` in `git submodule status` (submodule ahead of the umbrella pointer). `NORNIR_SUBMODULE_UPDATE=1` runs full `git submodule update --init --recursive` after pointer bumps.
 4. `install-monorepo-editables.sh`: `pip install -e --no-deps` for `nornir-shared`, `nornir-pools`, `nornir-imageregistration`, `dm4`, `nornir-buildmanager` (`--no-deps` stops git sibling deps overwriting local editables).
 
-**`cursor-dev-clone` (`clone`):** clone when empty; when `.git` exists, fetch/checkout/pull to `NORNIR_CLONE_BRANCH`. `NORNIR_CLONE_REFRESH=1` wipes `/workspace` before clone (parity with cursor worker). Then full submodule update and the same editable installs.
+**`cursor-dev-clone` (`clone`):** clone when empty; when `.git` exists, fetch/checkout/pull to `NORNIR_CLONE_BRANCH`. `NORNIR_CLONE_REFRESH=1` wipes `/workspace` before clone (parity with cursor worker), deleting unpushed commits: see "Rescue unpushed commits from the clone volume". Then full submodule update and the same editable installs.
 
 **Dev Containers:** `postAttachCommand` in `.devcontainer/*/devcontainer.json` reruns the editable install on attach (persistent containers skip entry). Reattach does **not** update submodules.
 
@@ -125,7 +125,24 @@ After entry, run `pytest` from `/workspace`; the headless stack is preinstalled.
 
 ## Git commit and push
 
-The image includes git. For push, mount the SSH agent or `~/.ssh` read-only, or use HTTPS with a credential helper / PAT (never bake secrets into the image). Set `user.name` / `user.email` in the container or repo-local config before committing.
+The container commits; the host pushes. Keep no push credentials in the container: no SSH keys or agent, no PAT, no credential helper (policy: [nornir-commit-push](../nornir-commit-push/SKILL.md), step 4). Commit in the container, then push from the host or ask the dispatcher to. Set `user.name` / `user.email` in the container or repo-local config before committing.
+
+`GITHUB_TOKEN` / `GH_TOKEN` in `nornir-docker/.env` is only for **fetching** private repos (clone, fetch, pull, submodule update in the entry scripts). `submodule-sync.sh` hands it to each of those git commands through `GIT_CONFIG_*` environment variables; it is never written to a git config file. Older images wrote it to `/root/.gitconfig` as a `url.https://x-access-token:...` rewrite; the entry script removes that on the next start. Use a read-only token.
+
+**Line endings (cursor-dev):** on a Windows checkout bind-mounted by Docker Desktop (`/workspace` is a `9p` `drvfs` mount), `cursor-dev-entry.sh` sets `git config --system core.autocrlf true`, the same as Git for Windows on the host, so CRLF files do not show as modified. The clone volume and Linux checkouts are not changed. Git LFS is not in the image, so LFS files (for example `docs/_static/downloads/*.exe`) still show as modified in the container.
+
+### Rescue unpushed commits from the clone volume
+
+**cursor-dev-clone** commits live only in the `nornir-docker_cursor-dev-work` volume until pushed. `NORNIR_CLONE_REFRESH=1` deletes `/workspace`, and every commit on no remote with it. When the entry script stops with "git pull --ff-only ... failed", it prints the count of such commits (umbrella and submodules); get them out before refreshing. From the host (the container may be stopped), with `<out>` an empty host folder:
+
+```bash
+docker run --rm --entrypoint bash -v nornir-docker_cursor-dev-work:/workspace:ro -v <out>:/out nornir:dev-cursor-base -c '
+  git config --global safe.directory "*"
+  cd /workspace && git bundle create /out/umbrella.bundle HEAD --branches --not --remotes
+  git submodule foreach --quiet --recursive "git bundle create /out/\$(echo \$sm_path | tr / _).bundle HEAD --branches --not --remotes || true"'
+```
+
+`git bundle` refuses an empty bundle; that message means the repo has nothing unpushed. On the host, per bundle: `git -C <repo> fetch <out>/<name>.bundle "refs/heads/*:refs/remotes/clone/*"`, then merge or cherry-pick from `clone/<branch>` and push per [nornir-commit-push](../nornir-commit-push/SKILL.md). Only then set `NORNIR_CLONE_REFRESH=1`.
 
 ## Quick verification checklist
 
@@ -134,7 +151,7 @@ The image includes git. For push, mount the SSH agent or `~/.ssh` read-only, or 
 - [ ] `docker compose ... run` includes `--gpus all` (or compose-level GPU) when GPU access is required
 - [ ] In container: `echo $TESTINPUTPATH` → `/nornir-testdata`, `echo $TESTOUTPUTPATH` → under `/tmp`, `echo $INPUT_NORNIR_DATA` → `/data`
 - [ ] `/workspace` contains the monorepo; `pip list` shows editable installs for Nornir packages
-- [ ] `git status` works; remote push tested with your chosen auth method
+- [ ] `git status` works and shows only real changes (no CRLF-only files); pushes happen from the host
 - [ ] `pytest` runs from `/workspace` for the packages you care about
 - [ ] With GPU: `import cupy` works and `cupy.arange(3)` runs without CUDA runtime errors
 
