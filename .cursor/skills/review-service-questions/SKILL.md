@@ -144,6 +144,9 @@ without images.
   (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
 - Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
   `owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
+- **Descriptions are Markdown** (James, 2026-12-07, q001104): lists as `- ` or `1. ` lines, blank lines between
+  paragraphs, `## Heading` for long text; prompts and option labels stay one inline line. Rule and example:
+  agent-hub README "Text format" (333b995).
 
 ## Procedure
 
