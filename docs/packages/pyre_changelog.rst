@@ -12,9 +12,20 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.17 — not yet released
+1.8.18 — not yet released
 -------------------------
 
+
+1.8.17 — 2026-12-07
+-------------------
+
+* **Fix: review mode works through review.codepharm.net.** Pyre now identifies itself to the review site, so **Open in Pyre** and **File → Submit to Review** no longer fail with a 403 error.
+<!-- 2026-12-07: Cloudflare blocked Python's default User-Agent (403/1010). nornir-pyre ba11d92 sends User-Agent Pyre/<version>; pyre.spec now bundles pyre's dist-info (copy_metadata) so the frozen app knows its version. -->
+* **New: colour-blind display for control points.** Turn on **Registration → Transform Settings → Point / Mesh → Colour-blind display** to draw control points white with a black outline (selected points black with a white outline) and mesh lines white. The usual yellow points look almost the same as the green target image to people with red-green colour blindness. Off by default; nothing changes unless you turn it on.
+<!-- 2026-12-07, Docs RC finding via colorblind_check.py on the pyre-correction screenshot: yellow ring vs green target, deutan 21.5 / protan 6.0 RGB distance (composited glyph). White ring: 200.7 / 255.2, tritan 132.5; black outline >= 238 on both channels. UISettings.colorblind_display, pyre/display_palette.py. -->
+* **Ctrl+Y redoes; Tab is in Help.** **Ctrl+Y** now redoes an undone step, as in most programs (**Ctrl+X** still works). **Help → Mouse and Keyboard Controls** now lists **Tab**, which cycles the view mode in the window.
+* **Fix: Composite pan could stick until the next Spacebar.** After a registration or grid settle, right-drag and **W/A/S/D** in the Composite window could stop moving the images until you registered again. Pan keeps working through that wait now.
+<!-- 2026-11-19, James: pan dead after long delay; Spacebar broke it loose. Alignment/relax called _clear_composite_display_cache while busy_point_ids still froze the display; paints then used source-space lookat as display. Keep the display lookat while freeze_composite_display_during_point_drag(). Guard: test_clear_cache_while_busy_keeps_display_lookat_so_pan_still_works. Committed 2026-12-05 (James, Dispatcher #127). -->
 
 1.8.16 — 2026-12-02
 -------------------
