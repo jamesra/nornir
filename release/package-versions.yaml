@@ -2,7 +2,9 @@
 # The active monorepo release id is the single line in the repository root VERSION file.
 # When you cut a release: bump ../VERSION, update versions below if any package changed, run:
 #   python release/verify_package_versions.py
-# Then tag: git tag v$(cat VERSION)  (e.g. v1.7.0)
+# Then commit and push, publish prod-<VERSION> / cupy-<VERSION> (docker-publish-ghcr skill) and
+# fast-forward master. Push no v* tag: a v* or pyre-* tag starts the separate Pyre installer
+# release. Steps: docs/development/release.rst.
 
 packages:
   nornir_shared:

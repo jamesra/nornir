@@ -193,12 +193,13 @@ checkouts and pointers to the latest **pushed** tips.
 ## Release mode
 
 [nornir-bump-version](../nornir-bump-version/SKILL.md) says which files change. Commit and push the
-package (steps 4-6), bump the umbrella (steps 7-8), then tag and push the tag by name:
+package (steps 4-6), bump the umbrella (steps 7-8), then publish `prod-<VERSION>` / `cupy-<VERSION>`
+with [docker-publish-ghcr](../docker-publish-ghcr/SKILL.md) and fast-forward `master` to the released
+`dev` (never force).
 
-```bash
-git tag v$(cat VERSION)           # or pyre-X.Y.Z
-git push origin v$(cat VERSION)   # one tag; not --tags
-```
+**No git tag.** A monorepo release pushes no `v<VERSION>` tag: a `v*` or `pyre-*` tag starts
+`pyre-windows-release.yml`, the separate Pyre installer release (nornir-bump-version, "Pyre installer
+after a package bump").
 
 ## Audit mode (report, change nothing)
 
