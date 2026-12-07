@@ -788,7 +788,7 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
         versions = {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in versions.items()}
         size = len(sec.group_tiles(p["group"]))
         side = "the main body" if sec.group[sec.owner[a]] == sec.body else             f"a group of {len(sec.group_tiles(sec.group[sec.owner[a]]))} tiles"
-        shown = ", ".join(text for k, text in (
+        shown = "\n".join(f"- {text}" for k, text in (
             ("stage", "stage = capture position"),
             ("joined", "joined = current mosaic with this boundary's placed pairs applied"),
             ("peak", "phase correlation = FFT peak with its NCC"),
@@ -797,9 +797,10 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
         spec["questions"].append({
             "a": a, "b": b, "start": {"label": st.label, "offset": versions[st.label]},
             "versions": [{"label": k, "offset": v} for k, v in versions.items()],
+            # Markdown (James, q001104): paragraphs split by blank lines, versions as a list.
             "description": (f"Pair round {n}: tile {b} belongs to a group of {size} tile(s) not yet linked to the main "
                             f"body; tile {a} is {where}. Place B where its texture continues A's, "
-                            f"or answer 'no overlap'. Versions: {shown}. {st.reason}.")})
+                            f"or answer 'no overlap'.\n\nVersions:\n\n{shown}\n\n{st.reason}.")})
         print(f"  {a}|{b}: {st.reason}")
         prev = sec.pairs.get(key(a, b), {})
         sec.pairs[key(a, b)] = {"a": a, "b": b, "status": "asked", "tries": prev.get("tries", 0), "round": n,
