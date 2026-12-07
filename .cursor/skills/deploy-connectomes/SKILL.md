@@ -25,7 +25,9 @@ Layout root: `D:\Docker` (Windows) / `/srv/docker` (Ubuntu). Targets: `Run/_host
 1. **Check:** `stack.ps1 doctor -Target <host>` (or `all`). Fix every `[FAIL]` before going on.
 2. **Push** the commits you want deployed (submodule commits first, then the umbrella pointer).
 3. **Sync + roll out:** `stack.ps1 <stack> rebuild -Target <host> -Sync`
-   (`up` when nothing changed in the image; `-Images ghcr` to pull instead of build on the target).
+   (`up` when nothing changed in the image). To deploy published images instead of building on the target, use
+   `stack.ps1 <stack> restart -Target <host> -Sync -Images ghcr` (or `up`), never `rebuild`: `rebuild` runs
+   `compose build --pull` after the pull, so services with a build section replace the pulled image with a local build.
 4. **Verify:** `stack.ps1 <stack> status -Target <host>` (health URL), then
    `stack.ps1 <stack> logs -Target <host>` if anything looks wrong.
 
