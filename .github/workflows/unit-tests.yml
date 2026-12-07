@@ -35,6 +35,13 @@ jobs:
         with:
           python-version: "3.13"
 
+      # Same check the Pyre installer build runs (pyre-windows-release.yml), so a BOM/pyproject
+      # version mismatch turns this run red instead of surfacing only at installer time.
+      - name: Verify package versions
+        run: |
+          python -m pip install pyyaml
+          python release/verify_package_versions.py
+
       - name: Create empty test data directories
         run: |
           mkdir -p "${{ github.workspace }}/testdata/Images" "${{ github.workspace }}/testdata/Transforms"
