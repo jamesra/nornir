@@ -131,7 +131,7 @@ Release automation:
 1. Builds the frozen bundle and Inno Setup installer from ``nornir-pyre/pyproject.toml``.
 2. Publishes GitHub Release ``pyre-<version>`` with both ``Pyre-<version>-Setup.exe`` and
    ``Pyre-Setup.exe``, marks it **latest**, and fills the release body from
-   ``nornir-pyre/CHANGELOG.user.md``.
+   ``nornir-pyre/pyre/CHANGELOG.user.md``.
 3. Regenerates :doc:`../packages/pyre_changelog` and triggers the Documentation workflow.
 
 The installer filename and ``AppVersion`` come from ``nornir-pyre/pyproject.toml``

@@ -6,7 +6,7 @@
 # Creates/updates release tag pyre-<ver> with:
 #   - Pyre-<ver>-Setup.exe  (versioned; kept forever)
 #   - Pyre-Setup.exe        (same bytes; stable name for /releases/latest/download/)
-# Release notes come from nornir-pyre/CHANGELOG.user.md (## <ver> section).
+# Release notes come from nornir-pyre/pyre/CHANGELOG.user.md (## <ver> section).
 # <ver> defaults to dist/installer/last-built-version.txt (written by build-installer.ps1),
 # then nornir-pyre/pyproject.toml.
 # Also regenerates docs/packages/pyre_changelog.rst.

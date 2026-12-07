@@ -11,7 +11,7 @@
 #   Pyre-Setup.exe        — stable name for:
 #     https://github.com/jamesra/nornir/releases/latest/download/Pyre-Setup.exe
 #
-# Notes come from nornir-pyre/CHANGELOG.user.md (## <ver> section).
+# Notes come from nornir-pyre/pyre/CHANGELOG.user.md (## <ver> section).
 
 name: Pyre Windows Release
 

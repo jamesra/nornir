@@ -17,7 +17,7 @@
 
 Do **not** push a `v<VERSION>` tag: any `v*` tag starts **Pyre Windows Release** (`.github/workflows/pyre-windows-release.yml`), which builds the Pyre installer from the tagged commit and publishes GitHub Release `pyre-<pyre-ver>` as latest.
 
-**Pyre (Windows) installer release** — a separate, deliberate step: add a ``## <pyre-ver>`` section to ``nornir-pyre/CHANGELOG.user.md``, run ``python release/sync_pyre_user_changelog.py --write-docs``, then either:
+**Pyre (Windows) installer release** — a separate, deliberate step: add a ``## <pyre-ver>`` section to ``nornir-pyre/pyre/CHANGELOG.user.md``, run ``python release/sync_pyre_user_changelog.py --write-docs``, then either:
    - push tag ``pyre-<pyre-ver>`` (a ``v*`` tag does the same), or
    - run VS Code task **pyre: build and publish Windows release** / ``release/publish_pyre_windows_release.ps1``, or
    - **workflow_dispatch** on **Pyre Windows Release**.
@@ -26,7 +26,7 @@ Do **not** push a `v<VERSION>` tag: any `v*` tag starts **Pyre Windows Release**
 ## Pyre Windows installer
 
 - **End-user docs:** `docs/packages/pyre_install.rst`
-- **User changelog:** `nornir-pyre/CHANGELOG.user.md` → `docs/packages/pyre_changelog.rst` via `release/sync_pyre_user_changelog.py`
+- **User changelog:** `nornir-pyre/pyre/CHANGELOG.user.md` → `docs/packages/pyre_changelog.rst` via `release/sync_pyre_user_changelog.py`
 - **Developer / packaging:** `docs/development/pyre_development.rst`
 - **Generate local constraints:** `python release/generate_pyre_windows_constraints.py` → `release/pyre-windows-constraints.txt` (machine-local paths; do not commit)
 - **Build locally:** `nornir-pyre/packaging/windows/build-freeze.ps1`
