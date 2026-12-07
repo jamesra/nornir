@@ -180,12 +180,12 @@ Report per repo: branch, pushed SHA, CI status. To pull elsewhere the user needs
 
 ## `update-submodules.ps1` (pointer refresh)
 
-Root script: `git submodule sync`, fetch every submodule, then `git submodule update --remote --merge`
-(each checkout merges `origin/<branch from .gitmodules>`), then print status. Use it to move
-checkouts and pointers to the latest **pushed** tips.
+Root script: `git submodule sync`, fetch every submodule, check them all, then per package
+`git switch <branch from .gitmodules>` and `git merge --ff-only origin/<branch>`, then print status.
+Use it to move checkouts and pointers to the latest **pushed** tips.
 
-- Run the inventory first. `--merge` merges into dirty or locally-ahead submodules; if any is dirty or
-  ahead and not yours, ask first.
+- It refuses, listing every package and changing nothing, if any package has uncommitted changes to
+  tracked files or commits not on its remote branch. Push or discard those first (ask if not yours).
 - `-Commit` stages `.gitmodules` and **every** submodule path. Use it only when every moved pointer is
   intended, with `-Message "Update nornir-X, nornir-Y: <why>"`; otherwise commit by path (step 7).
 - It does not push; push the umbrella with step 8.
