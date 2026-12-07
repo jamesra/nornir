@@ -41,8 +41,10 @@ Config (check the `rootdir:` / `configfile:` header line):
 - Paths under `nornir-imageregistration/` or `nornir-shared/` alone use that submodule's
   `pyproject.toml` (`rootdir` = submodule). Everything else, including mixed-package runs, uses the
   umbrella `pytest.ini` (`--import-mode=importlib`, the `pythonpath` list, root `conftest.py`).
-- Only `slow` is attached to tests (imageregistration). `graphical`, `gpu`, `needs_data` are declared
-  but unattached, so the filter does **not** skip data-dependent tests. Keep it; it tightens as marks land.
+- `slow`, `gpu` and `needs_data` are attached (imageregistration, 2026-12-07); `graphical` is declared but
+  unattached. Without `TESTINPUTPATH` (unset, missing or empty folders), corpus tests also skip with a
+  "needs_data:" reason through `setup_imagetest` / buildmanager `testbase`. GPU tests skip on
+  `HasCudaDevice()`, so a machine with CuPy but no CUDA device skips them instead of failing.
 
 | Package | Target | Notes |
 |---------|--------|-------|
