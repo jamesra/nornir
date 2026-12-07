@@ -93,7 +93,9 @@ without images.
 - **Compare images that James must window himself** (registration versions over a fixed neighbour, before/after):
   `approve_images` frames with `layers` [{image, role a|b, label}], drawn in the browser, each layer with its own
   contrast window (agent-hub 32e33b2). Never pre-composited colour frames: he can't adjust each layer's contrast
-  (q001060).
+  (q001060). Give each section one `label` across all versions (not one per version, which splits its contrast), and
+  set each layer's starting window from a local block of tissue, not the whole image: a resin hole or fold rim skews
+  a whole-image Auto window (RC1 222: q001063 failed on both, q001068 got an answer).
 
 ## What the answers mean
 
