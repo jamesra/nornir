@@ -2,7 +2,7 @@
 name: nornir-bump-version
 description: >-
   Bump Nornir package or monorepo versions without duplicating the number.
-  Use when releasing, tagging, changing pyproject version, building the Pyre
+  Use when releasing, changing pyproject version, building the Pyre
   Windows installer, or syncing release/package-versions.yaml with VERSION.
 ---
 
@@ -13,7 +13,7 @@ Two different version ids exist; do not treat them as the same number.
 | Id | Canonical file | Used for |
 |----|----------------|----------|
 | **Package** (e.g. pyre) | `<pkg>/pyproject.toml` → `[project].version` | PyPI-style package metadata, About UI (`importlib.metadata`), **Pyre installer** `Pyre-<ver>-Setup.exe` |
-| **Monorepo release** | root `VERSION` | Docs Sphinx banner, Docker OCI labels, git tag `v<VERSION>` |
+| **Monorepo release** | root `VERSION` | Docs Sphinx banner, Docker OCI labels, versioned image tags (`prod-<VERSION>`, `cupy-<VERSION>`) |
 
 BOM mirror (must match each package’s pyproject): `release/package-versions.yaml`.
 
@@ -82,8 +82,18 @@ Docs always link the latest installer, `https://github.com/jamesra/nornir/releas
 ## Cut a monorepo release
 
 1. Bump any changed packages (steps above).
-2. Bump root `VERSION` to the new release id. It may equal pyre’s version only by coincidence: Docker/docs use `VERSION`, the installer uses pyre’s pyproject.
+2. Bump root `VERSION` to the new release id, before every image publish (versioned image tags are
+   immutable; `docker-push.ps1` refuses one GHCR already has). It may equal pyre’s version only by
+   coincidence: Docker/docs use `VERSION`, the installer uses pyre’s pyproject.
 3. Run `python release/verify_package_versions.py`.
-4. Commit, tag `v$(Get-Content VERSION)` / `git tag v$(cat VERSION)`, push the tag (triggers the Pyre Windows release workflow on `v*`).
+4. Commit and push (submodules first, then the umbrella: **nornir-commit-push**).
+5. Build and push `prod` and `cupy` from a clean clone: `prod-<VERSION>`, `cupy-<VERSION>` and the
+   floating `prod` / `cupy` tags. Steps: **docker-publish-ghcr** (`.cursor/skills/docker-publish-ghcr/SKILL.md`).
+6. Fast-forward `master` to the released `dev` (umbrella and submodules; never force).
+
+**No git tag.** Do not push `v<VERSION>`: a `v*` tag starts `pyre-windows-release.yml`, which builds
+the Pyre installer from the tagged commit and publishes GitHub Release `pyre-<pyre version>` as
+latest. A Pyre installer release is a separate, deliberate step (**Pyre installer after a package
+bump** above), usually with a `pyre-X.Y.Z` tag.
 
 Human docs: `docs/development/release.rst`.

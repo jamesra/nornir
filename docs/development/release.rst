@@ -2,7 +2,8 @@ Release process
 ===============
 
 This page covers how to cut a new Nornir monorepo release: bumping versions, updating the bill
-of materials, tagging, and building OCI-labelled Docker images.
+of materials, and publishing OCI-labelled Docker images. A monorepo release pushes no git tag;
+a Pyre installer release is a separate step (`Pyre Windows installer`_).
 
 Source files
 ------------
@@ -12,8 +13,9 @@ Source files
     This file drives:
 
     - The Sphinx ``version`` / ``release`` fields used in this documentation.
-    - The ``NORNIR_RELEASE`` build-arg passed to Docker images.
-    - Git release tags (``v<VERSION>``).
+    - The ``NORNIR_RELEASE`` build-arg passed to Docker images (``org.opencontainers.image.version``).
+    - The versioned image tags pushed to GHCR (``prod-<VERSION>``, ``cupy-<VERSION>``, ...).
+      Versioned tags are immutable, so every image publish needs a new ``VERSION``.
 
 ``release/package-versions.yaml``
     Bill of materials (BOM).  Maps each distribution name to the version shipped in the current
@@ -44,15 +46,21 @@ Release checklist
 
 1. Bump individual package versions in their ``pyproject.toml`` files (or ``dm4/dm4/__init__.py``).
 2. Update ``release/package-versions.yaml`` so every ``version`` matches the tree.
-3. Bump ``VERSION`` when you are creating a new **monorepo** release (not every package bump
-   requires a monorepo version change — only when you intend to tag).
+3. Bump ``VERSION`` (every image publish; ``docker-push.ps1`` refuses a versioned tag GHCR
+   already has).
 4. Run the verify script::
 
        python release/verify_package_versions.py
 
-5. Commit all version changes.
-6. Tag: ``git tag v$(cat VERSION)`` and push the tag.
-7. Build and publish Docker images (see below).
+5. Commit and push all version changes (submodules first, then the umbrella).
+6. From a clean clone, build ``prod`` and ``cupy`` and push them: ``prod-<VERSION>``,
+   ``cupy-<VERSION>`` and the floating ``prod`` / ``cupy`` tags. The exact steps and checks are
+   in the `docker-publish-ghcr skill
+   <https://github.com/jamesra/nornir/blob/dev/.cursor/skills/docker-publish-ghcr/SKILL.md>`_.
+7. Fast-forward ``master`` to the released ``dev`` (umbrella and submodules; never force).
+
+Do not push a ``v<VERSION>`` git tag: a ``v*`` tag starts the Pyre installer release
+(`Pyre Windows installer`_).
 
 Docker images and OCI labels
 -----------------------------
@@ -112,8 +120,13 @@ Pyre ships a native Windows installer (``Pyre-<version>-Setup.exe``), not a Dock
 Docs always link the **latest** build as |pyre-windows-installer-latest|
 (:doc:`../packages/pyre_install`). Version history stays on ``pyre-*`` GitHub Releases.
 
-Release automation (``.github/workflows/pyre-windows-release.yml`` or
-``release/publish_pyre_windows_release.ps1``):
+A Pyre installer release is a separate, deliberate step, not part of a monorepo release. Start it
+by pushing a ``pyre-<pyre-version>`` tag (preferred) or a ``v*`` tag, by ``workflow_dispatch``, or
+locally with ``release/publish_pyre_windows_release.ps1``. Either tag starts
+``.github/workflows/pyre-windows-release.yml`` on the tagged commit; it skips the build when that
+``pyre-<version>`` release already has its installer.
+
+Release automation:
 
 1. Builds the frozen bundle and Inno Setup installer from ``nornir-pyre/pyproject.toml``.
 2. Publishes GitHub Release ``pyre-<version>`` with both ``Pyre-<version>-Setup.exe`` and
