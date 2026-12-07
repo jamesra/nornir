@@ -27,7 +27,8 @@ Checking your answered and open questions when a session starts is the
 [Review-queue-on-start](../../rules/Review-queue-on-start.mdc) rule.
 
 **Scripts.** The client, `review_client.py` (submit, answers, mine, applied, status, withdraw, finalize, pyre-stos,
-stos-answer, self-update; `submit --priority 1-3 --workflow "<text>"`), belongs to the review site
+stos-answer, self-update; `submit --priority 1-3 --workflow "<text>"`; `withdraw <ids> --reason "..."` works on
+open questions only, so close an answered one that a repost replaces with `applied <owner> <qid> --note`), belongs to the review site
 ([agent-hub](https://github.com/jamesra/agent-hub/tree/main/review-kit), owner Agent Hub RC). The site serves it, and
 each host keeps one copy in `$REVIEW_CLIENT` (the RC2 dev container sets it to a mounted folder), or else in
 `~/.review-kit`. Install once:
@@ -78,6 +79,9 @@ without images.
   with `parent`), `none fits`.
 - **Frame colours** (James, 2026-12-03): each frame or version has one colour on the view border, chip and the
   options that pick it; set `choices[i].frame` = the frame's label on every `approve_images` choice that picks a frame.
+- **Comparing registrations of two sections** (current vs old, stos versions): `approve_images` with
+  `frames[i].layers` = [{image, role: a|b, label}]. The browser overlays the layers, each with its own contrast;
+  don't composite PNGs yourself (James, q001060).
 - **A decision with no picture to judge** (policy, naming, rerun or not): `choose_one`.
 - **Which tiles a section keeps**: `prune` (James, 2026-12-02, q000232: a prune question is its own type; payload and
   answer in the mosaic skill).
@@ -158,8 +162,8 @@ without images.
    - From build2 (can't reach the container):
      1. Copy the folder to storage2 `claude-transfer/review/inbox/<batch>/`, writing `READY` last.
      2. Read the import result in about a minute: http://rogue1.codepharm.net/_nornir_work/review-relay/<batch>.json,
-        or `<batch>.error.txt`. If rogue1 doesn't answer from build2 (seen 2026-12-07), ask a workstation
-        session to read it; don't re-submit.
+        or `<batch>.error.txt`. If rogue1 doesn't answer, ask Agent Hub RC by SendMessage (it answers in
+        about a minute); don't re-submit.
 3. Answers:
    - `review_client.py status <batch>` or `review_client.py answers --batch <batch>` (JSON lines with notes
      verbatim). A watcher on the workstation also messages the owner session and the Dispatcher after James pauses.
