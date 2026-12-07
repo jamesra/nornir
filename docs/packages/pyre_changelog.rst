@@ -12,8 +12,12 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.18 — not yet released
+1.8.19 — not yet released
 -------------------------
+
+
+1.8.18 — 2026-12-07
+-------------------
 
 * **Fix: rebuilt images no longer open too dark or too bright.** Pyre remembers each image's contrast, but when a noise-crushed (Quantized) image was rebuilt at the same path with a different noise step, Pyre showed the new image with the old contrast. Pyre now notices that the file changed and starts that image at Auto again. After this update every image opens once with a fresh Auto contrast (identity for images that are not crushed), so contrasts you set by hand earlier need setting again.
 <!-- 2026-12-07, RC3 1506/1619 reimport. image_contrasts entries are SavedImageContrast with an ImageFileStamp (mtime_ns, size, nornir_crush step), checked in contrast_for_loaded_image; unstamped entries are stale (no legacy support, James via Dispatcher). Older Pyre ignores the stamp field. -->
