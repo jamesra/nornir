@@ -70,6 +70,16 @@ def test_low_score_edge_cut_by_threshold(tmp_path):
     assert "0.30 < 0.50" in res.cuts[0].reason
 
 
+def test_score_rule_switch(tmp_path, monkeypatch):
+    """SEAM_CUT_SCORE_RULE: tension keeps a weak but consistent seam and cuts a weak, inconsistent one; off cuts no
+    score edges."""
+    joins = grid_joins(4, 5, low={(1, 2): 0.3, (6, 7): 0.3}, bad={(6, 7): (200.0, 0.0)})
+    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "tension")
+    assert cut_set(seam_cuts.run(joins, CAL, csv_file(tmp_path, []), {"pairs": {}})) == {(6, 7): "score"}
+    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "off")
+    assert "score" not in cut_set(seam_cuts.run(joins, CAL, csv_file(tmp_path, []), {"pairs": {}})).values()
+
+
 def test_james_rows_never_cut(tmp_path):
     joins = grid_joins(4, 5, bad={(6, 7): (200.0, 0.0)}, low={(0, 1): 0.2, (1, 2): 0.2})
     # 0-1 placed in the CSV, 1-2 placed in the answers, 6-7 placed by James at the "bad" offset, 13-14 no overlap

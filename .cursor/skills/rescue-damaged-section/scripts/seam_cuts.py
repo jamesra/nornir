@@ -38,6 +38,9 @@ Cut rules, in this order:
     when the TSV has no usable null). Its overlap_frac: the TSV's for a peak score or a tile score, the geometric
     overlap of two TILE_PX tiles at the offset for a layout score. Unscored edges (and -inf: overlap too small or
     flat to score) are never cut by (a).
+    Experiment switch SEAM_CUT_SCORE_RULE (RC3-v2 1506 trial, 2026-12-08: 475 score cuts on crushed data isolated 40
+    tiles and split the body further): all (default, as above), tension (a score cut only when the edge's tension
+    also exceeds rule (b)'s X: weak but consistent seams stay), off (rule (b) only).
 (b) loop closure, on the edges (a) left: every 3- and 4-cycle's closure error |sum of its directed offsets| (zero for
     consistent measurements). X = max(CLOSURE_FACTOR x the median closure error of the section's cycles,
     CLOSURE_FLOOR_PX). Failing cycles (error > X), worst first, each blame one edge: the one with the largest tension
@@ -349,6 +352,13 @@ def cycle_edges(cycle: tuple[int, ...], by_key: dict[Key, Edge]) -> list[Edge]:
     return [by_key[(min(u, v), max(u, v))] for u, v in zip(cycle, cycle[1:] + cycle[:1])]
 
 
+def closure_threshold(edges: list[Edge]) -> float:
+    """X of rule (b) for these edges: CLOSURE_FACTOR x the median 3-/4-cycle closure error, at least CLOSURE_FLOOR_PX."""
+    by_key = {e.key: e for e in edges}
+    errors = [closure(c, by_key) for c in cycles(edges)]
+    return max(CLOSURE_FACTOR * float(np.median(errors)), CLOSURE_FLOOR_PX) if errors else CLOSURE_FLOOR_PX
+
+
 def closure_cuts(edges: list[Edge]) -> tuple[list[Cut], dict]:
     """Rule (b): blame one edge per failing 3- or 4-cycle, pass after pass; returns the cuts and closure stats."""
     by_key = {e.key: e for e in edges}
@@ -437,6 +447,14 @@ def run(joins: list[dict], cal: calibrate.Calibration, csv_path: str, answers: d
     edges, n_dropped = apply_james(edges, placed, dropped, held, tiles, kept_pairs(answers))
     before = components(tiles, edges)
     cuts = score_cuts(edges, cal)
+    rule = os.environ.get("SEAM_CUT_SCORE_RULE", "all")
+    if rule == "off":
+        cuts = []
+    elif rule == "tension":
+        x = closure_threshold(edges)
+        cuts = [c for c in cuts if math.isfinite(c.edge.tension) and c.edge.tension > x]
+    elif rule != "all":
+        raise SystemExit(f"SEAM_CUT_SCORE_RULE={rule}: expected all, tension or off")
     cut_keys = {c.edge.key for c in cuts}
     more, stats = closure_cuts([e for e in edges if e.key not in cut_keys])
     cuts += more
