@@ -9,3 +9,16 @@ Umbrella project for all nornir packages.
 
 
 .. _docs/developer_notes.rst: docs/developer_notes.rst
+
+
+Clone
+-----
+
+::
+
+    git lfs install
+    git clone --recurse-submodules -b dev https://github.com/jamesra/nornir.git
+    cd nornir
+    git lfs pull
+
+``git lfs install`` runs once per machine. The Pyre installer under ``docs/_static/downloads`` is stored with Git LFS; without ``git lfs pull`` git lists it as modified.
