@@ -1025,7 +1025,7 @@ def test_a_piece_no_overlap_covers_its_stage_edge_pairs_except_one_answered_late
     assert answers["pairs"]["2|3"]["status"] == "placed" and answers["pairs"]["2|3"]["qid"] == "q000006"
     assert guard.carried["no_overlap"] == len(nan_rows)
     decided = {e["pair"]: e["decision"] for e in guard.edges}
-    assert decided["2|3"] == "not carried: answered again later (q000006)"
+    assert decided["2|3"] == "not carried: James placed it (q000006); a placement wins over no overlap"
     assert decided[nan_rows[0]] == "carried, no overlap"
     rows = {o.ID: o for o in pr.offset_rows(answers)}
     first = tuple(int(t) for t in nan_rows[0].split("|"))
@@ -1088,6 +1088,82 @@ def test_a_reask_whose_tiles_overlap_almost_completely_is_flagged_as_a_possible_
     sec = no_overlap_section(stage, stage, 0.9)  # 10% overlap: no flag
     pr.check_no_overlap(sec, sec.guard, AFTER)
     assert sec.pairs["18|19"]["contradicted"]["duplicate"] is False
+
+
+def pair_answer(a: int, b: int, cursor: int, translate=None) -> dict:
+    """A history answer to pair (a, b) on section V 1: placed at translate, else "no overlap"."""
+    line = placed_line(a, b, translate if translate is not None else (0, 0), cursor,
+                       "placed" if translate is not None else "no overlap")
+    return {**line, "subject": {"volume": "V", "sections": [1], "items": [f"tile {a}", f"tile {b}"]},
+            "at": f"2026-12-0{cursor}T00:00:00Z"}
+
+
+def guard_of(tmp_path, stage, history: list[dict], answers: dict | None = None,
+             questions: dict | None = None) -> tuple[pr.HistoryGuard, dict]:
+    answers = answers if answers is not None else {"pairs": {}}
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "a.json"), "layout": str(tmp_path / "T.mosaic")}
+    guard = pr.guard_history(cfg, answers, stage, [], pr.History("V", 1, fake_service(history, questions or {})),
+                             lambda name: None, stage)
+    return guard, answers
+
+
+@pytest.mark.parametrize("order", ["placed first", "no overlap first"])
+def test_a_placement_wins_over_a_no_overlap_in_either_order(tmp_path, stage, order):
+    """James, Dispatcher #252: "If I gave a placement once, and no overlap another time, use the placement"."""
+    at = pr.offset(stage, 3, 4) + (5, -7)
+    placed, none = (pair_answer(3, 4, 2, at), pair_answer(3, 4, 3)) if order == "placed first" else \
+        (pair_answer(3, 4, 3, at), pair_answer(3, 4, 2))
+    guard, answers = guard_of(tmp_path, stage, [placed, none])
+    p = answers["pairs"]["3|4"]
+    assert p["status"] == "placed" and p["offset"] == [round(float(v), 1) for v in at] and p["qid"] == placed["id"]
+    assert [o.ID for o in pr.offset_rows(answers) if math.isnan(o.Y)] == []
+    # never re-asked as a contradicted "no overlap", even from a CSV "no overlap" row
+    csv_row = {"pairs": {"3|4": {"a": 3, "b": 4, "status": "no_overlap", "qid": none["id"], "source": "csv"}}}
+    guard, answers = guard_of(tmp_path, stage, [placed, none], csv_row)
+    assert answers["pairs"]["3|4"]["status"] == "placed" and "3|4" in guard.placed_pairs
+    # collect: a "no overlap" after his placement keeps the placement
+    pair = {"a": 3, "b": 4, "status": "placed", "offset": [1.0, 2.0], "qid": "q1",
+            "history": [{"id": "q1", "answer": "placed"}]}
+    pr.apply_answer(pair, {"id": "q2", "answer": "no overlap", "cursor": 9}, {"pairs": {}})
+    assert pair["status"] == "placed" and pair["offset"] == [1.0, 2.0] and pair["qid"] == "q1"
+
+
+def test_of_two_placements_the_newer_wins(tmp_path, stage):
+    old, new = pr.offset(stage, 3, 4) + (5, 0), pr.offset(stage, 3, 4) + (-9, 4)
+    _, answers = guard_of(tmp_path, stage, [pair_answer(3, 4, 2, old), pair_answer(3, 4, 4, new)])
+    assert answers["pairs"]["3|4"]["offset"] == [round(float(v), 1) for v in new]
+    # also over a CSV row from the older answer
+    csv_row = {"pairs": {"3|4": {"a": 3, "b": 4, "status": "placed", "offset": [float(v) for v in old],
+                                 "qid": "q000002", "source": "csv"}}}
+    _, answers = guard_of(tmp_path, stage, [pair_answer(3, 4, 2, old), pair_answer(3, 4, 4, new)], csv_row)
+    assert answers["pairs"]["3|4"]["source"] == "history" and answers["pairs"]["3|4"]["qid"] == "q000004"
+    # two "no overlap" answers: nothing changes (one drop row)
+    _, answers = guard_of(tmp_path, stage, [pair_answer(3, 4, 2), pair_answer(3, 4, 4)])
+    assert answers["pairs"]["3|4"]["status"] == "no_overlap"
+
+
+def test_a_piece_edge_placement_wins_over_a_no_overlap_either_way(tmp_path, stage):
+    """A piece "no overlap" does not drop an edge pair he placed (earlier or later); a piece placement's edge row is
+    not dropped by a later pair "no overlap"."""
+    piece = sorted(FRAG)
+    q = {"id": "q000005", "type": "image_overlap",
+         "subject": {"volume": "V", "sections": [1], "items": ["s1_piece"] + [f"tile {t}" for t in piece]},
+         "payload": {"b": {"tiles": piece}}}
+    noov = {**q, "answer": "no overlap", "cursor": 5, "at": AT_6, "data": {}}
+    at = pr.offset(stage, 2, 3) + (4, 4)
+    for placed in (pair_answer(2, 3, 3, at), pair_answer(2, 3, 7, at)):  # before and after the piece's answer
+        guard, answers = guard_of(tmp_path, stage, [noov, placed], questions={"q000005": q})
+        assert answers["pairs"]["2|3"]["status"] == "placed" and answers["pairs"]["7|8"]["status"] == "no_overlap"
+        decided = {e["pair"]: e["decision"] for e in guard.edges}
+        assert decided["2|3"].startswith("not carried: James placed it (")
+    # a placed piece (start 0, moved 0 on stage) and a later pair "no overlap" across its edge: the placement stays
+    placed_piece = {**q, "answer": "placed", "cursor": 5, "at": AT_6, "data": {"transform": {"translate": [0, 0]}},
+                    "subject": {**q["subject"], "transform": {"name": "L.mosaic"}}}
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "a.json"), "layout": str(tmp_path / "T.mosaic")}
+    answers: dict = {"pairs": {}}
+    pr.guard_history(cfg, answers, stage, [], pr.History("V", 1, fake_service(
+        [placed_piece, pair_answer(2, 3, 8)], {"q000005": placed_piece})), {"L.mosaic": stage}.get, stage)
+    assert answers["pairs"]["2|3"]["status"] == "placed" and answers["pairs"]["2|3"]["qid"] == "q000005"
 
 
 class TestPlanReadsTheHistory:

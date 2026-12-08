@@ -433,6 +433,8 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
 - **"No overlap" answers are kept too** (James, 2026-12-08: "I want those kept _unless_ a new layout relaxation shows
   there should be overlap"). A pair's "no overlap", or a piece's (every Stage pair across its edge), becomes a
   `nan nan no overlap` CSV row and is never asked again. Leave out only the edge pairs that he answered again later.
+  A pair he placed at any time keeps the placement over any "no overlap", earlier or later (James, Dispatcher #252:
+  "If I gave a placement once, and no overlap another time, use the placement, otherwise newer placement is fine").
   The single exception is a relaxed layout built after his answer that puts the two tiles in overlap that matches:
   crosscheck `ncc_at_layout` passes the section's calibrated threshold. Overlap alone isn't enough, because Translate
   places tiles near their Stage neighbours whatever the rows say. Then re-ask with the text "you answered no overlap

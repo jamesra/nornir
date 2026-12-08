@@ -140,6 +140,9 @@ Rules:
   calibrated threshold; overlap alone is not enough. Then the pair is re-asked from the layout, naming his question,
   the overlap in px and the NCC; his drop row stays until he answers. An overlap of more than DUPLICATE_FRAC of the
   smaller tile is flagged as a possible duplicate capture (in the question and plan's line); James decides.
+- A placement beats a "no overlap" for the same pair (or piece-edge pair) in any order, and of two placements the
+  newer wins (James, Dispatcher #252: "If I gave a placement once, and no overlap another time, use the placement,
+  otherwise newer placement is fine"): in the history guard (present), in collect, and in seam_cuts.james_pairs.
 - Open questions supersede the history (one more request: GET /api/questions?status=open&volume=...). A pair an
   open question asks (two "tile N" subject items, else payload a/b labels) is "waiting on qNNN": neither carried nor
   asked. Such a pair question that re-asks part of a piece answer (RC3's q001238-q001240 of q000462) leaves the rest
@@ -196,6 +199,7 @@ HOLD_PX = 500.0       # full-res px: an old piece placement this far off the cur
 OLD_ITEMS_CAP = 30    # piece questions before 2026-12-03 cut subject.items at 30 entries
 STD_CHANGED = 0.02    # relative change of a tile's crosscheck std that means its image was reimported
 EARLIER = "earlier answer"  # the version label of a pair re-asked after a reimport
+PLACEMENTS = ("placed", "version")  # answers that place B (a placement wins over a "no overlap": James, #252)
 DUPLICATE_FRAC = 0.8  # a contradicted "no overlap" whose layout overlap covers more than this of the smaller tile is
                       # flagged as a possible duplicate capture (RC3-v2 1506 610|643: 3806 x 3759 px); James decides
 
@@ -946,6 +950,7 @@ class HistoryGuard:
     edges: list[dict] = field(default_factory=list)                      # each piece/layout edge pair's decision
     held_file: list[str] = field(default_factory=list)                   # pairs the answers file marks held
     contradicted: list[str] = field(default_factory=list)                # no-overlap pairs re-asked (newer layout)
+    placed_pairs: set[str] = field(default_factory=set)                  # pairs James placed anywhere in the history
 
     def covers(self, a: int, b: int) -> list[str]:
         """The question ids that answered the pair (itself, or a piece edge it crosses) or ask it now (an open
@@ -1132,13 +1137,36 @@ def check_reimport(answers: dict, stds: dict[int, float], ds: int, guard: Histor
         p["images"] = sig
 
 
-def present(answers: dict, a: int, b: int, cursor: int) -> dict | None:
-    """The pair's entry in the answers file or the CSV that a history answer at cursor would not replace (an unsure
-    or exhausted one, or an older history one, would be replaced); None when there is none."""
+def effective(p: dict) -> str:
+    """A pair entry's answer meanwhile: its prior status while it is re-asked (reimport, contradicted, asked)."""
+    if p.get("status") in ("reimport", "contradicted", "asked") and p.get("prior_status"):
+        return p["prior_status"]
+    return p.get("status", "")
+
+
+def present(answers: dict, a: int, b: int, cursor: int, status: str = "",
+            cursors: dict[int, int] | None = None) -> dict | None:
+    """The pair's entry in the answers file or the CSV that a history answer (status, at cursor) would not replace;
+    None when there is none. Replaced: an unsure or exhausted one, an older history one, and (James, Dispatcher #252,
+    2026-12-08: "If I gave a placement once, and no overlap another time, use the placement, otherwise newer placement
+    is fine") a "no overlap" by a placement in any order, an older placement by a newer one (cursors: question number
+    -> cursor, for CSV rows). A placement is never replaced by a "no overlap"."""
     old = answers.get("pairs", {}).get(key(a, b))
-    if old is not None and old.get("source") != "csv" and (
-            old["status"] in ("unsure", "exhausted") or
-            (old.get("source") == "history" and old.get("cursor", -1) < cursor)):
+    if old is None or old.get("held"):
+        return old
+    was = effective(old)
+    if status == "no_overlap" and was == "placed":
+        return old
+    if status == "placed" and was == "no_overlap":
+        return None
+    if old.get("source") != "csv" and old["status"] in ("unsure", "exhausted"):
+        return None
+    if old.get("source") == "history" and old.get("cursor", -1) < cursor:
+        return None
+    old_cursor = old.get("cursor")
+    if old_cursor is None:
+        old_cursor = (cursors or {}).get(qnum(old.get("qid")))
+    if status == "placed" and was == "placed" and old_cursor is not None and old_cursor < cursor:
         return None
     return old
 
@@ -1169,11 +1197,11 @@ def removed_by(a: int, b: int, r: dict) -> list[int]:
 
 
 def carry(answers: dict, a: int, b: int, status: str, off: np.ndarray | None, qid: str, cursor: int,
-          comment: str, at: str = "") -> bool:
+          comment: str, at: str = "", cursors: dict[int, int] | None = None) -> bool:
     """Add an answer from the history as an answers-file pair (source "history"), unless the pair already has an
-    answer here or in the CSV (present)."""
+    answer here or in the CSV that it does not replace (present)."""
     pairs = answers.setdefault("pairs", {})
-    if present(answers, a, b, cursor) is not None:
+    if present(answers, a, b, cursor, status, cursors) is not None:
         return False
     p: dict = {"a": a, "b": b, "status": status, "qid": qid, "cursor": cursor, "source": "history", "comment": comment}
     if at:
@@ -1201,6 +1229,7 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
     (without them its edge pairs stay answered, with no rows)."""
     guard = HistoryGuard(history.source, len(history.latest))
     guard.at_of = {n: r.get("at") or "" for r in history.latest if (n := qnum(r["id"])) is not None}
+    cursors = {n: r.get("cursor", 0) for r in history.latest if (n := qnum(r["id"])) is not None}
     # answers with rows in the CSV or collected here (rows this guard carried before are derived again each run)
     applied = {qnum(p.get("qid")) for p in answers.get("pairs", {}).values() if p.get("source") != "history"}
     record = None
@@ -1236,6 +1265,10 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
         if pl is not None:
             pl.at, pl.applied = r.get("at") or "", qnum(r["id"]) in applied
             guard.placements.append(pl)
+    # pairs James placed anywhere in the history (a pair answer or a placed piece or layout edge): a "no overlap"
+    # never beats them, and they are never re-asked as a contradicted "no overlap"
+    guard.placed_pairs = {key(a, b) for a, b, _, _, ans, *_ in direct if ans in PLACEMENTS}
+    guard.placed_pairs |= {key(a, b) for pl in guard.placements if pl.answer in PLACEMENTS for a, b, _ in pl.rows}
     # a piece's "no overlap" is kept like a placement: a nan row for each Stage pair across its edge (James, 2026-12-08)
     for pl in guard.placements:
         if pl.answer == "no overlap" and pl.kind == "piece" and stage:
@@ -1293,9 +1326,16 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
         keep = []
         for a, b, off in pl.rows:
             k = key(a, b)
-            later = [qid for x, y, qid, cur, *_ in direct if key(x, y) == k and cur > pl.cursor]
-            later += [o.qid for o in guard.placements if o.cursor > pl.cursor and o.crosses(a, b)]
-            old = present(answers, a, b, pl.cursor)
+            status = "placed" if off is not None else "no_overlap"
+            # a placement wins over a "no overlap" in any order; otherwise the newer answer wins (James, #252)
+            placed_by = [qid for x, y, qid, _, ans, *_ in direct if key(x, y) == k and ans in PLACEMENTS]
+            placed_by += [o.qid for o in guard.placements if o is not pl and o.answer in PLACEMENTS and
+                          o.crosses(a, b)]
+            later = [qid for x, y, qid, cur, ans, *_ in direct if key(x, y) == k and cur > pl.cursor and
+                     (status == "no_overlap" or ans != "no overlap")]
+            later += [o.qid for o in guard.placements if o.cursor > pl.cursor and o.crosses(a, b) and
+                      (status == "no_overlap" or o.answer != "no overlap")]
+            old = present(answers, a, b, pl.cursor, status, cursors)
             own = old is not None and old.get("source") == "history" and old.get("qid") == pl.qid
             dev = float(np.linalg.norm(off - offset(layout, a, b))) \
                 if off is not None and a in layout and b in layout else 0.0
@@ -1311,6 +1351,9 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
                 decide(pl, a, b, f"waiting on {guard.waiting[k]}{px}")
             elif out:
                 decide(pl, a, b, f"not carried: tile {out[0][0]} removed ({out[0][1]})")
+            elif status == "no_overlap" and placed_by:
+                decide(pl, a, b, f"not carried: James placed it ({', '.join(sorted(set(placed_by)))}); a placement "
+                                 "wins over no overlap")
             elif later:
                 decide(pl, a, b, f"not carried: answered again later ({', '.join(later)}){px}")
             elif old is not None and not own:
@@ -1344,7 +1387,7 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
                     continue
                 status = "placed" if off is not None else "no_overlap"
                 note = f"James {ev.qid} ({ev.kind} {ev.label} edge{'' if off is not None else ', no overlap'})"
-                if carry(answers, a, b, status, off, ev.qid, cur, note, ev.at):
+                if carry(answers, a, b, status, off, ev.qid, cur, note, ev.at, cursors):
                     guard.carried[status] += 1
             continue
         a, b, qid, ans, off, r = ev
@@ -1355,12 +1398,13 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
                     guard.removed.append(t)
         elif ans == "no overlap":
             guard.carried["no_overlap"] += carry(answers, a, b, "no_overlap", None, qid, cur, f"James {qid}",
-                                                 r.get("at") or "")
+                                                 r.get("at") or "", cursors)
         elif off is None:
             guard.warn(f"{qid} ({a}|{b}): {ans} answer without an offset (version not in its payload); the pair stays "
                        "answered, no row carried")
         else:
-            guard.carried["placed"] += carry(answers, a, b, "placed", off, qid, cur, f"James {qid}", r.get("at") or "")
+            guard.carried["placed"] += carry(answers, a, b, "placed", off, qid, cur, f"James {qid}", r.get("at") or "",
+                                             cursors)
     return guard
 
 
@@ -1389,8 +1433,9 @@ def check_no_overlap(sec: Section, guard: HistoryGuard, layout_mtime: float) -> 
     rows = tsv_rows(sec.joins)
     for k, p in sec.pairs.items():
         a, b = p["a"], p["b"]
-        if p["status"] != "no_overlap" or p.get("held") or a not in sec.tiles or b not in sec.tiles:
-            continue
+        if p["status"] != "no_overlap" or p.get("held") or a not in sec.tiles or b not in sec.tiles or \
+                k in guard.placed_pairs:
+            continue  # (a pair he also placed keeps his placement: no re-ask)
         at = answered_at(guard, p)
         j = rows.get((min(a, b), max(a, b)))
         if at is None or at >= built or j is None or not boxes_overlap(sec.layout, a, b):
@@ -1607,6 +1652,14 @@ def apply_answer(pair: dict, line: dict, answers: dict, reverse: bool = False) -
         pair["status"], pair["offset"] = "placed", [sign * float(v) for v in t["translate"]]
     elif answer == "version" and data.get("label") in pair.get("versions", {}) and not reverse:
         pair["status"], pair["offset"] = "placed", pair["versions"][data["label"]]
+    elif answer == "no overlap" and effective(pair) == "placed" and pair.get("offset", pair.get("prior")) is not None:
+        # James, Dispatcher #252: "If I gave a placement once, and no overlap another time, use the placement"
+        pair["offset"] = pair.get("offset") if pair.get("offset") is not None else pair["prior"]
+        pair["status"] = "placed"
+        placed_in = [h["id"] for h in pair["history"] if h.get("answer") in PLACEMENTS and h.get("id")]
+        if placed_in:
+            pair["qid"] = placed_in[-1]  # the row stays his placement's
+        print(f"  {pair['a']}|{pair['b']}: no overlap after his placement; the placement stays")
     elif answer == "no overlap":
         pair["status"] = "no_overlap"
         pair.pop("offset", None)

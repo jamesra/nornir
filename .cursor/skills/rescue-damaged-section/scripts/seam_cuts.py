@@ -168,26 +168,32 @@ def james_pairs(csv_path: str, answers: dict) -> tuple[dict[Key, tuple[np.ndarra
                                                        dict[Key, str]]:
     """James's pairs: placed {key: (offset, label)}, dropped (no overlap, cut) {key: label}, held {key: reason}.
 
-    CSV rows first, then the answers file's pairs over them (pair_rounds: the answers file wins for a pair in both). A
-    re-asked pair (reimport, contradicted, asked) keeps its prior status meanwhile, as pair_rounds.offset_rows does."""
+    CSV rows first, then the answers file's pairs over them (pair_rounds: the answers file wins for a pair in both),
+    except that a placement in either wins over a "no overlap" in the other (James, Dispatcher #252, 2026-12-08: "If I
+    gave a placement once, and no overlap another time, use the placement"): a pair he placed stays an edge. A cut
+    (his, or a "seam cut" row) is not a "no overlap" and still wins. A re-asked pair (reimport, contradicted, asked)
+    keeps its prior status meanwhile, as pair_rounds.offset_rows does."""
     placed: dict[Key, tuple[np.ndarray, str]] = {}
     dropped: dict[Key, str] = {}
     held: dict[Key, str] = {}
-    pairs = dict(pair_rounds.csv_pairs(csv_path))
-    pairs |= answers.get("pairs", {})
-    for p in pairs.values():
-        a, b = int(p["a"]), int(p["b"])
-        k = (min(a, b), max(a, b))
-        if p.get("held"):
-            held[k] = str(p["held"])
-        status, off = p.get("status"), p.get("offset")
-        if status not in JAMES and p.get("prior_status") in JAMES:
-            status, off = p["prior_status"], p.get("prior")
-        label = f"{p.get('source', 'answers')} {p.get('qid') or p.get('comment') or ''}".strip()
-        if status == "placed" and off is not None:
-            placed[k] = (norm(a, b, off)[2], label)
-        elif status in ("no_overlap", "cut"):
-            dropped[k] = label
+    for source in (pair_rounds.csv_pairs(csv_path), answers.get("pairs", {})):
+        for p in source.values():
+            a, b = int(p["a"]), int(p["b"])
+            k = (min(a, b), max(a, b))
+            if p.get("held"):
+                held[k] = str(p["held"])
+            status, off = p.get("status"), p.get("offset")
+            if status not in JAMES and p.get("prior_status") in JAMES:
+                status, off = p["prior_status"], p.get("prior")
+            label = f"{p.get('source', 'answers')} {p.get('qid') or p.get('comment') or ''}".strip()
+            if status == "placed" and off is not None:
+                placed[k] = (norm(a, b, off)[2], label)
+                dropped.pop(k, None)
+            elif status == "no_overlap" and k not in placed:
+                dropped[k] = label
+            elif status == "cut":
+                dropped[k] = label
+                placed.pop(k, None)
     return placed, dropped, held
 
 

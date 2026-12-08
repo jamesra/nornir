@@ -89,6 +89,18 @@ def test_james_rows_never_cut(tmp_path):
     assert cut and set(cut.values()) == {"closure"}
 
 
+def test_a_pair_he_placed_stays_an_edge_beside_a_no_overlap(tmp_path):
+    """James, Dispatcher #252: a placement wins over a "no overlap" in either source and either order."""
+    csv = csv_file(tmp_path, ["   0    1      0.0   3600.0 James q000100",
+                              "   1    2      nan      nan no overlap James q000101",
+                              "   2    3      nan      nan seam cut closure"])
+    answers = {"pairs": {"0|1": {"a": 0, "b": 1, "status": "no_overlap", "qid": "q000105"},
+                         "1|2": {"a": 1, "b": 2, "status": "placed", "offset": [0.0, 3600.0], "qid": "q000099"},
+                         "2|3": {"a": 2, "b": 3, "status": "placed", "offset": [0.0, 3600.0], "qid": "q000098"}}}
+    placed, dropped, _ = seam_cuts.james_pairs(csv, answers)
+    assert {(0, 1), (1, 2), (2, 3)} <= set(placed) and not {(0, 1), (1, 2)} & set(dropped)
+
+
 def test_held_pair_left_alone(tmp_path):
     answers = {"pairs": {"4|5": {"a": 4, "b": 5, "status": "asked", "held": "James decides on q000590"}}}
     res = seam_cuts.run(grid_joins(3, 3, low={(4, 5): 0.1}), CAL, csv_file(tmp_path, []), answers)
