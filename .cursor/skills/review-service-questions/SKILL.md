@@ -102,6 +102,11 @@ without images.
 - **Notes come with every answer** (James, 2026-12-02: "Even if I say 'Save Layout' include any comments I leave"):
   a note on `placed`, `version` or any other answer is part of the answer, not only on `unsure`. Read it and act on
   it as an instruction before applying the placement; it can change what the placement means.
+- **`progress` is not an answer** (seam_cut, layout_merge; James 2026-12-08: "I need to be able to save partial
+  solutions to long answers without answering the actual question yet"). The question stays open; apply nothing
+  from it. If he asks for a repost, post the same batch with `payload.restore` = the progress answer's `data`
+  verbatim (agent-hub a9284fe), so his cuts, kept pairs, threshold or placements load as he left them (RC3v2 1506,
+  q001260).
 - `placed`: move tile B by `data.transform.translate`, exactly as you would apply a crosscheck_pairs offset (B's
   image origin in A's image frame, full-res px `[dy, dx]`). James's placement is approximate (2026-12-01): first run
   `$RK/nudge_placement.py <id>`. It moves the placement to the best masked-NCC score within 3 x `data.precision` px
