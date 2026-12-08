@@ -64,7 +64,8 @@ def test_bad_edge_caught_by_closure_and_attributed(tmp_path):
     assert [len(g) for g in res.after] == [20]
 
 
-def test_low_score_edge_cut_by_threshold(tmp_path):
+def test_low_score_edge_cut_by_threshold(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "all")
     res = seam_cuts.run(grid_joins(3, 3, low={(4, 5): 0.3}), CAL, csv_file(tmp_path, []), {"pairs": {}})
     assert cut_set(res) == {(4, 5): "score"}
     assert "0.30 < 0.50" in res.cuts[0].reason
@@ -74,7 +75,7 @@ def test_score_rule_switch(tmp_path, monkeypatch):
     """SEAM_CUT_SCORE_RULE: tension keeps a weak but consistent seam and cuts a weak, inconsistent one; off cuts no
     score edges."""
     joins = grid_joins(4, 5, low={(1, 2): 0.3, (6, 7): 0.3}, bad={(6, 7): (200.0, 0.0)})
-    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "tension")
+    monkeypatch.delenv("SEAM_CUT_SCORE_RULE", raising=False)  # default is tension (James, q001259)
     assert cut_set(seam_cuts.run(joins, CAL, csv_file(tmp_path, []), {"pairs": {}})) == {(6, 7): "score"}
     monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "off")
     assert "score" not in cut_set(seam_cuts.run(joins, CAL, csv_file(tmp_path, []), {"pairs": {}})).values()
@@ -117,7 +118,8 @@ def test_held_pair_left_alone(tmp_path):
     assert (4, 5) not in cut_set(res)
 
 
-def test_component_split_reported(tmp_path, capsys):
+def test_component_split_reported(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "all")
     # a 1 x 6 strip: 2-3 scores low, so the strip splits in two; 5 hangs on one low edge and ends alone
     joins = grid_joins(1, 6, low={(2, 3): 0.2, (4, 5): 0.1})
     res = seam_cuts.run(joins, CAL, csv_file(tmp_path, []), {"pairs": {}})
@@ -157,7 +159,8 @@ def test_graph_sidecar(tmp_path):
     assert cut_set(res) == {(5, 9): "closure"}
 
 
-def test_write_copy(tmp_path):
+def test_write_copy(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEAM_CUT_SCORE_RULE", "all")
     csv = csv_file(tmp_path, ["   0    1      0.0   3600.0 James q000100"])
     res = seam_cuts.run(grid_joins(3, 3, low={(4, 5): 0.3}), CAL, csv, {"pairs": {}})
     with pytest.raises(SystemExit):

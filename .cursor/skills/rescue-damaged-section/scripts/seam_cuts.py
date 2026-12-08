@@ -39,8 +39,9 @@ Cut rules, in this order:
     overlap of two TILE_PX tiles at the offset for a layout score. Unscored edges (and -inf: overlap too small or
     flat to score) are never cut by (a).
     Experiment switch SEAM_CUT_SCORE_RULE (RC3-v2 1506 trial, 2026-12-08: 475 score cuts on crushed data isolated 40
-    tiles and split the body further): all (default, as above), tension (a score cut only when the edge's tension
-    also exceeds rule (b)'s X: weak but consistent seams stay), off (rule (b) only).
+    tiles and split the body further): tension (default since James's q001259, 2026-12-08: a score cut only when the
+    edge's tension also exceeds rule (b)'s X, so weak but consistent seams stay; 1506 kept a 399-tile main group
+    instead of 199), all (every low score, as above), off (rule (b) only).
 (b) loop closure, on the edges (a) left: every 3- and 4-cycle's closure error |sum of its directed offsets| (zero for
     consistent measurements). X = max(CLOSURE_FACTOR x the median closure error of the section's cycles,
     CLOSURE_FLOOR_PX). Failing cycles (error > X), worst first, each blame one edge: the one with the largest tension
@@ -447,7 +448,7 @@ def run(joins: list[dict], cal: calibrate.Calibration, csv_path: str, answers: d
     edges, n_dropped = apply_james(edges, placed, dropped, held, tiles, kept_pairs(answers))
     before = components(tiles, edges)
     cuts = score_cuts(edges, cal)
-    rule = os.environ.get("SEAM_CUT_SCORE_RULE", "all")
+    rule = os.environ.get("SEAM_CUT_SCORE_RULE", "tension")
     if rule == "off":
         cuts = []
     elif rule == "tension":
