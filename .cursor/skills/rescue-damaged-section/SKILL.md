@@ -132,6 +132,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment; `seams`: cut where James marked | misjoined sections |
 | `mosaic_parts.py` | connected parts of a layout (disconnected parts move on their own) | used by the builders |
 | `pair_rounds.py` | adjacent tile-pair rounds -> ManualOffsets.csv | fragmented or misjoined sections |
+| `seam_cuts.py` | experimental, first slice of the seam-cut process: cut low-score and loop-closure seams from the translate graph (dry run; `--write` a CSV copy with `seam cut` rows, `--question` a seam_cut batch, `apply` his answer); RC3 commands in its docstring | split translate groups (RC3-v2 1506) |
 | `layout_merge_batch.py` | `layout_merge` questions (at most 8 multi-tile pieces); `apply`: answer -> scored ManualOffsets rows | a few fragments |
 | `piece_overlap_batch.py` | `image_overlap` questions placing a piece on the main body | one piece |
 | `tile_place_frames.py`, `render_context.py` | candidate frames and neighbourhood renders for "where does this tile go?" | `approve_images` questions |

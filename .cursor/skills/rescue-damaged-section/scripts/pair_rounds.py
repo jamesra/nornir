@@ -783,7 +783,7 @@ def csv_pairs(path: str | None) -> dict[str, dict]:
     """The pairs a ManualOffsets CSV holds, as answers-file entries with source "csv" and the row's comment.
 
     A placed row is "placed" at its offset (B's origin in A's frame, as an answer); a "nan nan" row is "cut" when its
-    comment starts with "cut" (a leading "#" ignored), else "no_overlap". qid is the first qNNN in the comment."""
+    comment starts with "cut" or "seam cut" (seam_cuts.py; a leading "#" ignored), else "no_overlap". qid is the first qNNN in the comment."""
     if not path or not os.path.exists(path):
         return {}
     from nornir_imageregistration.settings import LoadMosaicOffsets
@@ -794,7 +794,9 @@ def csv_pairs(path: str | None) -> dict[str, dict]:
         if not o.IsNoOverlap:
             p |= {"status": "placed", "offset": [float(o.Y), float(o.X)]}
         else:
-            p["status"] = "cut" if comment.lstrip("#").strip().lower().startswith("cut") else "no_overlap"
+            # "seam cut" rows are seam_cuts.py's, not James's "no overlap"
+            p["status"] = ("cut" if comment.lstrip("#").strip().lower().startswith(("cut", "seam cut"))
+                           else "no_overlap")
         m = re.search(r"\bq\d+", comment)
         if m:
             p["qid"] = m.group(0)
