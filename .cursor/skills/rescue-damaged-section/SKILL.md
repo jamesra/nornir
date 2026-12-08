@@ -104,6 +104,15 @@ Lessons that follow (method reports):
   than 10 tiles in two rounds, stop pair rounds: they only add edges inside groups. Ask one `layout_merge` across the
   translate groups instead (largest fixed, up to 7 movable multi-tile groups, boundary pairs history-checked), after
   any open layout question on those tiles is answered.
+- A cut edge can give an automatic body tie two peaks (RC1_Crush 54, 2026-12-08: 38-35, peaks ~600 px apart). Ask
+  James to place that piece as a `layout_merge` and don't apply the tie; his second placement (after he rejected
+  the first) moved the piece +721 px from the layout. The whole section was rigid placement: body fixed, two pieces
+  (11 and 4 tiles), one ManualOffsets row, `install_rescue.py --no-annotations --no-anchor` on the unpruned
+  Stage → Translated_Stage → Grid chain. Volume-space ds16 block NCC to both neighbours beat the neighbour-to-neighbour
+  control (0.353, 0.253 vs 0.151), so no re-registration was needed.
+- After an install, run the rebuild stepwise (BuildTilePyramids → Assemble per level → AssembleTiles →
+  CreateBlobFilter) when storage2 is busy: one chained Assemble lost 10 coarse tiles to EAGAIN beyond the write
+  retry, and the stepwise rerun was clean (RC1_Crush 54).
 - Measure before captioning an image (147's black blocks were uncovered gaps, not dark tiles).
 - Check each candidate mosaic against its `annotation_transfer/Grid_new.mosaic` SHA before calling it the repair
   (75 and 510 had the wrong version picked once).
