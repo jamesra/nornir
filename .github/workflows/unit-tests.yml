@@ -252,6 +252,22 @@ jobs:
           cp -r "${{ github.workspace }}/ci-testdata/Images/." "$TESTINPUTPATH/Images/"
           cp -r "${{ github.workspace }}/ci-testdata/Transforms/." "$TESTINPUTPATH/Transforms/"
 
+      # nornir_shared.images (GetImageBpp etc.) shells out to `magick identify`, i.e. ImageMagick 7. The runner has
+      # no `magick` (Ubuntu ships ImageMagick 6), so GetImageBpp returned None and ShadeCorrect failed
+      # (testBrightfieldShading*, run 47971552995). Same version the Docker images build from source.
+      - name: Install ImageMagick 7 (magick)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download 7.1.1-27 --repo ImageMagick/ImageMagick \
+            --pattern "ImageMagick--gcc-x86_64.AppImage" --dir "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          chmod +x ImageMagick--gcc-x86_64.AppImage
+          ./ImageMagick--gcc-x86_64.AppImage --appimage-extract > /dev/null
+          printf '#!/bin/sh\nexec %s/squashfs-root/AppRun "$@"\n' "$RUNNER_TEMP" | sudo tee /usr/local/bin/magick > /dev/null
+          sudo chmod +x /usr/local/bin/magick
+          magick -version | head -n 1
+
       - name: Install Nornir packages from the monorepo
         run: |
           python -m pip install --upgrade pip
