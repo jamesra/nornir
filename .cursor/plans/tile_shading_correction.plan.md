@@ -55,8 +55,9 @@ Grid mosaics; I/O costs most, then computation.
 - Exported **tilesets have the correction baked in**, as they already have the gain (each tileset tile is written at
   gain 1). External consumers never combine two files.
 - **Raw-tile pyramids stay uncorrected for shading** (James: they are for debugging, and the camera artifact should be
-  visible somewhere). Viking should apply the per-tile gain to raw tiles when it displays them (request sent to Viking
-  Client, 2026-12-08).
+  visible somewhere). Viking already applies the per-tile gain to raw tiles when it displays them, from each
+  tile's `nornir_crush` chunk, when the VikingXML element carries the Crush* attributes (Viking Client checked the code,
+  2026-12-08; the exporter writes them). No Viking change.
 - TileGains' edge-shading constants should fall to about 0 once the field is applied: a test of the code, not a
   production check.
 
