@@ -67,8 +67,8 @@ Shared CIFS layout and the cursor-dev net-mount override: `Run\nornir-net-mounts
 ## Exception: Cursor worker
 
 `nornir-cursor-worker` keeps per-run workspaces under `Work\nornir-cursor-worker\` (`DOCKER_WORK_DIR`,
-default `<NORNIR_DOCKER_USER_ROOT>\Work`; created by `windows-docker-layout/Initialize-NornirCursorWorkerLayout.ps1`
-and resolved by `Get-NornirCursorWorkerWorkDirs` in `NornirDevRunMounts.ps1`). Before 2026-12-05 it used
+default `<NORNIR_DOCKER_USER_ROOT>\Work`; set up by connectomes-deploy
+`Initialize-DockerHost.ps1 -Stacks nornir-cursor-worker`, the run folder created by the launcher, and resolved by `Get-NornirCursorWorkerWorkDirs` in `NornirDevRunMounts.ps1`). Before 2026-12-05 it used
 `mounted-configs\nornir-cursor-worker\`; the launcher warns while that old folder exists, and
 `Cleanup-CursorWorkerClones.ps1` still scans it.
 
