@@ -411,6 +411,18 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   `layout_merge` and candidate frames render from the rigid Translated layout (Assemble/render with
   `Translated_*.mosaic`), so every tile is one rigid piece. Apply the answer as a rigid move of those tiles in the
   Translated layout, then re-run refine to rebuild the Grid.
+- **What James placed is fixed input; never ask it again** (James, 2026-12-08: "Once I set the offset I should not be
+  asked again. It is fine if relaxation nudges it in the final output mosaic later"). Every tile pair he placed or
+  answered "no overlap", and every piece he placed (`image_overlap` piece, `layout_merge`), goes into the section's
+  ManualOffsets CSV as rows at once, and every later round, layout and question starts from it. Neither a layout nor a
+  relaxation that moved the tiles is a reason to ask again. A piece answer becomes rows on every overlapping pair across
+  the piece's edge, scored as for kept pieces. Before posting, check each question against his earlier answers,
+  pieces included. A `layout_merge` piece must not split what his answers already join: join those tiles into one
+  piece, or leave out a piece his answer ties to another. Re-ask only when the pair's images changed (a reimport),
+  and then say so in the question and start from his earlier offset. RC3-v2 1506, 2026-12-08: his q000590 piece
+  placement (Dec 3) was applied to a layout but never written as CSV rows. Pair rounds then asked across its edge
+  (q001181, q001184, q001185) and were withdrawn. His q000591 piece was re-placed by 11 later pair answers, about
+  7.4 kpx away from his first answer.
 - **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
   right**, and only a few multi-tile fragments are involved (at most 8 movable, no single tiles; anything bigger goes
   to adjacent-pair rounds below): `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
