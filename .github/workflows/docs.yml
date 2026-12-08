@@ -27,7 +27,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # Editable installs need the package trees, not empty submodule placeholders.
           submodules: recursive
@@ -36,7 +36,7 @@ jobs:
           # Pyre Windows installer under docs/_static/downloads is Git LFS.
           lfs: true
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -62,7 +62,7 @@ jobs:
         if: >-
           (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
           && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: html-docs
           path: docs/_build/html
@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: html-docs
           path: html

@@ -24,14 +24,14 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           # Shallow submodule fetch fails when a recorded SHA is not the tip of a
           # fetched branch ("upload-pack: not our ref"). Full history avoids that.
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -51,7 +51,7 @@ jobs:
 
       - name: Restore CI fixtures cache
         id: fixture-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ github.workspace }}/ci-testdata
           key: ci-testdata-v2
@@ -211,12 +211,12 @@ jobs:
               --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBruteWithMask::testStosBruteWithMask_MultiThread
     name: B-class (${{ matrix.shard }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -229,7 +229,7 @@ jobs:
 
       - name: Restore CI fixtures cache
         id: fixture-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ github.workspace }}/ci-testdata
           key: ci-testdata-v2
