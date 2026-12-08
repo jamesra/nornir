@@ -3,7 +3,7 @@ TEM build scripts
 
 How to run these scripts (arguments, running part of a chain, legacy sections, troubleshooting) moved to `Run the TEM scripts <https://connectomes.pitt.edu/how-to/run-the-tem-scripts.html>`__; the order of the work is `Build a volume <https://connectomes.pitt.edu/how-to/build-a-volume.html>`__. This page is the reference: the stages and flags each script passes and the import's crush format.
 
-Flags below are the ones in ``nornir-buildmanager/scripts/*.sh``. ``nornir-build <Pipeline> --help`` lists every flag of one stage; the pipeline catalogue is :doc:`../pipelines`. Every script also passes the global options ``-debug -computational_library <cupy|numpy>`` (``cupy`` when a GPU is usable, else ``numpy``, unless ``NORNIR_COMPUTATIONAL_LIBRARY`` is set).
+Flags below are the ones in ``nornir-buildmanager/scripts/*.sh``. ``nornir-build <Pipeline> --help`` lists every flag of one stage; the pipeline catalogue is :doc:`../pipelines`. Every script also passes the global options ``-debug -computational_library <cupy|numpy>`` (``cupy`` when a GPU is usable, else ``numpy``, unless ``NORNIR_COMPUTATIONAL_LIBRARY`` is set). The scripts accept ``-computational-library`` as the same flag. ``-h`` or ``--help`` anywhere in a script's arguments prints its usage, options and environment variables and exits without running anything.
 
 TEMImport
 ---------
