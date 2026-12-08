@@ -904,7 +904,8 @@ def test_piece_edge_rows_far_from_the_layout_under_newer_answers_are_held_pair_b
     assert "held for James: 703|704 from q000590" in lines
     assert "edge 641|642 of q000590" not in lines  # not across piece02's edge
     assert "edge 703|704 of q000590 s1506_piece02: held: " in lines
-    assert "edge 651|652 of q000590 s1506_piece02: carried; not a candidate: not Stage neighbours" in lines
+    assert ("edge 651|652 of q000590 s1506_piece02: carried (0 px off the current layout); not a candidate: not "
+            "Stage neighbours") in lines
 
 
 def test_an_open_reask_supersedes_the_history_and_open_pairs_wait(tmp_path):
@@ -914,9 +915,12 @@ def test_an_open_reask_supersedes_the_history_and_open_pairs_wait(tmp_path):
     current, boxes_of = layouts_1506()
     cfg = {"out": str(tmp_path), "answers": str(tmp_path / "answers.json"), "layout": str(tmp_path / "T.mosaic")}
     guard = pr.guard_history(cfg, answers, current, [], history_1506(with_open=True), boxes_of)
-    # q001230-q001232 (batch rc3v2-pairs-1506-r06-q467) re-ask q000467: none of its rows is carried, and the rows the
-    # earlier run carried come back out; q001156 re-asks the layout_merge q000951
-    assert guard.superseded == {"q000467": ["q001230", "q001231", "q001232"], "q000951": ["q001156"]}
+    # q001230-q001232 (batch rc3v2-pairs-1506-r06-q467) re-ask q000467's pairs one by one: those pairs wait (here
+    # they are all of its rows), and the rows the earlier run carried come back out; q001156 names no pair, so it
+    # supersedes the layout_merge q000951 as a whole
+    assert guard.superseded == {"q000951": ["q001156"]}
+    assert {e["pair"]: e["decision"] for e in guard.edges if e["qid"] == "q000467"}["500|533"].startswith(
+        "waiting on q001230")
     assert h_rows(answers["pairs"], "q000467") == [] and sorted(guard.uncarried) == ["30|466", "464|497", "500|533"]
     assert sum(guard.carried.values()) == 0
     # a pair an open question asks waits on it: neither carried nor asked
@@ -1026,6 +1030,64 @@ def test_a_piece_no_overlap_covers_its_stage_edge_pairs_except_one_answered_late
     rows = {o.ID: o for o in pr.offset_rows(answers)}
     first = tuple(int(t) for t in nan_rows[0].split("|"))
     assert math.isnan(rows[first].Y) and "no overlap pair_rounds history q000020" in rows[first].Comment
+
+
+def test_a_no_overlap_reask_of_some_pairs_keeps_the_rest_of_the_piece(tmp_path, stage):
+    """RC3-v2 1506: q001238-q001240 re-ask 3 pairs of q000462's piece "no overlap" (payload a/b, two tile items, the
+    qid in the description); only those wait, the rest of q000462 is carried."""
+    piece = sorted(FRAG)
+    q = {"id": "q000462", "type": "image_overlap",
+         "subject": {"volume": "V", "sections": [1], "items": ["s1_piece"] + [f"tile {t}" for t in piece]},
+         "payload": {"b": {"tiles": piece}}}
+    ans = {**q, "answer": "no overlap", "cursor": 5, "at": AT_6, "data": {}}
+    reask = {"id": "q001238", "type": "image_overlap", "status": "open", "batch": "rc3v2-noov-reask-1-20261208",
+             "subject": {"volume": "V", "sections": [1], "items": ["tile 2", "tile 3"],
+                         "transform": {"kind": "mosaic", "name": "T.mosaic"}},
+             "payload": {"a": {"label": "tile 2"}, "b": {"label": "tile 3"}},
+             "description": 'Asked again: you answered "no overlap" for the piece holding tile 3 in q000462.'}
+    by_payload = {**reask, "id": "q001239", "subject": {**reask["subject"], "items": ["s1 pair"]},
+                  "payload": {"a": {"label": "tile 7"}, "b": {"label": "tile 8"}}}
+    assert pr.pair_of(reask) == "2|3" and pr.pair_of(by_payload) == "7|8"
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "a.json"), "layout": str(tmp_path / "T.mosaic")}
+    answers: dict = {"pairs": {}}
+    service = fake_service([ans], {"q000462": q}, open_questions=[reask, by_payload])
+    guard = pr.guard_history(cfg, answers, stage, [], pr.History("V", 1, service), lambda name: None, stage)
+    assert guard.superseded == {}
+    decided = {e["pair"]: e["decision"] for e in guard.edges}
+    assert decided["2|3"] == "waiting on q001238" and decided["7|8"] == "waiting on q001239"
+    edge = {pr.key(a, b) for a, b in pr.adjacent_pairs(stage, set(stage)) if (a in FRAG) != (b in FRAG)}
+    assert sorted(k for k, p in answers["pairs"].items() if p["qid"] == "q000462") == sorted(edge - {"2|3", "7|8"})
+
+
+def test_an_edge_pair_with_a_tile_out_of_the_layout_is_never_carried(tmp_path):
+    """RC3-v2 1506 q000463: 238|240 and 238|241 printed "carried; not a candidate: tile removed"."""
+    edge = json.loads(HISTORY_1506.read_text(encoding="utf-8"))["q590_edge"]
+    cells = {int(t): tuple(c) for t, c in edge["cells"].items()}
+    piece02 = {652, 621, 703, 734, 735, 736, 766}
+    pieces = boxes_at(cells, {t: (-MOVE_590[0], -MOVE_590[1]) for t in piece02})
+    current = {t: b for t, b in boxes_at(cells).items() if t != 651}  # 651 is gone from the current layout
+    answers: dict = {"pairs": {}, "removed": ["622"]}                  # and 622 is removed in the answers file
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "answers.json"), "layout": str(tmp_path / "T.mosaic")}
+    guard = pr.guard_history(cfg, answers, current, [], history_1506(), {"Translated_Pieces.mosaic": pieces}.get)
+    decided = {e["pair"]: e["decision"] for e in guard.edges if e["qid"] == "q000590"}
+    assert decided["651|652"] == "not carried: tile 651 removed (not in the current layout)"
+    assert decided["621|622"] == "not carried: tile 622 removed (answers file)"
+    assert not {"651|652", "621|622"} & {k for k, p in answers["pairs"].items() if p.get("qid") == "q000590"}
+
+
+def test_a_reask_whose_tiles_overlap_almost_completely_is_flagged_as_a_possible_duplicate(stage):
+    """RC3-v2 1506 610|643: the layout overlaps the two tiles by 3806 x 3759 px (about 93%)."""
+    dup = {**stage, 19: tuple(v - 850.0 if i % 2 else v for i, v in enumerate(stage[19]))}  # 19 nearly on 18
+    sec = no_overlap_section(stage, dup, 0.9)
+    pr.check_no_overlap(sec, sec.guard, AFTER)
+    assert sec.pairs["18|19"]["contradicted"]["duplicate"] is True
+    spec = pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec,
+                         [{"a": 18, "b": 19, "boundary": [0, 1], "group": sec.group[sec.owner[19]]}], 1)
+    assert "possibly the same area captured twice" in spec["questions"][0]["description"]
+    assert "possible duplicate" in "\n".join(pr.history_lines(sec.guard, sec))
+    sec = no_overlap_section(stage, stage, 0.9)  # 10% overlap: no flag
+    pr.check_no_overlap(sec, sec.guard, AFTER)
+    assert sec.pairs["18|19"]["contradicted"]["duplicate"] is False
 
 
 class TestPlanReadsTheHistory:

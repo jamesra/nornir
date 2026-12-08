@@ -138,12 +138,14 @@ Rules:
 - "No overlap" is kept (James, 2026-12-08) unless a relaxed layout built after his answer (the layout mosaic's
   mtime against the answer's "at") overlaps the two tiles and the crosscheck's ncc_at_layout passes the section's
   calibrated threshold; overlap alone is not enough. Then the pair is re-asked from the layout, naming his question,
-  the overlap in px and the NCC; his drop row stays until he answers.
+  the overlap in px and the NCC; his drop row stays until he answers. An overlap of more than DUPLICATE_FRAC of the
+  smaller tile is flagged as a possible duplicate capture (in the question and plan's line); James decides.
 - Open questions supersede the history (one more request: GET /api/questions?status=open&volume=...). A pair an
-  open question asks is "waiting on qNNN": neither carried nor asked. A piece or layout_merge answer that an open
-  question re-asks (its id, or the short form q467, in the open question's parent, supersedes, batch name,
-  description or version labels; RC3's batch rc3v2-pairs-1506-r06-q467 re-asks q000467's pairs) carries none of its
-  rows. Rows the guard carried in an earlier run that it would not carry now are taken back out of the answers file.
+  open question asks (two "tile N" subject items, else payload a/b labels) is "waiting on qNNN": neither carried nor
+  asked. Such a pair question that re-asks part of a piece answer (RC3's q001238-q001240 of q000462) leaves the rest
+  of that answer carried. A piece or layout_merge answer that an open question naming no pair re-asks (its id, or
+  the short form q467, in the open question's parent, supersedes, batch name, description or version labels;
+  q001156 re-asks the layout_merge q000951) carries none of its rows. Rows the guard carried in an earlier run that it would not carry now are taken back out of the answers file.
 - Reimport: plan records each asked or answered pair's tile signature (the crosscheck TSV's stdA / stdB, with its ds,
   RESCUE_FILTER and CROSSCHECK_EXTREMA): no reads beyond the TSV. When a later TSV of the same ds, filter and mask
   gives either tile a std more than STD_CHANGED off, the tiles were reimported: the pair is asked again with a note,
@@ -194,6 +196,8 @@ HOLD_PX = 500.0       # full-res px: an old piece placement this far off the cur
 OLD_ITEMS_CAP = 30    # piece questions before 2026-12-03 cut subject.items at 30 entries
 STD_CHANGED = 0.02    # relative change of a tile's crosscheck std that means its image was reimported
 EARLIER = "earlier answer"  # the version label of a pair re-asked after a reimport
+DUPLICATE_FRAC = 0.8  # a contradicted "no overlap" whose layout overlap covers more than this of the smaller tile is
+                      # flagged as a possible duplicate capture (RC3-v2 1506 610|643: 3806 x 3759 px); James decides
 
 Box = tuple[float, float, float, float]  # minY, minX, maxY, maxX (full-res mosaic px)
 
@@ -398,7 +402,7 @@ class Section:
                  answers: dict, guard: HistoryGuard | None = None) -> None:
         self.guard = guard
         self.pairs = answers.setdefault("pairs", {})
-        removed = set(answers.get("removed", []))
+        removed = {int(t) for t in answers.get("removed", [])}
         self.layout, self.stage = layout, stage
         self.tiles = set(layout) - removed
         calibrate.add_stage_dist(joins, {t: (box[0], box[1]) for t, box in stage.items()})
@@ -1143,6 +1147,20 @@ def qnum(qid: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def pair_of(q: dict) -> str | None:
+    """The pair an image_overlap question asks (its two "tile N" subject items, else payload a/b labels), as a key;
+    None for a piece, layout or other question."""
+    if q.get("type") != "image_overlap":
+        return None
+    tiles, names = tile_items((q.get("subject") or {}).get("items"))
+    if not names and len(tiles) == 2:
+        return key(*tiles)
+    payload = q.get("payload") or {}
+    labels = [str((payload.get(f) or {}).get("label") or "") for f in ("a", "b")]
+    tiles, names = tile_items(labels)
+    return key(*tiles) if not names and len(tiles) == 2 else None
+
+
 def removed_by(a: int, b: int, r: dict) -> list[int]:
     """The tiles a remove answer on pair (a, b) took out (data.frames, "b" by default)."""
     return [{"a": a, "b": b}[f] for f in (r.get("data") or {}).get("frames") or ["b"]]
@@ -1223,9 +1241,9 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
     # an open question supersedes the history: a pair it asks is waiting on it; a piece or layout answer it re-asks
     # (refers to its id) carries no rows
     for q in history.open:
-        tiles, names = tile_items((q.get("subject") or {}).get("items"))
-        if q.get("type") == "image_overlap" and not names and len(tiles) == 2:
-            guard.waiting.setdefault(key(*tiles), q["id"])
+        k = pair_of(q)
+        if k is not None:
+            guard.waiting.setdefault(k, q["id"])
     pairs = answers.get("pairs", {})
     guard.held_file = sorted(k for k, p in pairs.items() if p.get("held"))
 
@@ -1233,7 +1251,9 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
         guard.edges.append({"qid": pl.qid, "label": pl.label, "pair": key(a, b), "a": a, "b": b, "decision": text})
 
     for pl in guard.placements:
-        reasks = [q["id"] for q in history.open if refers_to(q, pl.qid)]
+        # a re-ask that names its pair (RC3's no-overlap re-asks q001238-q001240 of q000462) makes only that pair wait;
+        # one that doesn't (a layout_merge re-ask, q001156 of q000951) supersedes the whole answer
+        reasks = [q["id"] for q in history.open if refers_to(q, pl.qid) and pair_of(q) is None]
         if reasks:
             guard.superseded[pl.qid] = reasks
             for a, b, _ in pl.rows:
@@ -1258,9 +1278,11 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
         if newer:
             guard.held.append({"qid": pl.qid, "label": pl.label, "kind": pl.kind, "tiles": len(pl.tiles),
                                "off_layout_px": round(dist), "newer": newer})
-            for a, b, _ in pl.rows:
+            for a, b, off in pl.rows:
+                px = f"; this pair {round(float(np.linalg.norm(off - offset(layout, a, b))))} px" \
+                    if off is not None and a in layout and b in layout else ""
                 decide(pl, a, b, f"held: the whole answer is {round(dist)} px off the current layout under newer "
-                                 f"answers ({', '.join(newer[:4])})")
+                                 f"answers ({', '.join(newer[:4])}){px}")
             pl.rows = []
             continue
         # pair by pair (the first that applies): held in the answers file, waiting on an open question, a tile
@@ -1276,18 +1298,22 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
             dev = float(np.linalg.norm(off - offset(layout, a, b))) \
                 if off is not None and a in layout and b in layout else 0.0
             newer = newer_on(pl, {a, b}) if dev > HOLD_PX else []
+            px = f" ({round(dev)} px off the current layout)" \
+                if off is not None and a in layout and b in layout else ""
+            # removed: in a remove answer or the answers file, or (with a layout) not in the current layout
+            out = [(t, gone[t]) for t in (a, b) if t in gone] + \
+                  [(t, "not in the current layout") for t in (a, b) if layout and t not in layout and t not in gone]
             if (pairs.get(k) or {}).get("held"):
-                decide(pl, a, b, f"held (answers file): {pairs[k]['held']}")
+                decide(pl, a, b, f"held (answers file): {pairs[k]['held']}{px}")
             elif k in guard.waiting:
-                decide(pl, a, b, f"waiting on {guard.waiting[k]}")
-            elif a in gone or b in gone:
-                t = a if a in gone else b
-                decide(pl, a, b, f"not carried: tile {t} removed ({gone[t]})")
+                decide(pl, a, b, f"waiting on {guard.waiting[k]}{px}")
+            elif out:
+                decide(pl, a, b, f"not carried: tile {out[0][0]} removed ({out[0][1]})")
             elif later:
-                decide(pl, a, b, f"not carried: answered again later ({', '.join(later)})")
+                decide(pl, a, b, f"not carried: answered again later ({', '.join(later)}){px}")
             elif old is not None and not own:
                 decide(pl, a, b, f"already present ({old.get('source', 'answers file')} {old['status']}"
-                                 f"{' ' + old['qid'] if old.get('qid') else ''})")
+                                 f"{' ' + old['qid'] if old.get('qid') else ''}){px}")
             elif newer:
                 guard.held_pairs.append({"qid": pl.qid, "pair": k, "off_layout_px": round(dev), "newer": newer})
                 decide(pl, a, b, f"held: {round(dev)} px off the current layout, newer answers on its tiles "
@@ -1295,7 +1321,7 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
             else:
                 keep.append((a, b, off))
                 decide(pl, a, b, ("carried" if old is None else f"carried in an earlier run ({old['status']})") +
-                       ("" if off is not None else ", no overlap"))
+                       ("" if off is not None else ", no overlap") + px)
         pl.rows = keep
     # earlier carried rows that this run would not carry (waiting, held, re-asked) come back out
     carrying = {(pl.qid, key(a, b)) for pl in guard.placements for a, b, _ in pl.rows}
@@ -1370,9 +1396,11 @@ def check_no_overlap(sec: Section, guard: HistoryGuard, layout_mtime: float) -> 
         ncc, frac = j.get("ncc_at_layout", math.nan), j.get("overlap_frac", math.nan)
         if not (math.isfinite(ncc) and math.isfinite(frac)) or ncc < sec.cal.threshold(frac):
             continue
+        h, w = overlap_hw(sec.layout, a, b)
+        smaller = min((y1 - y0) * (x1 - x0) for y0, x0, y1, x1 in (sec.layout[a], sec.layout[b]))
         p["prior_status"], p["prior"], p["status"] = "no_overlap", None, "contradicted"
-        p["contradicted"] = {"qid": p.get("qid", ""), "overlap": list(overlap_hw(sec.layout, a, b)),
-                             "ncc": round(float(ncc), 2)}
+        p["contradicted"] = {"qid": p.get("qid", ""), "overlap": [h, w], "ncc": round(float(ncc), 2),
+                             "duplicate": h * w > DUPLICATE_FRAC * smaller}
         guard.contradicted.append(k)
 
 
@@ -1400,7 +1428,7 @@ def history_lines(guard: HistoryGuard, sec: Section) -> list[str]:
         pair = (min(a, b), max(a, b))
         why = ""
         if pair not in candidates and (pair[1], pair[0]) not in candidates:
-            why = ("tile removed" if a not in sec.tiles or b not in sec.tiles else
+            why = ("tile removed or not in the current layout" if a not in sec.tiles or b not in sec.tiles else
                    "not Stage neighbours, and not overlapping where the boundary's placed pairs put it"
                    if pair not in stage_pairs else
                    "its fragments are rejoined by placed pairs and it does not overlap there")
@@ -1411,7 +1439,7 @@ def history_lines(guard: HistoryGuard, sec: Section) -> list[str]:
     for k in guard.contradicted:
         c = sec.pairs[k]["contradicted"]
         lines.append(f"  re-ask {k}: no overlap in {c['qid']}, but the layout overlaps them by {c['overlap'][0]} x "
-                     f"{c['overlap'][1]} px with NCC {c['ncc']}")
+                     f"{c['overlap'][1]} px with NCC {c['ncc']}{'; possible duplicate' if c.get('duplicate') else ''}")
     for qid, reasks in guard.superseded.items():
         lines.append(f"  not carried: {qid} is re-asked by open {ids(reasks)}")
     for h in guard.held:
@@ -1483,7 +1511,9 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
             start_label = "layout"
             reason = (f"You answered no overlap in {contra['qid']}; the relaxed layout overlaps them by "
                       f"{contra['overlap'][0]} x {contra['overlap'][1]} px and the texture matches (NCC "
-                      f"{contra['ncc']:.2f}). Starting at the layout")
+                      f"{contra['ncc']:.2f}). " +
+                      ("The tiles overlap almost completely: possibly the same area captured twice. "
+                       if contra.get("duplicate") else "") + "Starting at the layout")
         size = len(sec.group_tiles(p["group"]))
         side = "the main body" if sec.group[sec.owner[a]] == sec.body else             f"a group of {len(sec.group_tiles(sec.group[sec.owner[a]]))} tiles"
         shown = "\n".join(f"- {text}" for k, text in (
