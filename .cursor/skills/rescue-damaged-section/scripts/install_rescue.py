@@ -7,7 +7,8 @@ them on the right tissue. The mosaic origin may therefore not be (0, 0).
 
 Then it replaces the files behind the Translated_Prune and Grid transform nodes, re-points each node at its
 input transform's current checksum, recomputes the node checksums, and locks both, the way TranslateTransform
-and GridTransform leave them.
+and GridTransform leave them. A section with no Prune node (adopted from an older build, e.g. RC1_Crush 54) is
+installed onto Stage -> Translated_Stage -> Grid instead; the new mosaics must then only use Stage tiles.
 
 usage: install_rescue.py <volume root> <section> <translated.mosaic> <grid.mosaic>
            (--annotation-rescue-report PATH | --no-annotations)
@@ -112,7 +113,13 @@ def main() -> None:
 
     vol = VolumeManager.Load(args.root)
     channel = vol.find(f"Block/Section[@Number='{args.section}']").find("Channel[@Name='TEM']")
-    nodes = {name: channel.GetChildByAttrib("Transform", "Name", name) for name in ("Stage", "Prune", "Translated_Prune", "Grid")}
+    # Sections adopted from an older build (RC1_Crush 54 from RABBIT) have no Prune step: Stage -> Translated_Stage
+    # -> Grid, with the tile drops in Translated_Stage. Install onto that chain when the section has no Prune node.
+    has_prune = channel.GetChildByAttrib("Transform", "Name", "Prune") is not None
+    unpruned = not has_prune and channel.GetChildByAttrib("Transform", "Name", "Translated_Stage") is not None
+    input_name, translated_name = ("Stage", "Translated_Stage") if unpruned else ("Prune", "Translated_Prune")
+    chain = ("Stage", translated_name, "Grid") if unpruned else ("Stage", "Prune", "Translated_Prune", "Grid")
+    nodes = {name: channel.GetChildByAttrib("Transform", "Name", name) for name in chain}
     missing = [name for name, node in nodes.items() if node is None]
     if missing == ["Translated_Prune"] and args.create_translated_node:
         nodes["Translated_Prune"] = TransformNode.Create(
@@ -126,10 +133,11 @@ def main() -> None:
     if missing:
         present = sorted(t.attrib.get("Name") for t in channel.findall("Transform"))
         raise SystemExit(f"Section {args.section} has no {', '.join(missing)} transform (it has {', '.join(present)}). "
-                         "This script installs onto the Stage -> Prune -> Translated_Prune -> Grid chain only.")
+                         "This script installs onto Stage -> Prune -> Translated_Prune -> Grid, or onto "
+                         "Stage -> Translated_Stage -> Grid when the section has no Prune node.")
     for name, node in nodes.items():
         print(f"{name:18s} {node.Path:55s} locked={node.Locked} checksum={node.attrib.get('Checksum')}")
-    prune, translated, grid = nodes["Prune"], nodes["Translated_Prune"], nodes["Grid"]
+    prune, translated, grid = nodes[input_name], nodes[translated_name], nodes["Grid"]
     old_translated = args.old_translated or translated.FullPath
     if not args.no_anchor and not os.path.exists(old_translated):
         raise SystemExit(f"No old Translated mosaic at {old_translated} to anchor on: pass --old-translated or --no-anchor")
@@ -141,9 +149,10 @@ def main() -> None:
     for label, src in (("translated", args.translated), ("grid", args.grid)):
         tiles = set(nornir_imageregistration.MosaicFile.Load(src).ImageToTransformString)
         extra = tiles - prune_tiles
-        print(f"{label}: {len(tiles)} tiles, {len(extra)} not in the Prune mosaic, {len(prune_tiles - tiles)} Prune tiles left out")
+        print(f"{label}: {len(tiles)} tiles, {len(extra)} not in the {input_name} mosaic, "
+              f"{len(prune_tiles - tiles)} {input_name} tiles left out")
         if extra:
-            raise SystemExit(f"{label} uses tiles missing from the Prune mosaic: {sorted(extra)[:10]}")
+            raise SystemExit(f"{label} uses tiles missing from the {input_name} mosaic: {sorted(extra)[:10]}")
 
     install_translated, install_grid = args.translated, args.grid
     temp_dir = tempfile.mkdtemp(prefix="rescue_anchor_")
@@ -204,7 +213,7 @@ def main() -> None:
         translated.Locked = True
         grid.Locked = True
         channel.Save()
-        print("installed; Translated_Prune checksum", translated.attrib["Checksum"], "Grid checksum", grid.attrib["Checksum"])
+        print(f"installed; {translated_name} checksum", translated.attrib["Checksum"], "Grid checksum", grid.attrib["Checksum"])
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
