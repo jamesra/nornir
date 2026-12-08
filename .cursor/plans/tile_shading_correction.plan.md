@@ -19,24 +19,25 @@ are written once, and nothing is copied for trials.
 
 While import has each tile's pixels in memory (after crush for Quantized), add them to per-section accumulators:
 
-- **sum** (int64 for crushed counts, float64 for LM floating-point tiles) and **count**, per pixel, for the mean;
-- **max** and **min** per pixel, as today's ShadeCorrect computes (James: the max shows the brightest a pixel can be,
+- **max** and **min** per pixel, as today's ShadeCorrect computes; no mean image (James 2026-12-08: don't collect a
+  mean if it isn't already done; it isn't) (James: the max shows the brightest a pixel can be,
   which exposes sensor gain issues; the best shading reference is a blank, textureless tile, the brightest one);
 - at a reduced size: downsample by 4 (shading is low-frequency), then blur when evaluating.
 
 Crushed tiles are accumulated as **counts** (`noise_crush.uncrush`), not codes: the crush is non-linear. LM float
 images accumulate as they are (the original pipelines' behaviour must keep working).
 
-At the end of the section, save the mean, max and min images under the filter, next to where ShadeCorrect already keeps
+At the end of the section, save the max and min images under the filter, next to where ShadeCorrect already keeps
 its `ShadeCorrection` image node (`Correction.png`), with the tile count and the check result as filter attributes.
 
 ### 2. Check (cheap, from the saved images)
 
-- Compare the four corners **and the edge midpoints against the centre** of the blurred mean (four-corner equality
+- Compare the four corners **and the edge midpoints against the centre** of the blurred max image (brightfield; the
+  min image for darkfield) (four-corner equality
   alone misses symmetric vignetting).
 - Tolerance in crush quanta (one or two steps; the step scales with noise). LM: a fraction of the image's dynamic
   range (to be set).
-- Skip the check below a minimum tile count (about 50): with a handful of tiles the mean is tissue, not shading.
+- Skip the check below a minimum tile count (about 50): with a handful of tiles the max image is tissue, not shading.
 - Log and record the result on every section (flag). This is a production check on code we trust, used to flag
   potential problems to the user, not a verify pass.
 
@@ -47,8 +48,7 @@ its `ShadeCorrection` image node (`Correction.png`), with the tile count and the
 - The correction re-reads the section's level-1 tiles once (unavoidable: the mean needs all tiles first; keeping a
   section's tiles in RAM is ~32 GB on RC3), divides by the normalised shade image (normalised to median 1), and for
   crushed tiles re-crushes with the same step and keeps the `nornir_crush` chunk (step, gain).
-- Shade image source: keep ShadeCorrect's max-based brightfield model (from practice); add the mean as an alternative
-  only if data shows it is better. Darkfield (min) stays for LM.
+- Shade image source: ShadeCorrect's max-based brightfield model (from practice); darkfield (min) stays for LM.
 - Output: a new filter `ShadeCorrected<Filter>` (e.g. `ShadeCorrectedQuantized`), for the corrected sections only
   (storage). Then TileGains runs on the new filter (its edge-shading constants should fall to about 0: a test of the
   code, not a production check).
