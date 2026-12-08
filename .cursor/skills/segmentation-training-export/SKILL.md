@@ -35,7 +35,7 @@ description: >-
 
 | Path under `-Output` | Content |
 |----------------------|---------|
-| `manifest.jsonl` | One row per crop: `image`, `json`, `imageKey`, `locationIds`, `structureIds`, `linkedIds`, `downsample`, `volume`, `z`. |
+| `manifest.jsonl` | One row per crop: `image`, `json`, `imageKey`, `locationIds`, `structureIds`, `linkedIds`, `downsample`, `volume`, `z`, and `questionableIds` (the row's location ids whose Viking `Tags` hold an `<Attrib Name="Questionable">`, any value or other attributes; key left out when none). The trainer skips questionable annotations; their crops and masks stay. |
 | `images/{imageKey}.png` + `.json` | Lossless crop and its SA-1B JSON (COCO RLE per annotation, `image.odata`, `originX`/`originY`, `windowIndex`/`windowCount` for split masks). |
 | `masks/{imageKey}_{locationId}.png` | 1-bit mask per annotation. Name format: `annotation_crops/maskname.py`. |
 | `ignored/` + `ignore.json` | Masks moved aside by the gallery's reject list. |
@@ -106,7 +106,7 @@ Launch configs (`.vscode/launch.json`; all set `NORNIR_HEADLESS=1` and MQTT dash
 
 ## Update, refresh, re-export or new set
 
-Ingest is two-phase (`ingest.iter_odata_locations`): pass A pulls `ID,Z,LastModified,ParentID,OffEdge` for all locations; pass B pulls MosaicShape only for sections whose ID set or any `LastModified` changed (all sections with `-RefreshOData` or `-Force`). Circles are refetched on every OData ingest. Crop freshness (`freshness.py`) compares the section watermark: ID set, max `LastModified`, the `ExportParams` hash and the tileset mtime.
+Ingest is two-phase (`ingest.iter_odata_locations`): pass A pulls `ID,Z,LastModified,ParentID,OffEdge` for all locations; pass B pulls MosaicShape and `Tags` only for sections whose ID set or any `LastModified` changed, or whose spill predates `Tags` (all sections with `-RefreshOData` or `-Force`). Tags are parsed on the client (server `contains(Tags, ...)` returns 500; malformed XML warns and falls back to a text search for `Name="Questionable"`). An edit that changes only tags keeps the previous spill's mask time (`maskLastModified`, `LocationRecord.mask_modified`): freshness and `-Update` compare that, so a tag edit rewrites the manifest row's `questionableIds` (in `WriteLocationShapes`) and never restitches or remasks. Circles are refetched on every OData ingest. Crop freshness (`freshness.py`) compares the section watermark: ID set, max `LastModified`, the `ExportParams` hash and the tileset mtime.
 
 | Situation | Run |
 |-----------|-----|
