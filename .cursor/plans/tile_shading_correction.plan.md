@@ -79,6 +79,11 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 ## Open items (James)
 
 1. Settled: "whole-section shading correction at import" is today's TileGains.
-2. After a section's correction is turned on: keep its existing Translate/Grid (default; annotated sections keep
-   theirs anyway), or re-register unannotated ones? (Ties to whether mosaic registration reads apply the field.)
-3. LM check tolerance (a fraction of dynamic range?) and the default auto-correct threshold.
+2. Settled: keep the existing Translate/Grid when a section's correction is turned on (James: "Tough call. I think
+   keep for now.").
+3. LM check tolerance: wanted. Existing LM tests (test_LMBuild, test_pmg, imageregistration test_tiles brightfield /
+   darkfield) cover the correction, not the check; set the tolerance from their data's max images.
+4. **Gate before building (James, 2026-12-08):** no per-tile shade correction unless data shows the issue. First look:
+   max/min images and corner/edge/centre numbers for RC3-v2 1148, 1149, 1151 (beam-brightening gain only, no camera
+   artifact) against 1112, 1110, 1103, 1102 (camera artifact), measured by RC3 from the downsample-4 pyramid, posted
+   to the review site. The thresholds come from that comparison.
