@@ -23,8 +23,8 @@ debugging pages; its other pages are moved stubs). Keep this rule and those page
   on hosts) is the one entry point for starting, stopping, inspecting and deploying every stack (nornir and
   Viking), locally or with `-Target <host>` over SSH. Register new stacks in connectomes-deploy
   `stacks.psd1`, `nornir-docker/dev-stacks.psd1` (dev stacks) or `<Viking>/deploy/stacks.psd1`, not in a new
-  ad hoc launcher. `nornir-docker/deploy/` is the old copy from before the move (2026-10-21); do not use or
-  extend it.
+  ad hoc launcher. nornir-docker has no deploy copy (the old `nornir-docker/deploy/` was deleted 2026-12-08);
+  don't recreate one.
 - Host setup: **connectomes-deploy `Initialize-DockerHost.ps1 -Role compute|web|iis|dev`**. The launchers it writes
   under the layout root **forward** to the checkout; never copy repo scripts into the layout (they
   dot-source siblings and break).

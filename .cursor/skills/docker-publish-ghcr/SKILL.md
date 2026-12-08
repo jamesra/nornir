@@ -192,7 +192,7 @@ stack.ps1 nornir-build pull -Target compute            # same, on a server (depl
 3. **Client did not retag.** They ran `docker pull ghcr.io/...`, not `docker-pull.ps1` / `stack.ps1 <stack> pull`. On the client, the local tag's `RepoDigests` must contain the GHCR digest.
 4. **Versioned tag reused.** Tags pushed before 2026-12-06 (e.g. `:cupy-1.7.6`) may have been re-pushed, so `-PreferVersioned` or a `:cupy-<VERSION>` reference can resolve to a later build. Compare digests, not tag names.
 5. **Pinned reference.** No `nornir-docker/compose*.yaml` pins `@sha256` today; check run-env image overrides (for example `SEGMENTATION_IMAGE`) for a digest or old tag.
-6. **Container not recreated.** `stack.ps1 nornir-build up` does nothing when the container is running; use `rebuild`. For compose stacks pulled from GHCR use `up`, not `rebuild` (compose `rebuild` runs `build --pull` from source). Script stacks (`Engine = 'script'` in `deploy/stacks.psd1`, e.g. nornir-build) have no build step: `rebuild` removes the container and runs `up`, so it does use the pulled image.
+6. **Container not recreated.** `stack.ps1 nornir-build up` does nothing when the container is running; use `rebuild`. For compose stacks pulled from GHCR use `up`, not `rebuild` (compose `rebuild` runs `build --pull` from source). Script stacks (`Engine = 'script'` in connectomes-deploy `stacks.psd1`, e.g. nornir-build) have no build step: `rebuild` removes the container and runs `up`, so it does use the pulled image.
 7. **Wrong owner.** `NORNIR_GHCR_OWNER` differs between publisher and client.
 8. **Stale layer cache at build.** Rare (the build checks BUILD_DATE); `docker-build.ps1 -NoCache` or `start-dashboard.ps1 -Rebuild -NoCache`.
 

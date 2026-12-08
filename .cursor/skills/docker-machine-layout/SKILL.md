@@ -47,7 +47,7 @@ Every stack gets the same shape, keyed by its kebab-case stack name (= compose p
 - Run stacks with `stack.ps1` (merges `host.env` → host secrets → `<stack>.run.env` → stack secrets
   and exports `STACK_*_DIR`, `DOCKER_CERTS_DIR`, `DOCKER_WORK_DIR` to compose).
 - Override the root with `NORNIR_DOCKER_USER_ROOT` (or `-Root`); keep the same directory model.
-- Migrate old layouts with `deploy/Move-DockerHostLayout.ps1 -WhatIf` (copies, never deletes).
+- Migrate old layouts with connectomes-deploy `Move-DockerHostLayout.ps1 -WhatIf` (copies, never deletes).
 
 ## cursor-dev Compose bridge
 
