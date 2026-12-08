@@ -65,7 +65,12 @@ docs/_build/
 /.pytest_cache/
 
 # Pyright / basedpyright analysis dumps (regenerate locally; do not commit)
-pyright_full*.json
+pyright_*.json
+
+# Scratch output agents and tests wrote to the root (Docs RC, 2026-12-08); notes go in .cursor/issue-handoff/
+/*.png
+/*.idoc
+/bm_block.json
 
 # VS Code launch-input placeholder dirs (created when resolving ${input:…} paths)
 ${input:nornirVolumePath}/
