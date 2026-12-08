@@ -507,6 +507,9 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
      answers file; holds a stale piece placement, or a single derived row, under newer answers for James; leaves a
      pair an open question asks waiting on it, and carries no rows of an answer an open question re-asks; re-asks
      pairs whose tiles were reimported from his offset; and prints those counts. Rules: `pair_rounds.py` docstring, "Answer history first".
+     It keeps every "no overlap" (a piece's covers its Stage edge pairs) as `nan nan` rows, re-asking one only when
+     a layout newer than the answer overlaps the tiles and `ncc_at_layout` passes the calibrated threshold; honours
+     pairs the answers file marks `"held"`; and prints one decision line per piece-edge pair.
   3. `review_client.py answers --batch <batch>-rNN > answers.jsonl`, then `pair_rounds.py collect <config.json>
      answers.jsonl` (placed or version → offset; no overlap; remove → the tile is left out; unsure and the rest are
      asked again later, at most twice). Read every note it prints.
