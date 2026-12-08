@@ -423,6 +423,15 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   placement (Dec 3) was applied to a layout but never written as CSV rows. Pair rounds then asked across its edge
   (q001181, q001184, q001185) and were withdrawn. His q000591 piece was re-placed by 11 later pair answers, about
   7.4 kpx away from his first answer.
+- **"No overlap" answers are kept too** (James, 2026-12-08: "I want those kept _unless_ a new layout relaxation shows
+  there should be overlap"). A pair's "no overlap", or a piece's (every Stage pair across its edge), becomes a
+  `nan nan no overlap` CSV row and is never asked again. Leave out only the edge pairs that he answered again later.
+  The single exception is a relaxed layout built after his answer that puts the two tiles in overlap that matches:
+  crosscheck `ncc_at_layout` passes the section's calibrated threshold. Overlap alone isn't enough, because Translate
+  places tiles near their Stage neighbours whatever the rows say. Then re-ask with the text "you answered no overlap
+  in qNNN; the relaxed layout overlaps them by H x W px and the texture matches (NCC n)", starting at the layout.
+  RC3-v2, 2026-12-08: all 106 pair answers were applied. One was contradicted (1506 537-538, q000673, NCC 0.79). The
+  piece-level q000462/q000475 had never been written: they became 24 rows, and 5 of their edge pairs were re-asked.
 - **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
   right**, and only a few multi-tile fragments are involved (at most 8 movable, no single tiles; anything bigger goes
   to adjacent-pair rounds below): `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
