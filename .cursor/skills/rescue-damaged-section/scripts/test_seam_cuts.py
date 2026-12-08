@@ -251,6 +251,22 @@ def test_apply_cuts_kept_pending(tmp_path):
     assert (4, 5) not in cut_set(res)
 
 
+def test_apply_removed_tiles(tmp_path):
+    """data.removed_tiles (Remove tile tool) joins the answers file's removed list; the next run leaves them out."""
+    csv = csv_file(tmp_path, [])
+    answers_path = str(tmp_path / "answers.json")
+    pair_rounds.save_json(answers_path, {"pairs": {}, "removed": [2]})
+    answer = {"id": "q001301", "latest": {"answer": "cuts", "data": {
+        "cuts": [], "kept": [], "pending": [], "removed_tiles": ["4", "2"]}}}
+    path = tmp_path / "answer.json"
+    path.write_text(json.dumps(answer), encoding="utf-8")
+    seam_cuts.apply(str(path), csv, answers_path, str(tmp_path / "copy.csv"))
+    answers = pair_rounds.load_json(answers_path)
+    assert answers["removed"] == [2, 4]
+    res = seam_cuts.run(grid_joins(3, 3), CAL, csv_file(tmp_path, []), answers)
+    assert 4 not in res.tiles and 2 not in res.tiles
+
+
 def test_apply_none_writes_nothing(tmp_path):
     csv = csv_file(tmp_path, [])
     path = tmp_path / "answer.json"

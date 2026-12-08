@@ -675,8 +675,10 @@ def write_question(out: str, res: Result, cal: calibrate.Calibration, cfg: dict,
 
 def apply(answer_path: str, csv_path: str, answers_path: str, out: str) -> None:
     """A seam_cut answer: "cuts" -> data.cuts as "A B nan nan seam cut <qid> <source>" rows in a copy of the CSV
-    (out), data.kept into the answers file's "seam_kept" (never auto-cut later), data.pending listed and left
-    undecided; "none" writes nothing. *answer_path* is the question with its latest answer (GET
+    (out), data.kept into the answers file's "seam_kept" (never auto-cut later), data.removed_tiles (James's Remove
+    tile tool, agent-hub e7a8b46) into the answers file's "removed" list, as pair_rounds records a "remove" answer, so
+    the next layout, seam_cuts and pair_rounds run leave those tiles out; data.pending listed and left undecided;
+    "none" writes nothing. *answer_path* is the question with its latest answer (GET
     /api/questions/<id>) or one line of review_client.py answers --context."""
     with open(answer_path, encoding="utf-8") as f:
         doc = json.load(f)
@@ -699,14 +701,22 @@ def apply(answer_path: str, csv_path: str, answers_path: str, out: str) -> None:
     if pending:
         print(f"  {qid}: {len(pending)} premarks left undecided: {', '.join(pending)}")
     kept = data.get("kept", [])
-    if kept:
+    removed_tiles = [int(t) for t in data.get("removed_tiles", [])]
+    if kept or removed_tiles:
         answers = pair_rounds.load_json(answers_path, {"pairs": {}})
         store = answers.setdefault(KEPT, {})
         for k in kept:
             a, b = int(k["a"]), int(k["b"])
             store[pair_rounds.key(a, b)] = {"a": min(a, b), "b": max(a, b), "qid": qid, "source": k.get("source")}
+        gone = answers.setdefault("removed", [])
+        new = [t for t in removed_tiles if t not in gone]
+        gone.extend(new)
         pair_rounds.save_json(answers_path, answers)
-        print(f"  {qid}: {len(kept)} kept pairs recorded in {answers_path} ({KEPT}); never auto-cut later")
+        if kept:
+            print(f"  {qid}: {len(kept)} kept pairs recorded in {answers_path} ({KEPT}); never auto-cut later")
+        if removed_tiles:
+            print(f"  {qid}: {len(new)} tile(s) removed ({', '.join(map(str, new)) or 'all already removed'}); "
+                  f"recorded in {answers_path} (removed), left out of the next layout")
     if rows:
         write_rows(csv_path, out, rows)
     else:
