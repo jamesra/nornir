@@ -1,6 +1,6 @@
 # Unit tests across Nornir packages in the monorepo.
-# A-class tests run with an empty TESTINPUTPATH.
-# B-class tests run after the ci-testdata-v1 fixture pack is staged into TESTINPUTPATH.
+# A-class tests run with an empty TESTINPUTPATH (job unit-tests).
+# B-class tests run after the ci-testdata-v2 fixture pack is staged into TESTINPUTPATH (job b-class).
 
 name: Unit tests
 
@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/ci-testdata
-          key: ci-testdata-v1
+          key: ci-testdata-v2
 
       - name: Download CI fixture zip (cache miss)
         if: steps.fixture-cache.outputs.cache-hit != 'true'
@@ -64,11 +64,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download ci-testdata-v1 \
+          gh release download ci-testdata-v2 \
             --repo jamesra/nornir-imageregistration \
-            --pattern "ci-testdata-v1.zip" \
+            --pattern "ci-testdata-v2.zip" \
             --dir "${{ github.workspace }}"
-          unzip -q "${{ github.workspace }}/ci-testdata-v1.zip" \
+          unzip -q "${{ github.workspace }}/ci-testdata-v2.zip" \
             -d "${{ github.workspace }}/ci-testdata"
 
       - name: Stage CI fixtures into TESTINPUTPATH
@@ -160,17 +160,107 @@ jobs:
           nornir-buildmanager/tests/volumemanager/test_save_xml.py
           nornir-buildmanager/tests/test_volume_metadata_characterize.py
 
-      - name: Run B-class unit tests (requires ci-testdata-v1 fixture pack)
-        if: steps.fixture-cache.outputs.cache-hit == 'true' || steps.fixture-download.outcome == 'success'
-        run: >
-          python -m pytest -q
-          nornir-shared/tests/test_images.py
-          nornir-imageregistration/tests/test_refine_grid_input_section_functional.py
-          nornir-imageregistration/tests/test_batched_refine_parity.py
-          nornir-imageregistration/tests/test_tiles.py
-          nornir-imageregistration/tests/test_SliceToSliceBrute.py
-          nornir-imageregistration/tests/test_assemble.py
-          nornir-imageregistration/tests/test_ImageAlign.py
-          nornir-imageregistration/tests/transforms/test_addition.py
-          nornir-imageregistration/tests/transforms/test_metrics.py
-          nornir-imageregistration/tests/test_assemble_tiles_basics.py
+  # B-class tests need the ci-testdata-v2 fixture pack. On one 4-vCPU runner they took 72 min (run 47944785549),
+  # almost all of it the full CPU brute sweeps in test_SliceToSliceBrute.py: each one is a serial masked-NCC
+  # scale x angle search (~14 min, the WithFlip ones twice that), and the SingleThread/MultiThread/Cluster
+  # variants do the same work. The other B-class tests take a few minutes together. So each long sweep gets its
+  # own runner, in parallel, and the rest share one runner with pytest-xdist. Nothing is skipped: the rest
+  # shard deselects exactly the node ids the other shards run.
+  b-class:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: brute-flip-single
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_SingleThread
+          - shard: brute-flip-multi
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_MultiThread
+          - shard: brute-flip-cluster
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_Cluster
+          - shard: brute-single
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_SingleThread
+          - shard: brute-multi
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_MultiThread
+          - shard: brute-cluster
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_Cluster
+          - shard: same-image
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBruteToSameImage::testSameTEMImage_MultiThread
+          - shard: brute-mask
+            tests: nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBruteWithMask::testStosBruteWithMask_MultiThread
+          - shard: rest
+            xdist: "-n 4"
+            tests: >-
+              nornir-shared/tests/test_images.py
+              nornir-imageregistration/tests/test_refine_grid_input_section_functional.py
+              nornir-imageregistration/tests/test_batched_refine_parity.py
+              nornir-imageregistration/tests/test_tiles.py
+              nornir-imageregistration/tests/test_SliceToSliceBrute.py
+              nornir-imageregistration/tests/test_assemble.py
+              nornir-imageregistration/tests/test_ImageAlign.py
+              nornir-imageregistration/tests/transforms/test_addition.py
+              nornir-imageregistration/tests/transforms/test_metrics.py
+              nornir-imageregistration/tests/test_assemble_tiles_basics.py
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_SingleThread
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_MultiThread
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBruteWithFlip_Cluster
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_SingleThread
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_MultiThread
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBrute::testStosBrute_Cluster
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBruteToSameImage::testSameTEMImage_MultiThread
+              --deselect nornir-imageregistration/tests/test_SliceToSliceBrute.py::TestStosBruteWithMask::testStosBruteWithMask_MultiThread
+    name: B-class (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Create test data directories
+        run: |
+          mkdir -p "${{ github.workspace }}/testdata/Images" "${{ github.workspace }}/testdata/Transforms"
+          mkdir -p "${{ github.workspace }}/testdata_output"
+          echo "TESTINPUTPATH=${{ github.workspace }}/testdata" >> "$GITHUB_ENV"
+          echo "TESTOUTPUTPATH=${{ github.workspace }}/testdata_output" >> "$GITHUB_ENV"
+
+      - name: Restore CI fixtures cache
+        id: fixture-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/ci-testdata
+          key: ci-testdata-v2
+
+      - name: Download CI fixture zip (cache miss)
+        if: steps.fixture-cache.outputs.cache-hit != 'true'
+        # No continue-on-error: a missing fixture pack must turn the run red, never skip the B-class tests.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download ci-testdata-v2 \
+            --repo jamesra/nornir-imageregistration \
+            --pattern "ci-testdata-v2.zip" \
+            --dir "${{ github.workspace }}"
+          unzip -q "${{ github.workspace }}/ci-testdata-v2.zip" \
+            -d "${{ github.workspace }}/ci-testdata"
+
+      - name: Stage CI fixtures into TESTINPUTPATH
+        run: |
+          cp -r "${{ github.workspace }}/ci-testdata/Images/." "$TESTINPUTPATH/Images/"
+          cp -r "${{ github.workspace }}/ci-testdata/Transforms/." "$TESTINPUTPATH/Transforms/"
+
+      - name: Install Nornir packages from the monorepo
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-xdist
+          python -m pip install -e nornir-shared
+          python -m pip install -e nornir-pools --no-deps
+          python -m pip install "six>=1.16" "numpy>=1.26" "matplotlib>=3.8"
+          python -m pip install -e nornir-imageregistration --no-deps
+          python -m pip install "scipy>=1.11" "Pillow>=10.2" "pydantic>=2.9.2" "scikit-image>=0.25.1" "hypothesis>=6.96"
+
+      - name: Run B-class unit tests (${{ matrix.shard }})
+        run: python -m pytest -q --durations=30 ${{ matrix.xdist }} ${{ matrix.tests }}
