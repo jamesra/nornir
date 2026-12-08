@@ -19,9 +19,9 @@ are written once, and nothing is copied for trials.
 
 While import has each tile's pixels in memory (after crush for Quantized), add them to per-section accumulators:
 
-- **max** and **min** per pixel, as today's ShadeCorrect computes; no mean image (James 2026-12-08: don't collect a
-  mean if it isn't already done; it isn't) (James: the max shows the brightest a pixel can be,
-  which exposes sensor gain issues; the best shading reference is a blank, textureless tile, the brightest one);
+- **max** and **min** per pixel, as today's ShadeCorrect computes (James: the max shows the brightest a pixel can be,
+  which exposes sensor gain issues; the best shading reference is a blank, textureless tile, the brightest one). No
+  mean image: James (2026-12-08) said not to collect one unless it already exists, and it doesn't;
 - at a reduced size: downsample by 4 (shading is low-frequency), then blur when evaluating.
 
 Crushed tiles are accumulated as **counts** (`noise_crush.uncrush`), not codes: the crush is non-linear. LM float
@@ -33,8 +33,7 @@ its `ShadeCorrection` image node (`Correction.png`), with the tile count and the
 ### 2. Check (cheap, from the saved images)
 
 - Compare the four corners **and the edge midpoints against the centre** of the blurred max image (brightfield; the
-  min image for darkfield) (four-corner equality
-  alone misses symmetric vignetting).
+  min image for darkfield). Four-corner equality alone misses symmetric vignetting.
 - Tolerance in crush quanta (one or two steps; the step scales with noise). LM: a fraction of the image's dynamic
   range (to be set).
 - Skip the check below a minimum tile count (about 50): with a handful of tiles the max image is tissue, not shading.
@@ -45,7 +44,7 @@ its `ShadeCorrection` image node (`Correction.png`), with the tile count and the
 
 - A threshold argument (James approved this option) makes import correct a flagged section at once; below it, the
   section is only flagged. No advantage in waiting.
-- The correction re-reads the section's level-1 tiles once (unavoidable: the mean needs all tiles first; keeping a
+- The correction re-reads the section's level-1 tiles once (unavoidable: the shade image needs all tiles first; keeping a
   section's tiles in RAM is ~32 GB on RC3), divides by the normalised shade image (normalised to median 1), and for
   crushed tiles re-crushes with the same step and keeps the `nornir_crush` chunk (step, gain).
 - Shade image source: ShadeCorrect's max-based brightfield model (from practice); darkfield (min) stays for LM.
@@ -80,7 +79,7 @@ its `ShadeCorrection` image node (`Correction.png`), with the tile count and the
 
 1. Import as usual; read the shading flags in the import log / filter attributes.
 2. Sections above the threshold were corrected by import; others flagged: decide with the user (review site, with
-   the mean/max images and the corner-vs-centre numbers).
+   the max/min images and the corner-vs-centre numbers).
 3. To correct a flagged section later: run the correction step for those sections; it sets MosaicInputFilter.
 4. Re-run the normal pipelines (TEMBuild, then TEMAlign); stale outputs rebuild themselves. Annotated sections: Grid
    stays locked (rule 3 of build-agent-rules).
@@ -88,7 +87,7 @@ its `ShadeCorrection` image node (`Correction.png`), with the tile count and the
 
 ## Open items (James)
 
-1. "Whole-section shading correction at import" = today's TileGains (per-tile gains with edge-shading constants)?
+1. Settled: "whole-section shading correction at import" is today's TileGains (James, 2026-12-08).
 2. After a section switches to the corrected filter: keep its existing Translate/Grid (default; annotated sections
    keep theirs anyway), or re-register unannotated ones?
 3. LM check tolerance (a fraction of dynamic range?) and the default auto-correct threshold.
