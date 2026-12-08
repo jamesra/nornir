@@ -12,7 +12,9 @@ TEMImport
 
 ::
 
-   TEMImport /path/to/idoc /path/to/volume
+   TEMImport /path/to/volume /path/to/idoc
+
+The volume comes first, as with ``nornir-build <volume> ImportIDoc <capture>``. The old order (capture first) still works: it is recognised from the folders and prints a deprecation note.
 
 Tiles deeper than 8 bits are **noise-crushed** by default (``ImportIDoc`` and ``ImportMRC``): each section's detector noise is estimated from up to 16 tiles (Haar wavelet MAD), and every tile is stored as ``floor(counts / step)`` with ``step = 2.5 x sigma`` counts, in 8-bit PNGs of the ``Quantized`` filter (legacy imports use ``Raw8``/``Raw16``, so one volume can hold both kinds). That keeps about 35-40 intensity levels and is about 86% smaller than raw 16-bit. The tiles are not contrast-stretched; the import records a display range in codes (``CrushDisplayMin``/``CrushDisplayMax``, at the ``-Min``/``-Max`` cutoffs) that ``AdjustAssembledContrast`` maps to 8 bits after assembly. The step and estimate are stored on the filter (``Crush*`` attributes) and in each PNG (``nornir_crush`` text chunk), so ``counts ~= code x step + step / 2``.
 
