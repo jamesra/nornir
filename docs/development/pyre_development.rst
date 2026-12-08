@@ -44,7 +44,8 @@ override local sources (same pattern as :doc:`../deployment/nornir_dev_and_worke
    pip install -e nornir-shared
    pip install -e nornir-pools --no-deps
    pip install -e nornir-imageregistration --no-deps
-   pip install scipy Pillow pydantic scikit-image hypothesis
+   pip install scipy Pillow pydantic scikit-image hypothesis pytest threadpoolctl
+   pip install -e dm4
    pip install -e nornir-buildmanager --no-deps
    pip install validators python-dotenv
    pip install -e nornir-pyre --no-deps
