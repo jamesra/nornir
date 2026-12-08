@@ -1,5 +1,5 @@
 {
- "note": "RC3-v2 1506 review history sample (2026-12-08): the questions and James's answers of batches rc3v2-rescue-pieces-1506-20261202 and rc3v2-rescue-pieces5-1506-20261203 (q000590, q000591, q000467 and the rest; images and marks left out), plus five later pair answers (q000652, q000659, q000771, q000832, q001120). withdrawn_r06: the round-6 pairs RC3 withdrew because they crossed those pieces.",
+ "note": "RC3-v2 1506 review history sample (2026-12-08): the questions and James's answers of batches rc3v2-rescue-pieces-1506-20261202 and rc3v2-rescue-pieces5-1506-20261203 (q000590, q000591, q000467 and the rest; images and marks left out), plus five later pair answers (q000652, q000659, q000771, q000832, q001120). withdrawn_r06: the round-6 pairs RC3 withdrew because they crossed those pieces. open: questions open on 2026-12-08 (RC3's re-asks of q000467's pairs q001230-q001232, the r06 pair q001183, the layout_merge q001156 that re-asks q000951); q000844, q001131 and q000951 are later answers on q000590's edge tiles. q590_edge: geometry for the per-pair hold test.",
  "answers": [
   {
    "id": "q000462",
@@ -566,6 +566,269 @@
    }
   },
   {
+   "id": "q000844",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r03",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 736",
+     "tile 705"
+    ]
+   },
+   "answer": "no overlap",
+   "at": "2026-12-05T23:17:32Z",
+   "cursor": 529,
+   "data": {}
+  },
+  {
+   "id": "q000951",
+   "type": "layout_merge",
+   "batch": "rc3v2-merge-1506-r05-20261206",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "s1506_p001",
+     "body",
+     "body_2",
+     "p001",
+     "tile 606",
+     "tile 607",
+     "tile 621",
+     "tile 634",
+     "tile 639",
+     "tile 640",
+     "tile 641",
+     "tile 652",
+     "tile 653",
+     "tile 654",
+     "tile 665",
+     "tile 666",
+     "tile 668",
+     "tile 669",
+     "tile 670",
+     "tile 682",
+     "tile 683",
+     "tile 684",
+     "tile 685",
+     "tile 686",
+     "tile 696",
+     "tile 697",
+     "tile 698",
+     "tile 700",
+     "tile 703",
+     "tile 711",
+     "tile 712",
+     "tile 713",
+     "tile 714",
+     "tile 715",
+     "tile 716",
+     "tile 717",
+     "tile 718",
+     "tile 726",
+     "tile 727",
+     "tile 728",
+     "tile 729",
+     "tile 730",
+     "tile 731",
+     "tile 732",
+     "tile 733",
+     "tile 734",
+     "tile 735",
+     "tile 736",
+     "tile 741",
+     "tile 742",
+     "tile 743",
+     "tile 744",
+     "tile 745",
+     "tile 746",
+     "tile 747",
+     "tile 748",
+     "tile 755",
+     "tile 756",
+     "tile 757",
+     "tile 758",
+     "tile 759",
+     "tile 760",
+     "tile 761",
+     "tile 762",
+     "tile 763",
+     "tile 764",
+     "tile 765",
+     "tile 766",
+     "tile 769",
+     "tile 770",
+     "tile 771",
+     "tile 772",
+     "tile 773",
+     "tile 774",
+     "tile 775",
+     "tile 776",
+     "tile 777",
+     "tile 782",
+     "tile 783",
+     "tile 784",
+     "tile 785",
+     "tile 786",
+     "tile 787",
+     "tile 788",
+     "tile 789",
+     "tile 790",
+     "tile 791",
+     "tile 792",
+     "tile 793",
+     "tile 794",
+     "tile 795",
+     "tile 796",
+     "tile 797",
+     "tile 798",
+     "tile 799",
+     "tile 800",
+     "tile 801",
+     "tile 802",
+     "tile 803",
+     "tile 804",
+     "tile 808",
+     "tile 809",
+     "tile 810",
+     "tile 811",
+     "tile 812",
+     "tile 813",
+     "tile 814",
+     "tile 815",
+     "tile 816",
+     "tile 817",
+     "tile 818",
+     "tile 819",
+     "tile 820",
+     "tile 821",
+     "tile 822",
+     "tile 823",
+     "tile 824",
+     "tile 825",
+     "tile 826",
+     "tile 827",
+     "tile 828",
+     "tile 829",
+     "tile 830",
+     "tile 833",
+     "tile 834",
+     "tile 835",
+     "tile 836",
+     "tile 837",
+     "tile 838",
+     "tile 839",
+     "tile 840",
+     "tile 841",
+     "tile 842",
+     "tile 843",
+     "tile 844",
+     "tile 845",
+     "tile 846",
+     "tile 847",
+     "tile 848",
+     "tile 849",
+     "tile 850",
+     "tile 851",
+     "tile 852",
+     "tile 853",
+     "tile 855",
+     "tile 856",
+     "tile 857",
+     "tile 858",
+     "tile 859",
+     "tile 860",
+     "tile 861",
+     "tile 862",
+     "tile 863",
+     "tile 864",
+     "tile 865",
+     "tile 866",
+     "tile 867",
+     "tile 868",
+     "tile 869",
+     "tile 870",
+     "tile 871",
+     "tile 872",
+     "tile 873",
+     "tile 874",
+     "tile 875",
+     "tile 876",
+     "tile 877",
+     "tile 878",
+     "tile 879",
+     "tile 880",
+     "tile 881",
+     "tile 882",
+     "tile 883",
+     "tile 884",
+     "tile 885",
+     "tile 886",
+     "tile 887",
+     "tile 888",
+     "tile 889",
+     "tile 890",
+     "tile 891",
+     "tile 892",
+     "tile 893",
+     "tile 895",
+     "tile 896",
+     "tile 897",
+     "tile 898",
+     "tile 899",
+     "tile 0",
+     "tile 1",
+     "tile 2",
+     "tile 3",
+     "tile 4",
+     "tile 5",
+     "tile 6",
+     "tile 7",
+     "tile 16",
+     "tile 17",
+     "tile 18",
+     "tile 19"
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_r05.mosaic"
+    }
+   },
+   "answer": "placed",
+   "at": "2026-12-06T08:01:14Z",
+   "cursor": 595,
+   "data": {
+    "pieces": {
+     "body": [
+      6699,
+      -11165
+     ],
+     "body_2": [
+      22176,
+      58532
+     ],
+     "p001": [
+      0,
+      23084
+     ]
+    },
+    "moved": [
+     "body_2"
+    ],
+    "from": null,
+    "precision": 3.17,
+    "removed": [],
+    "groups": [],
+    "grouped": []
+   }
+  },
+  {
    "id": "q001120",
    "type": "image_overlap",
    "batch": "rc3v2-pairs-1506-r05c",
@@ -590,6 +853,36 @@
      ]
     },
     "precision": 2.51
+   }
+  },
+  {
+   "id": "q001131",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r05c",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 641",
+     "tile 642"
+    ]
+   },
+   "answer": "remove",
+   "at": "2026-12-07T22:50:48Z",
+   "cursor": 703,
+   "data": {
+    "frames": [
+     "a"
+    ],
+    "transform": {
+     "translate": [
+      4280,
+      39
+     ]
+    },
+    "precision": 16.62
    }
   }
  ],
@@ -1616,6 +1909,704 @@
      ]
     }
    }
+  },
+  "q000951": {
+   "id": "q000951",
+   "type": "layout_merge",
+   "batch": "rc3v2-merge-1506-r05-20261206",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "s1506_p001",
+     "body",
+     "body_2",
+     "p001"
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_r05.mosaic"
+    }
+   },
+   "payload": {
+    "pieces": [
+     {
+      "label": "body",
+      "start": [
+       6698.6,
+       -11165.3
+      ],
+      "tiles": [
+       33,
+       34,
+       39,
+       40,
+       50,
+       51,
+       52,
+       53,
+       54,
+       66,
+       67,
+       68,
+       72,
+       73,
+       83,
+       84,
+       85,
+       86,
+       87,
+       88,
+       99,
+       100,
+       101,
+       102,
+       103,
+       104,
+       105,
+       106,
+       107,
+       116,
+       117,
+       118,
+       119,
+       120,
+       121,
+       122,
+       132,
+       133,
+       134,
+       135,
+       136,
+       137,
+       138,
+       139,
+       140,
+       142,
+       149,
+       150,
+       151,
+       152,
+       153,
+       154,
+       155,
+       156,
+       165,
+       166,
+       167,
+       168,
+       169,
+       170,
+       171,
+       172,
+       173,
+       174,
+       175,
+       181,
+       182,
+       183,
+       184,
+       185,
+       186,
+       187,
+       188,
+       189,
+       190,
+       197,
+       198,
+       199,
+       200,
+       201,
+       202,
+       203,
+       204,
+       205,
+       206,
+       207,
+       208,
+       209,
+       213,
+       214,
+       215,
+       216,
+       217,
+       218,
+       219,
+       220,
+       221,
+       222,
+       228,
+       229,
+       230,
+       231,
+       232,
+       233,
+       234,
+       235,
+       236,
+       237,
+       239,
+       240,
+       241,
+       242,
+       243,
+       244,
+       245,
+       246,
+       247,
+       248,
+       249,
+       250,
+       251,
+       252,
+       253,
+       254,
+       258,
+       259,
+       260,
+       261,
+       262,
+       263,
+       264,
+       265,
+       266,
+       267,
+       268,
+       269,
+       270,
+       271,
+       272,
+       273,
+       275,
+       276,
+       277,
+       278,
+       279,
+       280,
+       281,
+       282,
+       283,
+       284,
+       285,
+       286,
+       287,
+       288,
+       289,
+       290,
+       291,
+       292,
+       293,
+       294,
+       295,
+       296,
+       297,
+       301,
+       304,
+       305,
+       306,
+       307,
+       308,
+       309,
+       310,
+       311,
+       312,
+       313,
+       314,
+       315,
+       316,
+       317,
+       318,
+       319,
+       320,
+       321,
+       322,
+       323,
+       324,
+       325,
+       328,
+       331,
+       332,
+       333,
+       334,
+       335,
+       336,
+       337,
+       339,
+       340,
+       341,
+       342,
+       343,
+       344,
+       345,
+       346,
+       347,
+       348,
+       349,
+       350,
+       351,
+       352,
+       357,
+       358,
+       359,
+       360,
+       361,
+       362,
+       363,
+       364,
+       365,
+       366,
+       367,
+       368,
+       369,
+       370,
+       371,
+       372,
+       373,
+       374,
+       375,
+       377,
+       384,
+       385,
+       386,
+       387,
+       388,
+       389,
+       390,
+       391,
+       393,
+       396,
+       397,
+       398,
+       399,
+       408,
+       409,
+       410,
+       411,
+       412,
+       413,
+       416,
+       417,
+       424,
+       425,
+       426,
+       428,
+       429,
+       430,
+       431
+      ],
+      "layout_origin": [
+       6698.6,
+       -11165.3
+      ],
+      "fixed": true
+     },
+     {
+      "label": "body_2",
+      "start": [
+       22044.2,
+       58381.9
+      ],
+      "tiles": [
+       606,
+       607,
+       621,
+       634,
+       639,
+       640,
+       641,
+       652,
+       653,
+       654,
+       665,
+       666,
+       668,
+       669,
+       670,
+       682,
+       683,
+       684,
+       685,
+       686,
+       696,
+       697,
+       698,
+       700,
+       703,
+       711,
+       712,
+       713,
+       714,
+       715,
+       716,
+       717,
+       718,
+       726,
+       727,
+       728,
+       729,
+       730,
+       731,
+       732,
+       733,
+       734,
+       735,
+       736,
+       741,
+       742,
+       743,
+       744,
+       745,
+       746,
+       747,
+       748,
+       755,
+       756,
+       757,
+       758,
+       759,
+       760,
+       761,
+       762,
+       763,
+       764,
+       765,
+       766,
+       769,
+       770,
+       771,
+       772,
+       773,
+       774,
+       775,
+       776,
+       777,
+       782,
+       783,
+       784,
+       785,
+       786,
+       787,
+       788,
+       789,
+       790,
+       791,
+       792,
+       793,
+       794,
+       795,
+       796,
+       797,
+       798,
+       799,
+       800,
+       801,
+       802,
+       803,
+       804,
+       808,
+       809,
+       810,
+       811,
+       812,
+       813,
+       814,
+       815,
+       816,
+       817,
+       818,
+       819,
+       820,
+       821,
+       822,
+       823,
+       824,
+       825,
+       826,
+       827,
+       828,
+       829,
+       830,
+       833,
+       834,
+       835,
+       836,
+       837,
+       838,
+       839,
+       840,
+       841,
+       842,
+       843,
+       844,
+       845,
+       846,
+       847,
+       848,
+       849,
+       850,
+       851,
+       852,
+       853,
+       855,
+       856,
+       857,
+       858,
+       859,
+       860,
+       861,
+       862,
+       863,
+       864,
+       865,
+       866,
+       867,
+       868,
+       869,
+       870,
+       871,
+       872,
+       873,
+       874,
+       875,
+       876,
+       877,
+       878,
+       879,
+       880,
+       881,
+       882,
+       883,
+       884,
+       885,
+       886,
+       887,
+       888,
+       889,
+       890,
+       891,
+       892,
+       893,
+       895,
+       896,
+       897,
+       898,
+       899
+      ],
+      "layout_origin": [
+       22044.2,
+       58381.9
+      ]
+     },
+     {
+      "label": "p001",
+      "start": [
+       0.0,
+       23084.1
+      ],
+      "tiles": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       30,
+       31,
+       32,
+       55,
+       56,
+       57,
+       58,
+       59,
+       60,
+       61,
+       62,
+       63,
+       64,
+       65,
+       91,
+       92,
+       93,
+       94,
+       95,
+       96,
+       97,
+       98,
+       123,
+       124,
+       125,
+       126,
+       127,
+       128,
+       129,
+       130,
+       131,
+       157,
+       158,
+       159,
+       160,
+       161,
+       162,
+       163,
+       164,
+       191,
+       192,
+       193,
+       194,
+       195,
+       196,
+       223,
+       224,
+       225,
+       226,
+       227,
+       255,
+       256,
+       257,
+       456,
+       457,
+       458,
+       459,
+       460,
+       461,
+       462,
+       463,
+       490,
+       491,
+       492,
+       493,
+       494,
+       495,
+       496,
+       497,
+       524,
+       525,
+       526,
+       527,
+       528,
+       529,
+       530,
+       531,
+       532,
+       533,
+       534,
+       557,
+       558,
+       559,
+       560,
+       561,
+       562,
+       563,
+       564,
+       565,
+       566,
+       567,
+       589,
+       590,
+       591,
+       592,
+       593,
+       594,
+       595,
+       596,
+       597,
+       598,
+       599,
+       600,
+       622,
+       623,
+       624,
+       625,
+       626,
+       627,
+       628,
+       629,
+       630,
+       631,
+       632,
+       633,
+       655,
+       656,
+       657,
+       658,
+       659,
+       660,
+       661,
+       662,
+       663,
+       664,
+       687,
+       688,
+       689,
+       690,
+       691,
+       692,
+       693,
+       694,
+       695,
+       719,
+       720,
+       721,
+       722,
+       723,
+       724,
+       725,
+       749,
+       750,
+       751,
+       752,
+       753,
+       754,
+       778,
+       779,
+       780,
+       781,
+       805,
+       806,
+       807,
+       831,
+       832
+      ],
+      "layout_origin": [
+       0.0,
+       23084.1
+      ]
+     }
+    ],
+    "versions": [
+     {
+      "label": "r05 (621-622)",
+      "offsets": {}
+     },
+     {
+      "label": "stage",
+      "offsets": {
+       "p001": [
+        264.3,
+        23756.2
+       ]
+      }
+     }
+    ]
+   }
   }
  },
  "withdrawn_r06": [
@@ -1659,5 +2650,365 @@
    30,
    466
   ]
- ]
+ ],
+ "open": [
+  {
+   "id": "q001156",
+   "type": "layout_merge",
+   "status": "open",
+   "batch": "rc3v2-merge-1506-r05c-20261207",
+   "parent": null,
+   "supersedes": null,
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "s1506_p001c",
+     "body",
+     "body_2",
+     "p001"
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_r05.mosaic"
+    }
+   },
+   "description": "Section 1506, piece p001 (178 tiles) against the main body (all three pieces can move: body, body_2, p001). Replaces q000955 (your note: all three parts must move individually). Your answer q000951 left p001 where tiles 621-622 put it, but there p001 overlaps the body by 20-33% on 28 tile pairs and none of those overlaps match (NCC about 0). Please check the whole edge, not only 621-622: pick \"r05 (621-622)\" if p001 is right there, \"stage\" if the capture grid is right, drag p001 and save if it belongs elsewhere, or answer No overlap if it does not touch the body.",
+   "payload": {
+    "versions": [
+     {
+      "label": "r05 (621-622)"
+     },
+     {
+      "label": "stage"
+     }
+    ]
+   }
+  },
+  {
+   "id": "q001183",
+   "type": "image_overlap",
+   "status": "open",
+   "batch": "rc3v2-pairs-1506-r06",
+   "parent": null,
+   "supersedes": null,
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 702",
+     "tile 672"
+    ]
+   },
+   "description": "Pair round 6: tile 672 belongs to a group of 1 tile(s) not yet linked to the main body; tile 702 is its Stage neighbour in the main body. Place B where its texture continues A's, or answer 'no overlap'. Versions: stage = capture position, phase correlation = FFT peak with its NCC, layout = current mosaic. Start: stage (phase correlation NCC 0.30 is below this section's peak threshold 0.91 for its overlap 0.249).",
+   "payload": {
+    "versions": [
+     {
+      "label": "stage",
+      "transform": {
+       "translate": [
+        0.0,
+        -3604.0
+       ]
+      }
+     },
+     {
+      "label": "phase correlation 0.30",
+      "transform": {
+       "translate": [
+        -2038.6,
+        2085.3
+       ]
+      }
+     },
+     {
+      "label": "layout",
+      "transform": {
+       "translate": [
+        451.2,
+        -2567.3
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "q001230",
+   "type": "image_overlap",
+   "status": "open",
+   "batch": "rc3v2-pairs-1506-r06-q467",
+   "parent": null,
+   "supersedes": null,
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 533",
+     "tile 500"
+    ]
+   },
+   "description": "Asked again: you placed this pair in q000467 (2026-12-02, piece09). The tiles were re-imported since (contrast fix) and your offset no longer matches them (NCC 0.29 on the new tiles). It starts at your offset.\n\nKeep it if it still looks right, move tile 500, or answer no overlap.\n\nVersions:\n\n- your q000467 = your placement\n- stage = capture position\n- phase correlation = FFT peak with its NCC\n- layout = current mosaic\n\nReplaces q001189.",
+   "payload": {
+    "versions": [
+     {
+      "label": "your q000467",
+      "transform": {
+       "translate": [
+        -1549.7,
+        -2684.0
+       ]
+      }
+     },
+     {
+      "label": "stage",
+      "transform": {
+       "translate": [
+        0.0,
+        -3604.0
+       ]
+      }
+     },
+     {
+      "label": "phase correlation 0.76",
+      "transform": {
+       "translate": [
+        -1521.0,
+        -2706.2
+       ]
+      }
+     },
+     {
+      "label": "layout",
+      "transform": {
+       "translate": [
+        -50.7,
+        -3547.5
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "q001231",
+   "type": "image_overlap",
+   "status": "open",
+   "batch": "rc3v2-pairs-1506-r06-q467",
+   "parent": null,
+   "supersedes": null,
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 497",
+     "tile 464"
+    ]
+   },
+   "description": "Asked again: you placed this pair in q000467 (2026-12-02, piece09). The tiles were re-imported since (contrast fix) and your offset no longer matches them (NCC 0.00 on the new tiles). It starts at your offset.\n\nKeep it if it still looks right, move tile 464, or answer no overlap.\n\nVersions:\n\n- your q000467 = your placement\n- stage = capture position\n- phase correlation = FFT peak with its NCC\n- layout = current mosaic\n\nReplaces q001190.",
+   "payload": {
+    "versions": [
+     {
+      "label": "your q000467",
+      "transform": {
+       "translate": [
+        -1487.3,
+        -2746.8
+       ]
+      }
+     },
+     {
+      "label": "stage",
+      "transform": {
+       "translate": [
+        0.0,
+        -3604.0
+       ]
+      }
+     },
+     {
+      "label": "phase correlation 0.56",
+      "transform": {
+       "translate": [
+        -1614.6,
+        -2618.1
+       ]
+      }
+     },
+     {
+      "label": "layout",
+      "transform": {
+       "translate": [
+        25.2,
+        -3631.2
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "q001232",
+   "type": "image_overlap",
+   "status": "open",
+   "batch": "rc3v2-pairs-1506-r06-q467",
+   "parent": null,
+   "supersedes": null,
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 30",
+     "tile 466"
+    ]
+   },
+   "description": "Asked again: you placed this pair in q000467 (2026-12-02, piece09). The tiles were re-imported since (contrast fix) and at your offset the two tiles do not overlap. It starts at your offset.\n\nKeep it if it still looks right, move tile 466, or answer no overlap.\n\nVersions:\n\n- your q000467 = your placement\n- stage = capture position\n- phase correlation = FFT peak with its NCC\n- layout = current mosaic\n\nReplaces q001191.",
+   "payload": {
+    "versions": [
+     {
+      "label": "your q000467",
+      "transform": {
+       "translate": [
+        -1765.1,
+        6019.7
+       ]
+      }
+     },
+     {
+      "label": "stage",
+      "transform": {
+       "translate": [
+        0.0,
+        3604.0
+       ]
+      }
+     },
+     {
+      "label": "phase correlation 0.07",
+      "transform": {
+       "translate": [
+        2088.0,
+        669.6
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "q590_edge": {
+  "note": "Made-up grid cells (row, col) around q000590's piece02 edge with the current layout's shift per tile (full-res px), so the RC3 pairs 703|704, 704|734, 704|735, 736|737, 737|766, 642|703 and 674|703 are 0.6-5.4 kpx off while the piece as a whole agrees (the shifts cancel in the median).",
+  "cells": {
+   "651": [
+    5,
+    0
+   ],
+   "652": [
+    5,
+    1
+   ],
+   "621": [
+    6,
+    1
+   ],
+   "622": [
+    6,
+    2
+   ],
+   "642": [
+    9,
+    5
+   ],
+   "735": [
+    9,
+    6
+   ],
+   "703": [
+    10,
+    5
+   ],
+   "704": [
+    10,
+    6
+   ],
+   "674": [
+    11,
+    5
+   ],
+   "734": [
+    11,
+    6
+   ],
+   "736": [
+    13,
+    5
+   ],
+   "737": [
+    13,
+    6
+   ],
+   "766": [
+    14,
+    6
+   ]
+  },
+  "current_shift": {
+   "704": [
+    3000.0,
+    0.0
+   ],
+   "737": [
+    0.0,
+    1000.0
+   ],
+   "642": [
+    0.0,
+    -700.0
+   ],
+   "674": [
+    -5400.0,
+    0.0
+   ]
+  },
+  "held_pairs": [
+   [
+    703,
+    704
+   ],
+   [
+    704,
+    734
+   ],
+   [
+    704,
+    735
+   ],
+   [
+    736,
+    737
+   ],
+   [
+    737,
+    766
+   ],
+   [
+    642,
+    703
+   ],
+   [
+    674,
+    703
+   ]
+  ]
+ }
 }

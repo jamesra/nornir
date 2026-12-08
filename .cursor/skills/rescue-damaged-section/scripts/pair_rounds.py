@@ -127,7 +127,15 @@ Rules:
   layout's folder or RESCUE_SECTION_DIR; layout_merge also needs RESCUE_SECTION_DIR / RESCUE_FILTER to import
   layout_merge_batch's placement rules; without either, its pairs stay answered and no rows are carried). Such an
   answer is held for James instead (neither applied nor re-asked, listed with its question ids) when its implied
-  move disagrees with the current layout by more than HOLD_PX and newer pair answers sit on its tiles.
+  move disagrees with the current layout by more than HOLD_PX and newer answers (pairs, pieces or layouts) sit on
+  its tiles; and each of its derived rows is held on its own when that row is more than HOLD_PX from the current
+  layout's offset for the pair and a newer answer touches either tile (RC3-v2 1506 q000590: the piece is about 120 px
+  off as a whole, but 703|704, 704|734, 736|737 and others are 0.6-5.4 kpx off).
+- Open questions supersede the history (one more request: GET /api/questions?status=open&volume=...). A pair an
+  open question asks is "waiting on qNNN": neither carried nor asked. A piece or layout_merge answer that an open
+  question re-asks (its id, or the short form q467, in the open question's parent, supersedes, batch name,
+  description or version labels; RC3's batch rc3v2-pairs-1506-r06-q467 re-asks q000467's pairs) carries none of its
+  rows. Rows the guard carried in an earlier run that it would not carry now are taken back out of the answers file.
 - Reimport: plan records each asked or answered pair's tile signature (the crosscheck TSV's stdA / stdB, with its ds,
   RESCUE_FILTER and CROSSCHECK_EXTREMA): no reads beyond the TSV. When a later TSV of the same ds, filter and mask
   gives either tile a std more than STD_CHANGED off, the tiles were reimported: the pair is asked again with a note,
@@ -148,6 +156,7 @@ import math
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 from collections import defaultdict
 from collections.abc import Callable
@@ -820,6 +829,7 @@ class History:
     section: int
     source: str
     latest: list[dict]
+    open: list[dict]
     _fetch: Callable[[str], object]
     _questions: dict[str, dict]
 
@@ -846,6 +856,12 @@ class History:
             if old is None or r.get("cursor", 0) >= old.get("cursor", 0):
                 latest[r["id"]] = r
         self.latest = sorted(latest.values(), key=lambda r: (r.get("cursor", 0), r["id"]))
+        # the section's open (unanswered) questions: one request, filtered by volume on the service
+        listed = (fetch(f"/api/questions?status=open&volume={urllib.parse.quote(self.volume)}") or {}).get("questions")
+        self.open = [q for q in listed or [] if q.get("status", "open") == "open" and
+                     str((q.get("subject") or {}).get("volume")) == self.volume and
+                     self.section in {int(x) for x in (q.get("subject") or {}).get("sections") or []} and
+                     ((q.get("subject") or {}).get("transform") or {}).get("kind", "mosaic") == "mosaic"]
 
     def question(self, qid: str) -> dict:
         """The question (with its payload) from the service, fetched once."""
@@ -865,6 +881,7 @@ class Placement:
     label: str = ""
     rows: list[tuple[int, int, np.ndarray]] = field(default_factory=list)
     moving: set[int] = field(default_factory=set)  # the tiles his answer moved (the rows' moving side)
+    derived: bool = False                          # rows were worked out this run (so earlier carried ones can go)
 
     @property
     def tiles(self) -> set[int]:
@@ -889,15 +906,21 @@ class HistoryGuard:
     answers: int = 0                                                     # answers on the section in the history
     direct: dict[str, list[str]] = field(default_factory=dict)           # pair key -> question ids that answered it
     placements: list[Placement] = field(default_factory=list)
-    held: list[dict] = field(default_factory=list)
+    held: list[dict] = field(default_factory=list)                       # whole piece/layout answers held
+    held_pairs: list[dict] = field(default_factory=list)                 # single derived rows held
+    waiting: dict[str, str] = field(default_factory=dict)                # pair key -> open question asking it
+    superseded: dict[str, list[str]] = field(default_factory=dict)       # answer qid -> open questions re-asking it
     carried: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # status -> pairs carried this run
+    uncarried: list[str] = field(default_factory=list)                   # earlier carried pairs taken back out
     removed: list[int] = field(default_factory=list)
     reimport: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
     def covers(self, a: int, b: int) -> list[str]:
-        """The question ids that answered the pair (itself, or a piece edge it crosses); empty when none."""
-        out = list(self.direct.get(key(a, b), []))
+        """The question ids that answered the pair (itself, or a piece edge it crosses) or ask it now (an open
+        question: "waiting on qNNN"); empty when none."""
+        out = [f"waiting on {self.waiting[key(a, b)]}"] if key(a, b) in self.waiting else []
+        out += list(self.direct.get(key(a, b), []))
         out += [p.qid for p in self.placements if p.crosses(a, b)]
         return out
 
@@ -985,6 +1008,7 @@ def merge_placement(r: dict, q: dict, base: dict[int, Box] | None, guard: Histor
         return pl
     pl.rows = [(m.a, m.b, m.offset) for m in rows if not m.kept]
     pl.moving = {int(t) for n in moving for t in rec["pieces"][n]["tiles"]}
+    pl.derived = True
     return pl
 
 
@@ -1018,8 +1042,22 @@ def piece_placement(history: History, r: dict, q: dict, record: dict[str, list[i
         guard.warn(f"{r['id']} ({pl.label}): none of its tiles is in its layout; no rows carried")
         return pl
     start = np.asarray((payload.get("start") or {}).get("translate") or [0.0, 0.0], dtype=float)
-    pl.rows, pl.moving = edge_rows(base, piece, t - start), piece
+    pl.rows, pl.moving, pl.derived = edge_rows(base, piece, t - start), piece, True
     return pl
+
+
+def refers_to(q: dict, qid: str) -> bool:
+    """True when an open question re-asks an answer of question qid: qid (or its short form, q467 for q000467) in
+    its parent, supersedes, batch name, description or version labels (RC3's re-asks of q000467: batch
+    rc3v2-pairs-1506-r06-q467, version "your q000467", "you placed this pair in q000467")."""
+    m = re.fullmatch(r"q0*(\d+)", qid)
+    if m is None:
+        return False
+    pattern = re.compile(rf"(?<![A-Za-z0-9])q0*{m.group(1)}(?![0-9])")
+    payload = q.get("payload") or {}
+    text = [q.get("parent"), q.get("supersedes"), q.get("batch"), q.get("description")]
+    text += [v.get("label") for v in payload.get("versions") or [] if isinstance(v, dict)]
+    return any(pattern.search(str(t)) for t in text if t)
 
 
 def tile_stds(joins: list[dict]) -> dict[int, float]:
@@ -1088,7 +1126,8 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
     which pairs are answered, which answers are carried in or held, and which pairs were reimported. Changes answers
     in place (carried pairs, removed tiles, reimport marks)."""
     guard = HistoryGuard(history.source, len(history.latest))
-    applied = {p.get("qid") for p in answers.get("pairs", {}).values() if p.get("qid")}
+    # answers already in the CSV or collected here; rows this guard carried before are derived again each run
+    applied = {p.get("qid") for p in answers.get("pairs", {}).values() if p.get("qid") and p.get("source") != "history"}
     record = None
     direct: list[tuple[int, int, str, int, str, np.ndarray | None, dict]] = []
     for r in history.latest:
@@ -1119,25 +1158,65 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
             pl = piece_placement(history, r, q, record, base, guard)
         if pl is not None:
             guard.placements.append(pl)
-    # held: an old piece placement far from the current layout, with newer pair answers on its tiles
+    # an open question supersedes the history: a pair it asks is waiting on it; a piece or layout answer it re-asks
+    # (refers to its id) carries no rows
+    for q in history.open:
+        tiles, names = tile_items((q.get("subject") or {}).get("items"))
+        if q.get("type") == "image_overlap" and not names and len(tiles) == 2:
+            guard.waiting.setdefault(key(*tiles), q["id"])
     for pl in guard.placements:
-        # each row's move of the moving side against the current layout
+        reasks = [q["id"] for q in history.open if refers_to(q, pl.qid)]
+        if reasks:
+            guard.superseded[pl.qid] = reasks
+            pl.rows, pl.derived = [], True
+
+    def newer_on(pl: Placement, tiles: set[int]) -> list[str]:
+        """Answers after pl (pairs, pieces and layouts) that touch any of the tiles."""
+        out = {qid for a, b, qid, cur, *_ in direct if cur > pl.cursor and (a in tiles or b in tiles)}
+        out |= {o.qid for o in guard.placements if o.cursor > pl.cursor and o.tiles & tiles}
+        return sorted(out)
+
+    for pl in guard.placements:
+        # held as a whole: the answer's move of its moving side is far from the current layout's, under newer answers
         on_layout = [(off - offset(layout, a, b)) * (1.0 if b in pl.moving else -1.0)
                      for a, b, off in pl.rows if a in layout and b in layout]
         if not on_layout:
             continue
         dist = float(np.linalg.norm(np.median(np.array(on_layout), axis=0)))
-        newer = sorted({qid for a, b, qid, cur, *_ in direct if cur > pl.cursor and (a in pl.tiles or b in pl.tiles)})
+        newer = newer_on(pl, pl.tiles)
         if dist > HOLD_PX and newer:
             guard.held.append({"qid": pl.qid, "label": pl.label, "kind": pl.kind, "tiles": len(pl.tiles),
                                "off_layout_px": round(dist), "newer": newer})
             pl.rows = []
+            continue
+        # held pair by pair: a derived row far from the current layout's offset for that pair, under newer answers
+        keep = []
+        for a, b, off in pl.rows:
+            dev = float(np.linalg.norm(off - offset(layout, a, b))) if a in layout and b in layout else 0.0
+            newer = newer_on(pl, {a, b}) if dev > HOLD_PX else []
+            if newer:
+                guard.held_pairs.append({"qid": pl.qid, "pair": key(a, b), "off_layout_px": round(dev),
+                                         "newer": newer})
+            else:
+                keep.append((a, b, off))
+        pl.rows = keep
+    # earlier carried rows that this run would not carry (waiting, held, re-asked) come back out
+    carrying = {(pl.qid, key(a, b)) for pl in guard.placements for a, b, _ in pl.rows}
+    derived = {pl.qid for pl in guard.placements if pl.derived}
+    for k, p in list(answers.get("pairs", {}).items()):
+        if p.get("source") == "history" and (k in guard.waiting or
+                                             (p.get("qid") in derived and (p.get("qid"), k) not in carrying)):
+            del answers["pairs"][k]
+            guard.uncarried.append(k)
     # carry, oldest first, so a newer answer about the same pair wins
-    events = [(cur, 0, (a, b, qid, ans, off, r)) for a, b, qid, cur, ans, off, r in direct]
+    events = [(cur, 0, (a, b, qid, ans, off, r)) for a, b, qid, cur, ans, off, r in direct
+              if key(a, b) not in guard.waiting]
     events += [(pl.cursor, 1, pl) for pl in guard.placements if pl.rows]
     for cur, kind, ev in sorted(events, key=lambda e: (e[0], e[1])):
         if kind == 1:
             for a, b, off in ev.rows:
+                if key(a, b) in guard.waiting:
+                    continue
                 if carry(answers, a, b, "placed", off, ev.qid, cur, f"James {ev.qid} ({ev.kind} {ev.label} edge)"):
                     guard.carried["placed"] += 1
             continue
@@ -1160,17 +1239,27 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
 
 def history_lines(guard: HistoryGuard, sec: Section) -> list[str]:
     """plan's report on the answer history: counts, then each held answer."""
-    covered = sum(bool(guard.covers(a, b)) and sec.pairs.get(key(a, b), {}).get("status") != "reimport"
-                  for a, b in sec.candidates)
+    fresh = [(a, b) for a, b in sec.candidates if sec.pairs.get(key(a, b), {}).get("status") != "reimport"]
+    waiting = sum(key(a, b) in guard.waiting for a, b in fresh)
+    covered = sum(bool(guard.covers(a, b)) and key(a, b) not in guard.waiting for a, b in fresh)
+    ids = lambda qids: f"{', '.join(qids[:8])}{' ...' if len(qids) > 8 else ''}"
     lines = [(f"answer history ({guard.source}): {guard.answers} answers on this section, {len(guard.direct)} pairs "
-              f"answered directly, {len(guard.placements)} piece/layout answers"),
-             (f"answered in history: {covered} candidate pairs not asked; carried rows: {sum(guard.carried.values())} "
-              f"({guard.carried['placed']} placed, {guard.carried['no_overlap']} no overlap), {len(guard.removed)} "
-              f"removed tiles; held for James: {len(guard.held)}; re-asked after reimport: {len(guard.reimport)}")]
+              f"answered directly, {len(guard.placements)} piece/layout answers, {len(guard.waiting)} pairs asked in "
+              "open questions"),
+             (f"answered in history: {covered} candidate pairs not asked; waiting on open questions: {waiting}; "
+              f"carried rows: {sum(guard.carried.values())} ({guard.carried['placed']} placed, "
+              f"{guard.carried['no_overlap']} no overlap), {len(guard.removed)} removed tiles, "
+              f"{len(guard.uncarried)} earlier carried rows taken back out; held for James: {len(guard.held)} answers, "
+              f"{len(guard.held_pairs)} pairs; re-asked after reimport: {len(guard.reimport)}")]
+    for qid, reasks in guard.superseded.items():
+        lines.append(f"  not carried: {qid} is re-asked by open {ids(reasks)}")
     for h in guard.held:
         lines.append(f"  held for James: {h['qid']} ({h['kind']} {h['label']}, {h['tiles']} tiles) is "
-                     f"{h['off_layout_px']} px off the current layout and newer pair answers sit on its tiles "
-                     f"({', '.join(h['newer'][:8])}{' ...' if len(h['newer']) > 8 else ''}); not applied, not re-asked")
+                     f"{h['off_layout_px']} px off the current layout and newer answers sit on its tiles "
+                     f"({ids(h['newer'])}); not applied, not re-asked")
+    for h in guard.held_pairs:
+        lines.append(f"  held for James: {h['pair']} from {h['qid']} is {h['off_layout_px']} px off the current "
+                     f"layout and newer answers touch its tiles ({ids(h['newer'])}); not applied, not re-asked")
     return lines
 
 

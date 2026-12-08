@@ -7,6 +7,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -18,8 +19,10 @@ SIZE, PITCH, ROWS, COLS = 1000.0, 900.0, 4, 5  # 10% capture overlap
 HISTORY_1506 = Path(__file__).with_name("test_pair_rounds_history_1506.json")
 
 
-def fake_service(answers: list[dict], questions: dict[str, dict], page: int = 5, log: list | None = None):
-    """A stand-in for pair_rounds.fetch_json: /api/answers?since=N in pages of `page`, /api/questions/<id>."""
+def fake_service(answers: list[dict], questions: dict[str, dict], page: int = 5, log: list | None = None,
+                 open_questions: list[dict] = ()):
+    """A stand-in for pair_rounds.fetch_json: /api/answers?since=N in pages of `page`, /api/questions?status=open
+    (open_questions, filtered by volume), /api/questions/<id>."""
     def fetch(path: str) -> dict:
         if log is not None:
             log.append(path)
@@ -27,6 +30,9 @@ def fake_service(answers: list[dict], questions: dict[str, dict], page: int = 5,
             since = int(path.split("=", 1)[1])
             rows = sorted((a for a in answers if a["cursor"] > since), key=lambda a: a["cursor"])[:page]
             return {"answers": rows, "cursor": rows[-1]["cursor"] if rows else since}
+        if path.startswith("/api/questions?status=open&volume="):
+            volume = path.rsplit("=", 1)[1]
+            return {"questions": [q for q in open_questions if q["subject"]["volume"] == volume]}
         return questions[path.rsplit("/", 1)[1]]
     return fetch
 
@@ -667,10 +673,12 @@ def test_a_quantmean_crosscheck_runs_phase_correlation_on_its_ds4_tiles(tmp_path
 
 # --- answer history (James, 2026-12-08; RC3-v2 1506: q000590, q000591, q000467 never became rows) ---------------
 
-def history_1506(log: list | None = None) -> pr.History:
-    """The sample history: the two 1506 piece batches and five later pair answers, served in pages of 5."""
+def history_1506(log: list | None = None, with_open: bool = False) -> pr.History:
+    """The sample history: the two 1506 piece batches and later answers, served in pages of 5; with_open, also the
+    questions open on 2026-12-08 (RC3's re-asks of q000467's pairs among them)."""
     doc = json.loads(HISTORY_1506.read_text(encoding="utf-8"))
-    return pr.History("RC3", 1506, fake_service(doc["answers"], doc["questions"], log=log))
+    return pr.History("RC3", 1506, fake_service(doc["answers"], doc["questions"], log=log,
+                                                open_questions=doc["open"] if with_open else ()))
 
 
 def boxes_at(cells: dict[int, tuple[float, float]], shift: dict[int, tuple[float, float]] | None = None) -> dict:
@@ -710,8 +718,9 @@ def test_history_pages_and_keeps_the_sections_latest_answers():
     log: list = []
     h = history_1506(log)
     assert [p for p in log if p.startswith("/api/answers")] == [f"/api/answers?since={c}" for c in
-                                                                 (0, 184, 287, 516, 692)]
-    assert len(h.latest) == 16 and h.latest[0]["id"] == "q000462"
+                                                                 (0, 184, 287, 516, 703)]
+    assert len(h.latest) == 19 and h.latest[0]["id"] == "q000462"
+    assert [p for p in log if p.startswith("/api/questions?")] == ["/api/questions?status=open&volume=RC3"]
     assert pr.History("RC2", 1506, fake_service(json.loads(HISTORY_1506.read_text())["answers"], {})).latest == []
 
 
@@ -740,9 +749,10 @@ def test_history_answers_missing_from_the_csv_are_carried_and_a_conflict_is_held
     # direct pair answers: placed, version (offset from the question's payload) and no overlap
     assert p["621|622"]["offset"] == [-4031.0, -737.0] and p["621|622"]["qid"] == "q000771"
     assert p["487|488"]["offset"] == [-1048.4, 1415.9] and p["654|655"]["status"] == "no_overlap"
-    assert guard.carried == {"placed": 7, "no_overlap": 1}
-    # q000590 puts piece02 2,000 px from the current layout, and q000652 and q000771 answered pairs on its tiles later
-    assert [(h["qid"], h["newer"]) for h in guard.held] == [("q000590", ["q000652", "q000771"])]
+    assert guard.carried == {"placed": 7, "no_overlap": 2}  # q000844 (736|705) is the second no overlap
+    # q000590 puts piece02 2,000 px from the current layout, and later answers sit on its tiles
+    assert [(h["qid"], h["newer"]) for h in guard.held] == [("q000590", ["q000652", "q000771", "q000844",
+                                                                         "q000951"])]
     assert h_rows(p, "q000590") == [] and guard.covers(652, 651)
     assert not any("q000771" in path or "q000652" in path for path in log)  # placed / no overlap: no payload fetch
     # offsets writes the carried pairs as rows
@@ -863,6 +873,55 @@ def test_the_same_std_under_another_filter_is_not_a_reimport(monkeypatch):
     monkeypatch.setenv("RESCUE_FILTER", "Leveled")
     assert pr.reimported(old, pr.image_sig({1: 10.5, 2: 10.0}, 16, 1, 2))
     assert not pr.reimported(old, pr.image_sig({1: 10.1, 2: 10.0}, 16, 1, 2))
+
+
+def test_piece_edge_rows_far_from_the_layout_under_newer_answers_are_held_pair_by_pair(tmp_path):
+    """RC3-v2 1506 q000590: piece02 agrees with the current layout as a whole, but 7 of its edge pairs are 0.6-5.4 kpx
+    off, with newer answers (q000844, q000951, q001131) on their tiles: those pairs are held, the rest carried."""
+    edge = json.loads(HISTORY_1506.read_text(encoding="utf-8"))["q590_edge"]
+    cells = {int(t): tuple(c) for t, c in edge["cells"].items()}
+    shift = {int(t): tuple(s) for t, s in edge["current_shift"].items()}
+    piece02 = {652, 621, 703, 734, 735, 736, 766}
+    current = boxes_at(cells, shift)
+    pieces = boxes_at(cells, {t: (-MOVE_590[0], -MOVE_590[1]) for t in piece02})  # before his move
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "answers.json"), "layout": str(tmp_path / "T.mosaic")}
+    answers: dict = {"pairs": {}}
+    guard = pr.guard_history(cfg, answers, current, [], history_1506(), {"Translated_Pieces.mosaic": pieces}.get)
+    assert guard.held == []  # as a whole the piece agrees (the per-pair moves cancel in the median)
+    held = {h["pair"]: h for h in guard.held_pairs if h["qid"] == "q000590"}
+    assert {pr.key(a, b) for a, b in edge["held_pairs"]} <= set(held)
+    assert 600 <= min(h["off_layout_px"] for h in held.values()) and max(h["off_layout_px"] for h in held.values()) <= 5400
+    assert "q000951" in held["703|704"]["newer"] and "q001131" in held["642|703"]["newer"]
+    assert "q000844" in held["736|737"]["newer"]
+    from_590 = h_rows(answers["pairs"], "q000590")
+    assert from_590 == ["651|652"] and not set(held) & set(answers["pairs"])  # 621|622 is q000771's, newer
+    assert guard.covers(703, 704) == ["q000590"]  # held: not carried, and still not asked
+    lines = "\n".join(pr.history_lines(guard, SimpleNamespace(candidates=[], pairs={})))  # a Section's two fields
+    assert "held for James: 703|704 from q000590" in lines
+
+
+def test_an_open_reask_supersedes_the_history_and_open_pairs_wait(tmp_path):
+    answers: dict = {"pairs": {}}
+    guard_1506(tmp_path, answers)  # an earlier run, before RC3 re-asked q000467's pairs, carried its rows
+    assert h_rows(answers["pairs"], "q000467") == ["30|466", "464|497", "500|533"]
+    current, boxes_of = layouts_1506()
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "answers.json"), "layout": str(tmp_path / "T.mosaic")}
+    guard = pr.guard_history(cfg, answers, current, [], history_1506(with_open=True), boxes_of)
+    # q001230-q001232 (batch rc3v2-pairs-1506-r06-q467) re-ask q000467: none of its rows is carried, and the rows the
+    # earlier run carried come back out; q001156 re-asks the layout_merge q000951
+    assert guard.superseded == {"q000467": ["q001230", "q001231", "q001232"], "q000951": ["q001156"]}
+    assert h_rows(answers["pairs"], "q000467") == [] and sorted(guard.uncarried) == ["30|466", "464|497", "500|533"]
+    assert sum(guard.carried.values()) == 0
+    # a pair an open question asks waits on it: neither carried nor asked
+    assert guard.waiting == {"500|533": "q001230", "464|497": "q001231", "30|466": "q001232", "672|702": "q001183"}
+    assert guard.covers(702, 672)[0] == "waiting on q001183"
+    stage = boxes_at(TRUE_1506)
+    sec = pr.Section(current, stage, [join(a, b, stage) for a, b in pr.adjacent_pairs(stage, set(stage))],
+                     None, answers, guard)
+    assert sec.askable(533, 500) is None and sec.askable(702, 672) is None
+    assert pr.refers_to({"batch": "rc3v2-pairs-1506-r06-q467"}, "q000467")
+    assert not pr.refers_to({"batch": "rc3v2-pairs-1506-r06-q4670"}, "q000467")
+    assert not pr.refers_to({"description": "Replaces q001189."}, "q000467")
 
 
 class TestPlanReadsTheHistory:
