@@ -17,5 +17,16 @@ needs no management by hand.
 - **Keep volumes in their normal form.** No parallel copies of filters, extra VikingXML files or backups inside
   a volume; anything outside a volume's usual layout becomes manual cleanup later. Backups and experiments go
   outside the volume (e.g. `Y:\Volumes\_nornir_work\<topic>\`).
+- **Use the pipeline as designed; don't guard against it** (James, 2026-12-08). Three facts set the trade-offs:
+  1. **The raw data is kept.** Any mistake in derived data (filters, pyramids, mosaics of unannotated sections,
+     stos, assemblies) is undone by a re-import or a re-run. Don't back up or copy derived data before a run,
+     and don't add verify passes against a mistake a re-run fixes.
+  2. **The Grid `.mosaic` of an annotated section is the only truly irreplaceable per-section data**
+     (annotations were placed on it). Protect it: lock it, back it up before anything that could rewrite it.
+     Everything else regenerates.
+  3. **I/O is the most expensive part of nornir, then computation.** Prefer the plan that reads and writes less:
+     re-run the stage that owns an output instead of copying volumes for trials, compute statistics while the
+     data is already in memory (e.g. during import) rather than in a second read pass, and don't stage full
+     copies of sections to test what a re-run on the real volume would show.
 - **A stage that misses an input change is a bug.** Report it (or fix it in the stage's validity check); do not
   work around it with manual deletions, which hides the bug and breaks the self-updating design.
