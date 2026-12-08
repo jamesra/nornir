@@ -98,6 +98,12 @@ Lessons that follow (method reports):
 - One region per question with all its related pieces (half a region let him stack pieces; 825's r2 and r3 as
   separate questions put 11 pairs on the same body tiles). Go straight to breakdown from Translated.
 - Relaxation (Translate with the ManualOffsets) after each manual round.
+- Kept "no overlap" answers cut false links, and can split the translate graph (RC3v2 1506 r07, 2026-12-08: the
+  largest translate group went from 851 to 402 tiles, the main matching block from 363 to 233, and the linked body
+  stayed flat, 566 to 561; r06 had cost 14 answers for -5 body tiles). When the graph splits, or the body grows fewer
+  than 10 tiles in two rounds, stop pair rounds: they only add edges inside groups. Ask one `layout_merge` across the
+  translate groups instead (largest fixed, up to 7 movable multi-tile groups, boundary pairs history-checked), after
+  any open layout question on those tiles is answered.
 - Measure before captioning an image (147's black blocks were uncovered gaps, not dark tiles).
 - Check each candidate mosaic against its `annotation_transfer/Grid_new.mosaic` SHA before calling it the repair
   (75 and 510 had the wrong version picked once).
