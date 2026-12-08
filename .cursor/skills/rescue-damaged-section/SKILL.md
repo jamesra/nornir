@@ -475,6 +475,10 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
      evenly spaced independent pairs (no shared tile) on one boundary, a single tile 1; versions `stage`,
      `phase correlation <NCC>` and `layout` (only when the layout overlaps the two tiles). Then
      `build_questions.py <out>/round_NN.spec.json` and `review_client.py submit <out>/round_NN`.
+     plan reads the review site's answer history first (James, 2026-12-08; `REVIEW_KIT_URL`, stops if unreadable): it
+     never asks a pair he answered, or one crossing a piece he placed; carries answers missing from the CSV into the
+     answers file; holds a stale piece placement under newer pair answers for James; re-asks pairs whose tiles were
+     reimported from his offset; and prints those counts. Rules: `pair_rounds.py` docstring, "Answer history first".
   3. `review_client.py answers --batch <batch>-rNN > answers.jsonl`, then `pair_rounds.py collect <config.json>
      answers.jsonl` (placed or version → offset; no overlap; remove → the tile is left out; unsure and the rest are
      asked again later, at most twice). Read every note it prints.

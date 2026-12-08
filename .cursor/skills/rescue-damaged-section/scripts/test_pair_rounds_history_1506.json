@@ -1,0 +1,1663 @@
+{
+ "note": "RC3-v2 1506 review history sample (2026-12-08): the questions and James's answers of batches rc3v2-rescue-pieces-1506-20261202 and rc3v2-rescue-pieces5-1506-20261203 (q000590, q000591, q000467 and the rest; images and marks left out), plus five later pair answers (q000652, q000659, q000771, q000832, q001120). withdrawn_r06: the round-6 pairs RC3 withdrew because they crossed those pieces.",
+ "answers": [
+  {
+   "id": "q000462",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece04",
+     "tile 442",
+     "tile 443",
+     "tile 444",
+     "tile 445",
+     "tile 475",
+     "tile 476",
+     "tile 477",
+     "tile 478",
+     "tile 479",
+     "tile 508",
+     "tile 509",
+     "tile 510",
+     "tile 511",
+     "tile 512",
+     "tile 513",
+     "tile 542",
+     "tile 543",
+     "tile 544",
+     "tile 545",
+     "tile 546",
+     "tile 578",
+     "tile 579",
+     "tile 580",
+     "tile 610",
+     "tile 611",
+     "tile 612"
+    ]
+   },
+   "answer": "no overlap",
+   "at": "2026-12-02T22:59:22Z",
+   "cursor": 172,
+   "data": {}
+  },
+  {
+   "id": "q000463",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece05",
+     "tile 142",
+     "tile 172",
+     "tile 173",
+     "tile 174",
+     "tile 175",
+     "tile 206",
+     "tile 207",
+     "tile 208",
+     "tile 209",
+     "tile 237",
+     "tile 239",
+     "tile 240",
+     "tile 241",
+     "tile 242",
+     "tile 269",
+     "tile 270",
+     "tile 271",
+     "tile 272"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-02T23:00:18Z",
+   "cursor": 176,
+   "data": {
+    "transform": {
+     "translate": [
+      -3911,
+      3319
+     ]
+    },
+    "precision": 11.41
+   }
+  },
+  {
+   "id": "q000464",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece06",
+     "tile 436",
+     "tile 453",
+     "tile 469",
+     "tile 470",
+     "tile 486",
+     "tile 487",
+     "tile 502",
+     "tile 503",
+     "tile 519",
+     "tile 535",
+     "tile 552",
+     "tile 553",
+     "tile 568",
+     "tile 569",
+     "tile 585",
+     "tile 586"
+    ]
+   },
+   "answer": "unsure",
+   "at": "2026-12-02T23:04:37Z",
+   "cursor": 182,
+   "data": {
+    "transform": {
+     "translate": [
+      1721,
+      -1129
+     ]
+    },
+    "precision": 12.41
+   }
+  },
+  {
+   "id": "q000465",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece07",
+     "tile 504",
+     "tile 505",
+     "tile 537",
+     "tile 538",
+     "tile 539",
+     "tile 540",
+     "tile 571",
+     "tile 572",
+     "tile 573",
+     "tile 605"
+    ]
+   },
+   "answer": "unsure",
+   "at": "2026-12-02T23:06:34Z",
+   "cursor": 183,
+   "data": {
+    "transform": {
+     "translate": [
+      4916,
+      4976
+     ]
+    },
+    "precision": 5.09
+   }
+  },
+  {
+   "id": "q000466",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece08",
+     "tile 39",
+     "tile 40",
+     "tile 72",
+     "tile 73",
+     "tile 75",
+     "tile 76",
+     "tile 105",
+     "tile 106",
+     "tile 107"
+    ]
+   },
+   "answer": "unsure",
+   "at": "2026-12-02T23:07:16Z",
+   "cursor": 184,
+   "data": {
+    "transform": {
+     "translate": [
+      4931,
+      -10787
+     ]
+    },
+    "precision": 13.83
+   }
+  },
+  {
+   "id": "q000467",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece09",
+     "tile 464",
+     "tile 465",
+     "tile 466",
+     "tile 467",
+     "tile 468",
+     "tile 498",
+     "tile 499",
+     "tile 500",
+     "tile 501"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-02T23:08:51Z",
+   "cursor": 189,
+   "data": {
+    "transform": {
+     "translate": [
+      850,
+      5293
+     ]
+    },
+    "precision": 15.96
+   }
+  },
+  {
+   "id": "q000468",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece10",
+     "tile 606",
+     "tile 607",
+     "tile 639",
+     "tile 640",
+     "tile 641",
+     "tile 668",
+     "tile 669",
+     "tile 670",
+     "tile 671"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-02T23:09:04Z",
+   "cursor": 190,
+   "data": {
+    "transform": {
+     "translate": [
+      5000,
+      5000
+     ]
+    },
+    "precision": 16.13
+   }
+  },
+  {
+   "id": "q000590",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece02",
+     "tile 621",
+     "tile 634",
+     "tile 652",
+     "tile 653",
+     "tile 654",
+     "tile 665",
+     "tile 666",
+     "tile 682",
+     "tile 683",
+     "tile 684",
+     "tile 685",
+     "tile 686",
+     "tile 696",
+     "tile 697",
+     "tile 698",
+     "tile 700",
+     "tile 703",
+     "tile 711",
+     "tile 712",
+     "tile 713",
+     "tile 714",
+     "tile 715",
+     "tile 716",
+     "tile 717",
+     "tile 718",
+     "tile 726",
+     "tile 727",
+     "tile 728",
+     "tile 729",
+     "tile 730"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-03T02:11:45Z",
+   "cursor": 285,
+   "data": {
+    "transform": {
+     "translate": [
+      5002,
+      4952
+     ]
+    },
+    "precision": 13.24
+   }
+  },
+  {
+   "id": "q000591",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece06d",
+     "tile 436",
+     "tile 453",
+     "tile 469",
+     "tile 470",
+     "tile 486",
+     "tile 487",
+     "tile 502",
+     "tile 503",
+     "tile 519",
+     "tile 535",
+     "tile 552",
+     "tile 553",
+     "tile 568",
+     "tile 569",
+     "tile 585",
+     "tile 586"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-03T02:12:42Z",
+   "cursor": 286,
+   "data": {
+    "transform": {
+     "translate": [
+      4990,
+      5036
+     ]
+    },
+    "precision": 12.89
+   }
+  },
+  {
+   "id": "q000592",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece08c",
+     "tile 39",
+     "tile 40",
+     "tile 72",
+     "tile 73",
+     "tile 105",
+     "tile 106",
+     "tile 107"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-03T02:14:17Z",
+   "cursor": 287,
+   "data": {
+    "transform": {
+     "translate": [
+      3047,
+      1473
+     ]
+    },
+    "precision": 28.74
+   }
+  },
+  {
+   "id": "q000593",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece08d",
+     "tile 75",
+     "tile 76"
+    ]
+   },
+   "answer": "not aligned",
+   "at": "2026-12-03T02:16:19Z",
+   "cursor": 288,
+   "data": {
+    "frames": [
+     "a"
+    ]
+   }
+  },
+  {
+   "id": "q000652",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r01",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 654",
+     "tile 655"
+    ]
+   },
+   "answer": "no overlap",
+   "at": "2026-12-03T19:14:22Z",
+   "cursor": 327,
+   "data": {}
+  },
+  {
+   "id": "q000659",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r01",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 570",
+     "tile 569"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-03T21:22:41Z",
+   "cursor": 350,
+   "data": {
+    "transform": {
+     "translate": [
+      -3494,
+      -175
+     ]
+    },
+    "precision": 7.18
+   }
+  },
+  {
+   "id": "q000771",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r02",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 621",
+     "tile 622"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-05T05:27:27Z",
+   "cursor": 454,
+   "data": {
+    "transform": {
+     "translate": [
+      -4031,
+      -737
+     ]
+    },
+    "precision": 3.47
+   }
+  },
+  {
+   "id": "q000832",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r03",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 487",
+     "tile 488"
+    ]
+   },
+   "answer": "version",
+   "at": "2026-12-05T23:13:02Z",
+   "cursor": 516,
+   "data": {
+    "label": "phase correlation 0.91"
+   }
+  },
+  {
+   "id": "q001120",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r05c",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 470",
+     "tile 437"
+    ]
+   },
+   "answer": "placed",
+   "at": "2026-12-07T22:45:26Z",
+   "cursor": 692,
+   "data": {
+    "transform": {
+     "translate": [
+      -30,
+      -3564
+     ]
+    },
+    "precision": 2.51
+   }
+  }
+ ],
+ "questions": {
+  "q000459": {
+   "id": "q000459",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece01",
+     "tile 0",
+     "tile 1",
+     "tile 2",
+     "tile 3",
+     "tile 4",
+     "tile 5",
+     "tile 6",
+     "tile 7",
+     "tile 8",
+     "tile 9",
+     "tile 10",
+     "tile 11",
+     "tile 12",
+     "tile 13",
+     "tile 14",
+     "tile 15",
+     "tile 16",
+     "tile 17",
+     "tile 18",
+     "tile 19",
+     "tile 20",
+     "tile 21",
+     "tile 22",
+     "tile 23",
+     "tile 24",
+     "tile 25",
+     "tile 26",
+     "tile 27",
+     "tile 28",
+     "tile 29"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000460": {
+   "id": "q000460",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece02",
+     "tile 621",
+     "tile 634",
+     "tile 652",
+     "tile 653",
+     "tile 654",
+     "tile 665",
+     "tile 666",
+     "tile 682",
+     "tile 683",
+     "tile 684",
+     "tile 685",
+     "tile 686",
+     "tile 696",
+     "tile 697",
+     "tile 698",
+     "tile 700",
+     "tile 703",
+     "tile 711",
+     "tile 712",
+     "tile 713",
+     "tile 714",
+     "tile 715",
+     "tile 716",
+     "tile 717",
+     "tile 718",
+     "tile 726",
+     "tile 727",
+     "tile 728",
+     "tile 729",
+     "tile 730"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000461": {
+   "id": "q000461",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece03",
+     "tile 42",
+     "tile 43",
+     "tile 44",
+     "tile 77",
+     "tile 78",
+     "tile 108",
+     "tile 109",
+     "tile 110",
+     "tile 111",
+     "tile 112",
+     "tile 113",
+     "tile 114",
+     "tile 115",
+     "tile 141",
+     "tile 143",
+     "tile 144",
+     "tile 145",
+     "tile 146",
+     "tile 147",
+     "tile 148",
+     "tile 176",
+     "tile 177",
+     "tile 178",
+     "tile 179",
+     "tile 180",
+     "tile 210",
+     "tile 211",
+     "tile 212"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000462": {
+   "id": "q000462",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece04",
+     "tile 442",
+     "tile 443",
+     "tile 444",
+     "tile 445",
+     "tile 475",
+     "tile 476",
+     "tile 477",
+     "tile 478",
+     "tile 479",
+     "tile 508",
+     "tile 509",
+     "tile 510",
+     "tile 511",
+     "tile 512",
+     "tile 513",
+     "tile 542",
+     "tile 543",
+     "tile 544",
+     "tile 545",
+     "tile 546",
+     "tile 578",
+     "tile 579",
+     "tile 580",
+     "tile 610",
+     "tile 611",
+     "tile 612"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000463": {
+   "id": "q000463",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece05",
+     "tile 142",
+     "tile 172",
+     "tile 173",
+     "tile 174",
+     "tile 175",
+     "tile 206",
+     "tile 207",
+     "tile 208",
+     "tile 209",
+     "tile 237",
+     "tile 239",
+     "tile 240",
+     "tile 241",
+     "tile 242",
+     "tile 269",
+     "tile 270",
+     "tile 271",
+     "tile 272"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000464": {
+   "id": "q000464",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece06",
+     "tile 436",
+     "tile 453",
+     "tile 469",
+     "tile 470",
+     "tile 486",
+     "tile 487",
+     "tile 502",
+     "tile 503",
+     "tile 519",
+     "tile 535",
+     "tile 552",
+     "tile 553",
+     "tile 568",
+     "tile 569",
+     "tile 585",
+     "tile 586"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000465": {
+   "id": "q000465",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece07",
+     "tile 504",
+     "tile 505",
+     "tile 537",
+     "tile 538",
+     "tile 539",
+     "tile 540",
+     "tile 571",
+     "tile 572",
+     "tile 573",
+     "tile 605"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000466": {
+   "id": "q000466",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece08",
+     "tile 39",
+     "tile 40",
+     "tile 72",
+     "tile 73",
+     "tile 75",
+     "tile 76",
+     "tile 105",
+     "tile 106",
+     "tile 107"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000467": {
+   "id": "q000467",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece09",
+     "tile 464",
+     "tile 465",
+     "tile 466",
+     "tile 467",
+     "tile 468",
+     "tile 498",
+     "tile 499",
+     "tile 500",
+     "tile 501"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000468": {
+   "id": "q000468",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces-1506-20261202",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic"
+    },
+    "items": [
+     "s1506_piece10",
+     "tile 606",
+     "tile 607",
+     "tile 639",
+     "tile 640",
+     "tile 641",
+     "tile 668",
+     "tile 669",
+     "tile 670",
+     "tile 671"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000590": {
+   "id": "q000590",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece02",
+     "tile 621",
+     "tile 634",
+     "tile 652",
+     "tile 653",
+     "tile 654",
+     "tile 665",
+     "tile 666",
+     "tile 682",
+     "tile 683",
+     "tile 684",
+     "tile 685",
+     "tile 686",
+     "tile 696",
+     "tile 697",
+     "tile 698",
+     "tile 700",
+     "tile 703",
+     "tile 711",
+     "tile 712",
+     "tile 713",
+     "tile 714",
+     "tile 715",
+     "tile 716",
+     "tile 717",
+     "tile 718",
+     "tile 726",
+     "tile 727",
+     "tile 728",
+     "tile 729",
+     "tile 730"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8,
+     "tiles": 710
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8,
+     "tiles": [
+      621,
+      634,
+      652,
+      653,
+      654,
+      665,
+      666,
+      682,
+      683,
+      684,
+      685,
+      686,
+      696,
+      697,
+      698,
+      700,
+      703,
+      711,
+      712,
+      713,
+      714,
+      715,
+      716,
+      717,
+      718,
+      726,
+      727,
+      728,
+      729,
+      730,
+      731,
+      732,
+      733,
+      734,
+      735,
+      736,
+      741,
+      742,
+      743,
+      744,
+      745,
+      746,
+      747,
+      748,
+      755,
+      756,
+      757,
+      758,
+      759,
+      760,
+      761,
+      762,
+      763,
+      764,
+      765,
+      766,
+      769,
+      770,
+      771,
+      772,
+      773,
+      774,
+      775,
+      776,
+      777,
+      782,
+      783,
+      784,
+      785,
+      786,
+      787,
+      788,
+      789,
+      790,
+      791,
+      792,
+      793,
+      794,
+      795,
+      796,
+      797,
+      798,
+      799,
+      800,
+      801,
+      802,
+      803,
+      804,
+      808,
+      809,
+      810,
+      811,
+      812,
+      813,
+      814,
+      815,
+      816,
+      817,
+      818,
+      819,
+      820,
+      821,
+      822,
+      823,
+      824,
+      825,
+      826,
+      827,
+      828,
+      829,
+      830,
+      833,
+      834,
+      835,
+      836,
+      837,
+      838,
+      839,
+      840,
+      841,
+      842,
+      843,
+      844,
+      845,
+      846,
+      847,
+      848,
+      849,
+      850,
+      851,
+      852,
+      853,
+      855,
+      856,
+      857,
+      858,
+      859,
+      860,
+      861,
+      862,
+      863,
+      864,
+      865,
+      866,
+      867,
+      868,
+      869,
+      870,
+      871,
+      872,
+      873,
+      874,
+      875,
+      876,
+      877,
+      878,
+      879,
+      880,
+      881,
+      882,
+      883,
+      884,
+      885,
+      886,
+      887,
+      888,
+      889,
+      890,
+      891,
+      892,
+      893,
+      895,
+      896,
+      897,
+      898,
+      899
+     ]
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000591": {
+   "id": "q000591",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece06d",
+     "tile 436",
+     "tile 453",
+     "tile 469",
+     "tile 470",
+     "tile 486",
+     "tile 487",
+     "tile 502",
+     "tile 503",
+     "tile 519",
+     "tile 535",
+     "tile 552",
+     "tile 553",
+     "tile 568",
+     "tile 569",
+     "tile 585",
+     "tile 586"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8,
+     "tiles": 870
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8,
+     "tiles": [
+      436,
+      453,
+      469,
+      470,
+      486,
+      487,
+      502,
+      503,
+      519,
+      535,
+      552,
+      553,
+      568,
+      569,
+      585,
+      586
+     ]
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000592": {
+   "id": "q000592",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece08c",
+     "tile 39",
+     "tile 40",
+     "tile 72",
+     "tile 73",
+     "tile 105",
+     "tile 106",
+     "tile 107"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8,
+     "tiles": 879
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8,
+     "tiles": [
+      39,
+      40,
+      72,
+      73,
+      105,
+      106,
+      107
+     ]
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000593": {
+   "id": "q000593",
+   "type": "image_overlap",
+   "batch": "rc3v2-rescue-pieces5-1506-20261203",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "transform": {
+     "kind": "mosaic",
+     "name": "Translated_Pieces.mosaic"
+    },
+    "items": [
+     "s1506_piece08d",
+     "tile 75",
+     "tile 76"
+    ]
+   },
+   "payload": {
+    "a": {
+     "image": "a8",
+     "ds": 8,
+     "tiles": 884
+    },
+    "b": {
+     "image": "b8",
+     "ds": 8,
+     "tiles": [
+      75,
+      76
+     ]
+    },
+    "start": {
+     "translate": [
+      5000.0,
+      5000.0
+     ]
+    },
+    "allow": [
+     "translate"
+    ]
+   }
+  },
+  "q000832": {
+   "id": "q000832",
+   "type": "image_overlap",
+   "batch": "rc3v2-pairs-1506-r03",
+   "subject": {
+    "volume": "RC3",
+    "sections": [
+     1506
+    ],
+    "items": [
+     "tile 487",
+     "tile 488"
+    ]
+   },
+   "payload": {
+    "versions": [
+     {
+      "label": "stage",
+      "transform": {
+       "translate": [
+        -3604.0,
+        0.0
+       ]
+      }
+     },
+     {
+      "label": "phase correlation 0.91",
+      "transform": {
+       "translate": [
+        -1048.4,
+        1415.9
+       ]
+      }
+     },
+     {
+      "label": "layout",
+      "transform": {
+       "translate": [
+        -1050.4,
+        1414.2
+       ]
+      }
+     }
+    ],
+    "start": {
+     "translate": [
+      -3604.0,
+      0.0
+     ]
+    }
+   }
+  }
+ },
+ "withdrawn_r06": [
+  [
+   652,
+   651
+  ],
+  [
+   668,
+   667
+  ],
+  [
+   703,
+   673
+  ],
+  [
+   682,
+   681
+  ],
+  [
+   698,
+   699
+  ],
+  [
+   703,
+   704
+  ],
+  [
+   766,
+   737
+  ],
+  [
+   533,
+   500
+  ],
+  [
+   497,
+   464
+  ],
+  [
+   30,
+   466
+  ]
+ ]
+}

@@ -5,6 +5,7 @@ import json
 import math
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,26 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pair_rounds as pr  # the script folder is not a package
 
 SIZE, PITCH, ROWS, COLS = 1000.0, 900.0, 4, 5  # 10% capture overlap
+HISTORY_1506 = Path(__file__).with_name("test_pair_rounds_history_1506.json")
+
+
+def fake_service(answers: list[dict], questions: dict[str, dict], page: int = 5, log: list | None = None):
+    """A stand-in for pair_rounds.fetch_json: /api/answers?since=N in pages of `page`, /api/questions/<id>."""
+    def fetch(path: str) -> dict:
+        if log is not None:
+            log.append(path)
+        if path.startswith("/api/answers?since="):
+            since = int(path.split("=", 1)[1])
+            rows = sorted((a for a in answers if a["cursor"] > since), key=lambda a: a["cursor"])[:page]
+            return {"answers": rows, "cursor": rows[-1]["cursor"] if rows else since}
+        return questions[path.rsplit("/", 1)[1]]
+    return fetch
+
+
+@pytest.fixture(autouse=True)
+def no_history(monkeypatch):
+    """plan reads the review service's answer history; the tests get an empty one unless they set their own."""
+    monkeypatch.setattr(pr, "fetch_json", fake_service([], {}))
 
 
 def grid() -> dict[int, pr.Box]:
@@ -642,3 +663,237 @@ def test_a_quantmean_crosscheck_runs_phase_correlation_on_its_ds4_tiles(tmp_path
     np.testing.assert_allclose(peak, true, atol=4)
     ncc, frac = images.score(0, 1, peak)
     assert ncc > 0.99 and frac == pytest.approx((1600 - 48) * (1600 - 640) / 4080 ** 2, rel=0.02)
+
+
+# --- answer history (James, 2026-12-08; RC3-v2 1506: q000590, q000591, q000467 never became rows) ---------------
+
+def history_1506(log: list | None = None) -> pr.History:
+    """The sample history: the two 1506 piece batches and five later pair answers, served in pages of 5."""
+    doc = json.loads(HISTORY_1506.read_text(encoding="utf-8"))
+    return pr.History("RC3", 1506, fake_service(doc["answers"], doc["questions"], log=log))
+
+
+def boxes_at(cells: dict[int, tuple[float, float]], shift: dict[int, tuple[float, float]] | None = None) -> dict:
+    """Tile boxes at grid cells (row, col), each tile moved by shift[t] full-res px when given."""
+    out = {}
+    for t, (r, c) in cells.items():
+        dy, dx = (shift or {}).get(t, (0.0, 0.0))
+        out[t] = (r * PITCH + dy, c * PITCH + dx, r * PITCH + SIZE + dy, c * PITCH + SIZE + dx)
+    return out
+
+
+# where the tiles of the 1506 sample truly sit (made up; only their neighbours matter)
+P09 = {464, 465, 466, 467, 468, 498, 499, 500, 501}  # q000467's piece: placed, moved (-4150, 293)
+MOVE_467 = (-4150.0, 293.0)
+MOVE_590 = (2.0, -48.0)                                # q000590's piece02 (621, 652 here) placed, moved (2, -48)
+TRUE_1506 = {497: (1, 0), 464: (1, 1), 465: (1, 2), 466: (1, 3), 467: (1, 4), 468: (1, 5), 30: (0, 3),
+             498: (2, 1), 499: (2, 2), 500: (2, 3), 501: (2, 4), 533: (3, 3),
+             651: (5, 0), 652: (5, 1), 621: (6, 1), 622: (6, 2)}
+
+
+def layouts_1506() -> tuple[dict, Callable]:
+    """The current layout (q000467's piece where he put it, piece02 2,000 px off) and the questions' layouts."""
+    current = boxes_at(TRUE_1506, {652: (2000.0, 0.0), 621: (2000.0, 0.0)})
+    grid = boxes_at(TRUE_1506, {t: (-MOVE_467[0], -MOVE_467[1]) for t in P09})   # before his move
+    pieces = boxes_at(TRUE_1506, {t: (-MOVE_590[0], -MOVE_590[1]) for t in (652, 621)})
+    named = {"Grid_Cel128_Mes8_Mes8_Thr0.25_it10_sp4.mosaic": grid, "Translated_Pieces.mosaic": pieces}
+    return current, named.get
+
+
+def guard_1506(tmp_path, answers: dict, log: list | None = None) -> pr.HistoryGuard:
+    current, boxes_of = layouts_1506()
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "answers.json"), "layout": str(tmp_path / "T.mosaic")}
+    return pr.guard_history(cfg, answers, current, [], history_1506(log), boxes_of)
+
+
+def test_history_pages_and_keeps_the_sections_latest_answers():
+    log: list = []
+    h = history_1506(log)
+    assert [p for p in log if p.startswith("/api/answers")] == [f"/api/answers?since={c}" for c in
+                                                                 (0, 184, 287, 516, 692)]
+    assert len(h.latest) == 16 and h.latest[0]["id"] == "q000462"
+    assert pr.History("RC2", 1506, fake_service(json.loads(HISTORY_1506.read_text())["answers"], {})).latest == []
+
+
+def test_pairs_rc3_withdrew_across_his_piece_edges_are_answered(tmp_path):
+    answers: dict = {"pairs": {}}
+    guard = guard_1506(tmp_path, answers)
+    doc = json.loads(HISTORY_1506.read_text(encoding="utf-8"))
+    for a, b in doc["withdrawn_r06"]:
+        assert guard.covers(a, b), (a, b)
+    assert "q000467" in guard.covers(533, 500) and "q000590" in guard.covers(652, 651)
+    assert "q000468" in guard.covers(668, 667)  # piece10, placed at its start
+    assert guard.covers(386, 407) == []        # crosses no piece he placed, never answered
+    assert guard.covers(464, 465) == []        # inside a piece
+    assert guard.covers(436, 437) == ["q000591"] and guard.covers(504, 505) == []  # q000465 was unsure
+
+
+def test_history_answers_missing_from_the_csv_are_carried_and_a_conflict_is_held(tmp_path, capsys):
+    answers: dict = {"pairs": {}}
+    log: list = []
+    guard = guard_1506(tmp_path, answers, log)
+    p = answers["pairs"]
+    # q000467: his piece placement becomes the rows across its edge on its own layout, here 497|464, 30|466, 500|533
+    rows = {k: v["offset"] for k, v in p.items() if v["qid"] == "q000467"}
+    assert sorted(rows) == ["30|466", "464|497", "500|533"]
+    assert rows["464|497"] == [0.0, -PITCH] and p["464|497"]["a"] == 464 and p["464|497"]["source"] == "history"
+    # direct pair answers: placed, version (offset from the question's payload) and no overlap
+    assert p["621|622"]["offset"] == [-4031.0, -737.0] and p["621|622"]["qid"] == "q000771"
+    assert p["487|488"]["offset"] == [-1048.4, 1415.9] and p["654|655"]["status"] == "no_overlap"
+    assert guard.carried == {"placed": 7, "no_overlap": 1}
+    # q000590 puts piece02 2,000 px from the current layout, and q000652 and q000771 answered pairs on its tiles later
+    assert [(h["qid"], h["newer"]) for h in guard.held] == [("q000590", ["q000652", "q000771"])]
+    assert h_rows(p, "q000590") == [] and guard.covers(652, 651)
+    assert not any("q000771" in path or "q000652" in path for path in log)  # placed / no overlap: no payload fetch
+    # offsets writes the carried pairs as rows
+    from nornir_imageregistration.settings import LoadMosaicOffsets
+    cfg = {"answers": str(tmp_path / "answers.json"), "offsets_csv": str(tmp_path / "offsets.csv")}
+    pr.save_json(cfg["answers"], answers)
+    pr.offsets(cfg)
+    by_id = {o.ID: o for o in LoadMosaicOffsets(cfg["offsets_csv"])}
+    assert by_id[(464, 497)].Comment == "pair_rounds history q000467" and by_id[(654, 655)].IsNoOverlap
+    # a second run carries nothing new
+    again = guard_1506(tmp_path, answers)
+    assert sum(again.carried.values()) == 0
+    assert "q000591 (s1506_piece06d): none of its tiles is in its layout" in capsys.readouterr().out
+
+
+def h_rows(pairs: dict, qid: str) -> list[str]:
+    return sorted(k for k, v in pairs.items() if v.get("qid") == qid)
+
+
+def test_rows_already_in_the_csv_are_not_carried_and_his_pairs_are_never_asked(tmp_path):
+    answers: dict = {"pairs": {}}
+    csv = str(tmp_path / "offsets.csv")
+    write_csv(csv, [(497, 464, 0.0, 905.0, "James q000467 by hand"), (621, 622, -4000.0, -700.0, "James q000771")])
+    pr.add_csv_pairs(answers, csv)
+    guard = guard_1506(tmp_path, answers)
+    assert h_rows(answers["pairs"], "q000467") == ["464|497"]  # applied: its question's other rows are not derived
+    assert answers["pairs"]["621|622"]["source"] == "csv"
+    current, _ = layouts_1506()
+    stage = boxes_at(TRUE_1506)
+    joins = [join(a, b, stage) for a, b in pr.adjacent_pairs(stage, set(stage)) if (a in P09) == (b in P09)]
+    sec = pr.Section(current, stage, joins, None, answers, guard)
+    for a, b in ((497, 464), (466, 30), (500, 533), (652, 651)):
+        assert sec.askable(a, b) is None
+    assert sec.askable(651, 622) == 0  # neither tile is in a piece he placed, and the pair was never answered
+
+
+def test_a_piece_without_a_tile_list_warns_and_blocks_pairs_touching_its_items(tmp_path, capsys):
+    items = ["s1_piece"] + [f"tile {t}" for t in range(100, 130)]  # 31 items: cut at the old cap
+    q = {"id": "q9", "type": "image_overlap", "subject": {"volume": "V", "sections": [1], "items": items,
+                                                         "transform": {"name": "L.mosaic"}},
+         "payload": {"a": {"image": "a", "ds": 8}, "b": {"image": "b", "ds": 8}, "start": {"translate": [0, 0]}}}
+    ans = {**q, "answer": "placed", "cursor": 3, "data": {"transform": {"translate": [5, 5]}}}
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "a.json"), "layout": str(tmp_path / "T.mosaic")}
+    guard = pr.guard_history(cfg, {"pairs": {}}, {}, [], pr.History("V", 1, fake_service([ans], {"q9": q})),
+                             lambda name: None)
+    assert "q9 (s1_piece): no tile list" in capsys.readouterr().out
+    assert guard.covers(100, 5) == ["q9"] and guard.covers(1, 2) == []
+    # an apply record (RC3's piece_moves.json) gives the full list
+    pr.save_json(str(tmp_path / "piece_moves.json"), {"moves": [{"from": "q9", "tiles": list(range(100, 140))}]})
+    guard = pr.guard_history(cfg, {"pairs": {}}, {}, [], pr.History("V", 1, fake_service([ans], {"q9": q})),
+                             lambda name: None)
+    assert guard.covers(139, 140) == ["q9"] and guard.covers(100, 101) == []
+    assert not any("no tile list" in w for w in guard.warnings)
+    # a section-pair (.stos) question about the section is not about its mosaic's tiles (q000636, 1506-1504)
+    stos = {**ans, "id": "q10", "subject": {**q["subject"], "transform": {"kind": "stos", "name": "1-0.stos"}}}
+    guard = pr.guard_history(cfg, {"pairs": {}}, {}, [], pr.History("V", 1, fake_service([stos], {})),
+                             lambda name: None)
+    assert guard.placements == [] and guard.covers(100, 5) == []
+
+
+def test_a_layout_merge_answer_answers_pairs_across_its_pieces_and_carries_its_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESCUE_SECTION_DIR", str(tmp_path))
+    monkeypatch.setenv("RESCUE_FILTER", "Leveled")
+    stage = grid()
+    body, piece = sorted(BODY), sorted(FRAG)
+    layout = {t: (y0, x0 + 3000, y1, x1 + 3000) if t in FRAG else (y0, x0, y1, x1)
+              for t, (y0, x0, y1, x1) in stage.items()}
+    origin = lambda tiles, boxes: [min(boxes[t][0] for t in tiles), min(boxes[t][1] for t in tiles)]
+    q = {"id": "q50", "type": "layout_merge",
+         "subject": {"volume": "V", "sections": [1], "items": ["r1", "body", "p1"], "transform": {"name": "L.mosaic"}},
+         "payload": {"pieces": [{"label": "body", "tiles": body, "fixed": True, "start": origin(body, layout),
+                                 "layout_origin": origin(body, layout)},
+                                {"label": "p1", "tiles": piece, "start": origin(piece, layout),
+                                 "layout_origin": origin(piece, layout)}]}}
+    ans = {**q, "answer": "placed", "cursor": 7,
+           "data": {"pieces": {"body": origin(body, layout), "p1": origin(piece, stage)}, "moved": ["p1"]}}
+    cfg = {"out": str(tmp_path), "answers": str(tmp_path / "a.json"), "layout": str(tmp_path / "T.mosaic")}
+    answers: dict = {"pairs": {}}
+    guard = pr.guard_history(cfg, answers, stage, [], pr.History("V", 1, fake_service([ans], {"q50": q})),
+                             {"L.mosaic": layout}.get)
+    assert guard.covers(2, 3) == ["q50"] and guard.covers(3, 19) == [] and guard.covers(0, 1) == []
+    rows = {k: v["offset"] for k, v in answers["pairs"].items()}
+    assert sorted(rows) == ["12|13", "17|18", "2|3", "7|8"]
+    assert all(np.allclose(v, pr.offset(stage, *map(int, k.split("|")))) for k, v in rows.items())
+    assert guard.held == []  # the current layout (here Stage) agrees with his placement
+
+
+def test_a_pair_whose_tiles_were_reimported_is_asked_again_from_his_offset(stage):
+    joins = joins_for([BODY | FRAG], stage)
+    earlier = pr.offset(stage, 14, 19) + (7, -4)
+    answers: dict = {"pairs": {
+        "14|19": {"a": 14, "b": 19, "status": "placed", "offset": [float(v) for v in earlier], "qid": "q5",
+                  "images": pr.image_sig({14: 10.0, 19: 10.0}, 16, 14, 19)},
+        "18|19": {"a": 18, "b": 19, "status": "no_overlap", "qid": "q6"}}}
+    # the crosscheck after the reimport: tile 19's std changed (an untrusted row, so 19 stays loose)
+    joins += [join(14, 19, stage) | {"best_ncc": 0.1, "ncc_at_layout": 0.1, "stdA": 10.0, "stdB": 12.5}]
+    guard = pr.HistoryGuard("test")
+    pr.check_reimport(answers, pr.tile_stds(joins), 16, guard)
+    assert guard.reimport == ["14|19"] and answers["pairs"]["14|19"]["status"] == "reimport"
+    assert "images" in answers["pairs"]["18|19"]  # a baseline for next time
+    sec = pr.Section(stage, stage, joins, None, answers, guard)
+    picked = pr.choose(sec, {})
+    assert [(q["a"], q["b"]) for q in picked] == [(14, 19)]
+    rows_before = [(o.ID, o.Offset) for o in pr.offset_rows(answers)]
+    spec = pr.round_spec({"questions": {}, "out": "x", "batch": "t"}, sec, picked, 1)
+    q = spec["questions"][0]
+    assert q["start"] == {"label": pr.EARLIER, "offset": [round(float(v), 1) for v in earlier]}
+    assert "Re-asked after reimport, starting from your earlier offset" in q["description"]
+    assert [(o.ID, o.Offset) for o in pr.offset_rows(answers)] == rows_before  # his row stays until he answers
+    assert (14, 19) in [o.ID for o in pr.offset_rows(answers)]
+
+
+def test_the_same_std_under_another_filter_is_not_a_reimport(monkeypatch):
+    monkeypatch.setenv("RESCUE_FILTER", "Leveled")
+    old = pr.image_sig({1: 10.0, 2: 10.0}, 16, 1, 2)
+    monkeypatch.setenv("RESCUE_FILTER", "QuantMean")
+    assert not pr.reimported(old, pr.image_sig({1: 30.0, 2: 10.0}, 16, 1, 2))
+    monkeypatch.setenv("RESCUE_FILTER", "Leveled")
+    assert pr.reimported(old, pr.image_sig({1: 10.5, 2: 10.0}, 16, 1, 2))
+    assert not pr.reimported(old, pr.image_sig({1: 10.1, 2: 10.0}, 16, 1, 2))
+
+
+class TestPlanReadsTheHistory:
+    """plan checks the review history first: a pair James answered elsewhere is carried, not asked."""
+    STEP = TestSignEndToEnd.STEP
+
+    def plan_config(self, tmp_path) -> dict:
+        return TestSignEndToEnd().plan_config(tmp_path)
+
+    def test_plan_skips_and_carries_a_pair_answered_in_the_history(self, tmp_path, monkeypatch, capsys):
+        cfg = self.plan_config(tmp_path)
+        step = float(self.STEP)
+        line = {"id": "q77", "type": "image_overlap", "subject": {"volume": "T", "sections": [1],
+                                                                  "items": ["tile 1", "tile 2"]},
+                "answer": "placed", "cursor": 4, "data": {"transform": {"translate": [3.0, step]}}}
+        other = {**line, "id": "q78", "subject": {"volume": "T", "sections": [2], "items": ["tile 7", "tile 8"]}}
+        monkeypatch.setattr(pr, "fetch_json", fake_service([line, other], {}))
+        spec = pr.load_json(pr.plan(cfg))
+        assert [(q["a"], q["b"]) for q in spec["questions"]] == [(7, 8)]  # q78 is another section
+        saved = pr.load_json(cfg["answers"])["pairs"]
+        assert saved["1|2"]["source"] == "history" and saved["1|2"]["offset"] == [3.0, step]
+        out = capsys.readouterr().out
+        assert "carried rows: 1 (1 placed, 0 no overlap)" in out and "held for James: 0" in out
+        assert "answered in history: 1 candidate pairs not asked" in out
+
+    def test_plan_stops_when_the_history_cannot_be_read(self, tmp_path, monkeypatch):
+        cfg = self.plan_config(tmp_path)
+
+        def down(path: str) -> dict:
+            raise OSError("unreachable")
+        monkeypatch.setattr(pr, "fetch_json", down)
+        with pytest.raises(SystemExit, match="answer history unreadable"):
+            pr.plan(cfg)
+        assert not os.path.exists(cfg["out"])

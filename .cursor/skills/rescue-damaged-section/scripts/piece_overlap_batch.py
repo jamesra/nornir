@@ -92,10 +92,17 @@ def main() -> None:
             frames[ds] = (a_org, b_org)
         a_org, b_org = frames[8]
         start = (b_org - a_org).round(1).tolist()
-        # tiles: how many tiles each side holds, so the page offers "not aligned" for a side with several (James, q000414)
+        # tiles: each side's tile ids (the type allows a count or a list), so the page offers "not aligned" for a side
+        # with several (James, q000414), and pair_rounds' answer-history check knows the piece's edge from the
+        # service alone (subject.items is capped); A lists the other tiles that reach its window
         # origin: each image's top-left in full-res mosaic px [y, x] (layout), so an answer's A-frame coordinates map
         # to the mosaic from the service alone (answers --context)
-        fa = {"image": "a8", "ds": 8, "tiles": len(every - keep), "origin": [round(float(v), 1) for v in a_org]}
+        others = sorted(int(t) for t in ts if int(t) not in set(tiles))
+        ob = mp.tile_boxes(ts, others).reshape(-1, 4)
+        lo_a, hi_a = b_centre - a_half, b_centre + a_half
+        in_window = (ob[:, 2] > lo_a[0]) & (ob[:, 0] < hi_a[0]) & (ob[:, 3] > lo_a[1]) & (ob[:, 1] < hi_a[1])
+        fa = {"image": "a8", "ds": 8, "tiles": [t for t, w in zip(others, in_window) if w],
+              "origin": [round(float(v), 1) for v in a_org]}
         fb = {"image": "b8", "ds": 8, "tiles": tiles, "origin": [round(float(v), 1) for v in b_org]}
         if 4 in frames:
             fa["hires"], fb["hires"] = {"image": "a4", "ds": 4}, {"image": "b4", "ds": 4}

@@ -106,6 +106,33 @@ Rules:
 - plan and status print which trust rule applies (calibrated null p99 per overlap bin, or the fixed MIN_NCC), and
   status checks James's answers against it: his placements as null percentiles, crosscheck peaks more than
   calibrate.AGREE_PX off them, and any "no overlap" on a join the rule trusts. calibrate.py <config> prints it in full.
+- Answer history first (James, 2026-12-08: check the review site's answer history before writing a round; RC3-v2
+  1506: his Dec 3 piece placements q000590, q000591, q000467 never became ManualOffsets rows, and a round re-asked 7
+  pairs across those piece edges). plan reads every answer on the service (REVIEW_KIT_URL, as review_client.py;
+  GET /api/answers?since=..., paged, with a User-Agent: Cloudflare 403s Python's default one), keeps the latest answer
+  of each image_overlap and layout_merge question on questions.volume / questions.section (mosaic questions only, not
+  section-pair .stos ones), and fetches a question's
+  payload only when it needs it (version offsets, piece tiles, layout_merge pieces). Nothing is cached between runs;
+  when the service cannot be read, plan stops without writing a round. A pair is answered, and never asked, when:
+    1. James answered that pair (placed, version, no overlap or remove) in any batch or round, or
+    2. it crosses the edge of a piece he placed (placed, version or no overlap): an image_overlap piece question
+       (B's tiles: payload.b.tiles; for older questions without the list, the moves[].tiles of a piece_moves.json
+       apply record in out, the answers file's folder or the layout's folder; else the subject's tile items, and when
+       those may be cut at the old 30-item cap, every pair touching them, with a warning naming the question), or a
+       layout_merge question (any two of payload.pieces).
+  Answers missing from the answers file and the offsets CSV are carried in as answers-file pairs (source "history";
+  offsets writes their rows): a placed pair at his offset, "no overlap" as the drop row, remove as removed tiles. A
+  placed piece or layout_merge answer whose question's CSV rows are missing carries the rows of every overlapping,
+  not diagonal pair across its edge, derived on the question's layout (subject.transform.name, read from the
+  layout's folder or RESCUE_SECTION_DIR; layout_merge also needs RESCUE_SECTION_DIR / RESCUE_FILTER to import
+  layout_merge_batch's placement rules; without either, its pairs stay answered and no rows are carried). Such an
+  answer is held for James instead (neither applied nor re-asked, listed with its question ids) when its implied
+  move disagrees with the current layout by more than HOLD_PX and newer pair answers sit on its tiles.
+- Reimport: plan records each asked or answered pair's tile signature (the crosscheck TSV's stdA / stdB, with its ds,
+  RESCUE_FILTER and CROSSCHECK_EXTREMA): no reads beyond the TSV. When a later TSV of the same ds, filter and mask
+  gives either tile a std more than STD_CHANGED off, the tiles were reimported: the pair is asked again with a note,
+  starting from his earlier offset (version "earlier answer"); its old row stays until he answers. A pair first seen
+  after a reimport has no earlier signature, so that reimport is not detected.
 
 Offsets: an image_overlap answer is B's image origin in A's image frame, full-res [dy, dx]; for same-size tiles that
 is B's position minus A's, which is what a ManualOffsets row A B Y X holds (TileOffset). "no overlap" is the row
@@ -121,9 +148,10 @@ import math
 import os
 import re
 import sys
+import urllib.request
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -141,6 +169,13 @@ AGREE_PX = 150.0      # full-res px: placements on one boundary agree when their
 JOINED_SAME_PX = 1.0  # a joined offset this close to Stage's is asked as a Stage neighbour
 MARGIN_FLOOR = 0.1    # NCC: the phase-correlation peak must beat stage by at least this (see the docstring)
 PC_DS = 16            # phase correlation and scoring downsample when the crosscheck TSV has no ds column
+REVIEW_URL = "http://192.168.0.6:8097"  # review_client.py's default when REVIEW_KIT_URL is unset
+USER_AGENT = "nornir-pair-rounds/1"     # Cloudflare (review.codepharm.net) 403s Python-urllib's default agent
+HOLD_PX = 500.0       # full-res px: an old piece placement this far off the current layout, under newer pair answers,
+                      # is held for James
+OLD_ITEMS_CAP = 30    # piece questions before 2026-12-03 cut subject.items at 30 entries
+STD_CHANGED = 0.02    # relative change of a tile's crosscheck std that means its image was reimported
+EARLIER = "earlier answer"  # the version label of a pair re-asked after a reimport
 
 Box = tuple[float, float, float, float]  # minY, minX, maxY, maxX (full-res mosaic px)
 
@@ -339,9 +374,11 @@ class Section:
     cal: calibrate.Calibration
     pitch: float
     ds: int
+    guard: HistoryGuard | None
 
     def __init__(self, layout: dict[int, Box], stage: dict[int, Box], joins: list[dict], fragments: dict | None,
-                 answers: dict) -> None:
+                 answers: dict, guard: HistoryGuard | None = None) -> None:
+        self.guard = guard
         self.pairs = answers.setdefault("pairs", {})
         removed = set(answers.get("removed", []))
         self.layout, self.stage = layout, stage
@@ -457,8 +494,13 @@ class Section:
         return len(self.group_tiles(self.body))
 
     def askable(self, a: int, b: int) -> int | None:
-        """0 for a fresh pair, 1 for a pair to ask again, None when it is answered, open or used up."""
+        """0 for a fresh pair, 1 for a pair to ask again, None when it is answered (here or in the review history),
+        open or used up. A pair whose tiles were reimported since its answer is fresh."""
         p = self.pairs.get(key(a, b))
+        if p is not None and p["status"] == "reimport":
+            return 0
+        if self.guard is not None and self.guard.covers(a, b):
+            return None
         if p is None:
             return 0
         if p["status"] == "unsure" and p.get("tries", 0) <= MAX_REASKS:
@@ -751,15 +793,401 @@ def csv_line(sec: Section) -> str:
             f"{n['no_overlap']} no overlap, {n['cut']} cut)")
 
 
-def section_of(cfg: dict) -> tuple[Section, dict, dict]:
+def fetch_json(path: str) -> object:
+    """GET a review-service path (REVIEW_KIT_URL, as review_client.py) as JSON, with this script's User-Agent."""
+    base = os.environ.get("REVIEW_KIT_URL", REVIEW_URL).rstrip("/")
+    req = urllib.request.Request(base + path, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def tile_items(items: list) -> tuple[list[int], list[str]]:
+    """A subject's "tile N" items as ids, and its other items (piece or region names)."""
+    tiles, names = [], []
+    for it in items or []:
+        m = re.fullmatch(r"tile (\d+)", str(it))
+        if m:
+            tiles.append(int(m.group(1)))
+        else:
+            names.append(str(it))
+    return tiles, names
+
+
+class History:
+    """James's latest answer to every image_overlap and layout_merge question on one section, from the review
+    service; question payloads fetched on demand. Lives for one plan run (no cache on disk)."""
+    volume: str
+    section: int
+    source: str
+    latest: list[dict]
+    _fetch: Callable[[str], object]
+    _questions: dict[str, dict]
+
+    def __init__(self, volume: str, section: int, fetch: Callable[[str], object] = fetch_json) -> None:
+        self.volume, self.section, self._fetch, self._questions = str(volume), int(section), fetch, {}
+        self.source = os.environ.get("REVIEW_KIT_URL", REVIEW_URL).rstrip("/") if fetch is fetch_json else "fetch"
+        rows: list[dict] = []
+        since = 0
+        while True:  # the service pages answers by cursor (500 at a time)
+            doc = fetch(f"/api/answers?since={since}")
+            page = (doc or {}).get("answers") or []
+            rows += page
+            nxt = int((doc or {}).get("cursor") or since)
+            if not page or nxt <= since:
+                break
+            since = nxt
+        latest: dict[str, dict] = {}
+        for r in rows:
+            s = r.get("subject") or {}
+            if r.get("type") not in ("image_overlap", "layout_merge") or str(s.get("volume")) != self.volume or \
+                    self.section not in {int(x) for x in s.get("sections") or []}:
+                continue
+            old = latest.get(r.get("id"))
+            if old is None or r.get("cursor", 0) >= old.get("cursor", 0):
+                latest[r["id"]] = r
+        self.latest = sorted(latest.values(), key=lambda r: (r.get("cursor", 0), r["id"]))
+
+    def question(self, qid: str) -> dict:
+        """The question (with its payload) from the service, fetched once."""
+        if qid not in self._questions:
+            self._questions[qid] = self._fetch(f"/api/questions/{qid}") or {}
+        return self._questions[qid]
+
+
+@dataclass
+class Placement:
+    """A piece or layout answer of James's in the history: the pairs it answers and the rows it implies."""
+    qid: str
+    cursor: int
+    kind: str                # "piece" (image_overlap of a piece), "layout_merge", or "items" (tile list incomplete)
+    answer: str
+    groups: list[set[int]]   # piece: [its tiles]; layout_merge: every piece's tiles; items: [the listed tiles]
+    label: str = ""
+    rows: list[tuple[int, int, np.ndarray]] = field(default_factory=list)
+    moving: set[int] = field(default_factory=set)  # the tiles his answer moved (the rows' moving side)
+
+    @property
+    def tiles(self) -> set[int]:
+        """Every tile the answer names."""
+        return set().union(*self.groups) if self.groups else set()
+
+    def crosses(self, a: int, b: int) -> bool:
+        """True when the pair crosses the edge of a piece this answer placed (items: touches a listed tile)."""
+        if self.kind == "items":
+            return a in self.groups[0] or b in self.groups[0]
+        if self.kind == "piece":
+            return (a in self.groups[0]) != (b in self.groups[0])
+        ia = next((i for i, g in enumerate(self.groups) if a in g), None)
+        ib = next((i for i, g in enumerate(self.groups) if b in g), None)
+        return ia is not None and ib is not None and ia != ib
+
+
+@dataclass
+class HistoryGuard:
+    """What the review history says about a section's pairs (module docstring, "Answer history first")."""
+    source: str
+    answers: int = 0                                                     # answers on the section in the history
+    direct: dict[str, list[str]] = field(default_factory=dict)           # pair key -> question ids that answered it
+    placements: list[Placement] = field(default_factory=list)
+    held: list[dict] = field(default_factory=list)
+    carried: dict[str, int] = field(default_factory=lambda: defaultdict(int))  # status -> pairs carried this run
+    removed: list[int] = field(default_factory=list)
+    reimport: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def covers(self, a: int, b: int) -> list[str]:
+        """The question ids that answered the pair (itself, or a piece edge it crosses); empty when none."""
+        out = list(self.direct.get(key(a, b), []))
+        out += [p.qid for p in self.placements if p.crosses(a, b)]
+        return out
+
+    def warn(self, text: str) -> None:
+        """Record and print a warning."""
+        self.warnings.append(text)
+        print(f"WARNING: {text}")
+
+
+def answer_translate(history: History, r: dict) -> np.ndarray | None:
+    """The [dy, dx] of a placed answer, or of the version a version answer names (from its question's payload)."""
+    data = r.get("data") or {}
+    if r.get("answer") == "placed":
+        t = (data.get("transform") or {}).get("translate")
+        return None if t is None else np.asarray(t, dtype=float)
+    if r.get("answer") == "version":
+        payload = history.question(r["id"]).get("payload") or {}
+        for v in payload.get("versions") or []:
+            if v.get("label") == data.get("label"):
+                t = (v.get("transform") or {}).get("translate") or v.get("offset")
+                return None if t is None else np.asarray(t, dtype=float)
+    return None
+
+
+def apply_records(cfg: dict) -> dict[str, list[int]]:
+    """Piece tile lists by question id from a piece_moves.json apply record ({"moves": [{"from": qid, "tiles"}]}) in
+    the round folder, the answers file's folder or the layout's folder (the first found)."""
+    for folder in (cfg.get("out"), os.path.dirname(cfg.get("answers") or ""), os.path.dirname(cfg.get("layout") or "")):
+        path = os.path.join(folder, "piece_moves.json") if folder else ""
+        rec = load_json(path)
+        if isinstance(rec, dict):
+            print(f"piece apply record: {path}")
+            return {str(m["from"]): [int(t) for t in m["tiles"]] for m in rec.get("moves", []) if "from" in m}
+    return {}
+
+
+def layout_boxes_of(cfg: dict, shape: tuple[float, float]) -> Callable[[str], dict[int, Box] | None]:
+    """A loader of a question's layout (subject.transform.name) by name, from the layout's folder or
+    RESCUE_SECTION_DIR; None when neither has it. Each layout is read once per plan run."""
+    cache: dict[str, dict[int, Box] | None] = {}
+
+    def boxes_of(name: str) -> dict[int, Box] | None:
+        if name not in cache:
+            folders = [os.path.dirname(cfg["layout"]), os.environ.get("RESCUE_SECTION_DIR", "")]
+            path = next((os.path.join(f, name) for f in folders if f and os.path.exists(os.path.join(f, name))), None)
+            cache[name] = load_boxes(path, shape) if path else None
+        return cache[name]
+    return boxes_of
+
+
+def edge_rows(base: dict[int, Box], piece: set[int], move: np.ndarray) -> list[tuple[int, int, np.ndarray]]:
+    """Rows (a, b, B's origin in A's frame) of every overlapping, not diagonal pair across the piece's edge once the
+    piece is moved by move on the base layout (the rest stays)."""
+    placed = {t: (y0 + move[0], x0 + move[1], y1 + move[0], x1 + move[1]) if t in piece else (y0, x0, y1, x1)
+              for t, (y0, x0, y1, x1) in base.items()}
+    near = touching(placed, list(placed), [t for t in piece if t in placed])
+    return [(a, b, offset(placed, a, b)) for a, b in adjacent_pairs(placed, near) if (a in piece) != (b in piece)]
+
+
+def merge_placement(r: dict, q: dict, base: dict[int, Box] | None, guard: HistoryGuard) -> Placement | None:
+    """A layout_merge answer: its pieces, and the rows between its moving pieces (layout_merge_batch's rules; kept
+    pieces need scoring, so they carry no rows here)."""
+    payload = q.get("payload") or {}
+    pieces = payload.get("pieces") or []
+    if not pieces:
+        guard.warn(f"{r['id']} (layout_merge): no payload.pieces; its pairs are not checked")
+        return None
+    groups = [{int(t) for t in p.get("tiles") or []} for p in pieces]
+    pl = Placement(r["id"], r.get("cursor", 0), "layout_merge", r["answer"], groups,
+                   str(((q.get("subject") or r.get("subject") or {}).get("items") or [""])[0]))
+    if r["answer"] not in ("placed", "version") or base is None:
+        return pl
+    if not (os.environ.get("RESCUE_SECTION_DIR") and os.environ.get("RESCUE_FILTER")):
+        guard.warn(f"{r['id']} (layout_merge): RESCUE_SECTION_DIR / RESCUE_FILTER unset, so its rows are not derived; "
+                   "its pairs stay answered")
+        return pl
+    import layout_merge_batch as lmb
+    rec = {"layout": (q.get("subject") or {}).get("transform", {}).get("name", ""), "versions": payload.get("versions"),
+           "pieces": {p["label"]: {k: p.get(k) for k in ("tiles", "start", "layout_origin", "fixed")} for p in pieces}}
+    try:
+        moves, moving, kept = lmb.placement(rec, {**r, "payload": payload})
+        rows = lmb.merge_rows(base, rec, moves, moving, kept)
+    except SystemExit as e:
+        guard.warn(f"{r['id']} (layout_merge): rows not derived ({e}); its pairs stay answered")
+        return pl
+    pl.rows = [(m.a, m.b, m.offset) for m in rows if not m.kept]
+    pl.moving = {int(t) for n in moving for t in rec["pieces"][n]["tiles"]}
+    return pl
+
+
+def piece_placement(history: History, r: dict, q: dict, record: dict[str, list[int]], base: dict[int, Box] | None,
+                    guard: HistoryGuard) -> Placement:
+    """An image_overlap piece answer: the piece's tiles (payload.b.tiles, else the apply record, else the subject's
+    tile items) and, for placed or version, the rows across its edge after the move (answer - start)."""
+    payload = q.get("payload") or {}
+    tiles, names = tile_items((q.get("subject") or r.get("subject") or {}).get("items"))
+    listed = (payload.get("b") or {}).get("tiles")
+    kind = "piece"
+    if isinstance(listed, list) and listed:
+        piece = {int(t) for t in listed}
+    elif r["id"] in record:
+        piece = set(record[r["id"]])
+    else:
+        piece = set(tiles)
+        if len(tiles) + len(names) > OLD_ITEMS_CAP:
+            kind = "items"
+            guard.warn(f"{r['id']} ({names[0] if names else 'piece'}): no tile list in its payload or an apply record, "
+                       f"and its {len(tiles)} subject tiles may be cut at {OLD_ITEMS_CAP} items; every pair touching "
+                       "them counts as answered, and no rows are carried")
+    pl = Placement(r["id"], r.get("cursor", 0), kind, r["answer"], [piece], names[0] if names else "")
+    if kind != "piece" or r["answer"] not in ("placed", "version") or base is None:
+        return pl
+    t = answer_translate(history, r)
+    if t is None:
+        guard.warn(f"{r['id']} ({pl.label}): {r['answer']} answer without a translate; its pairs stay answered")
+        return pl
+    if not piece & set(base):
+        guard.warn(f"{r['id']} ({pl.label}): none of its tiles is in its layout; no rows carried")
+        return pl
+    start = np.asarray((payload.get("start") or {}).get("translate") or [0.0, 0.0], dtype=float)
+    pl.rows, pl.moving = edge_rows(base, piece, t - start), piece
+    return pl
+
+
+def tile_stds(joins: list[dict]) -> dict[int, float]:
+    """Each tile's intensity std from the crosscheck TSV (stdA / stdB); empty for a TSV without them."""
+    out: dict[int, float] = {}
+    for j in joins:
+        for t, k in ((j["A"], "stdA"), (j["B"], "stdB")):
+            if k in j and math.isfinite(j[k]):
+                out[int(t)] = float(j[k])
+    return out
+
+
+def image_sig(stds: dict[int, float], ds: int, a: int, b: int) -> dict | None:
+    """The pair's tile signature (module docstring, "Reimport"); None when the TSV has no std for a tile."""
+    if a not in stds or b not in stds:
+        return None
+    return {"ds": ds, "filter": os.environ.get("RESCUE_FILTER", ""),
+            "extrema": os.environ.get("CROSSCHECK_EXTREMA") == "1", "std": {str(a): stds[a], str(b): stds[b]}}
+
+
+def reimported(old: dict, new: dict) -> bool:
+    """True when two signatures of the same ds, filter and mask differ by more than STD_CHANGED in a tile's std."""
+    if any(old.get(k) != new.get(k) for k in ("ds", "filter", "extrema")):
+        return False
+    return any(abs(new["std"][t] - s) > STD_CHANGED * max(abs(s), 1e-6)
+               for t, s in old.get("std", {}).items() if t in new["std"])
+
+
+def check_reimport(answers: dict, stds: dict[int, float], ds: int, guard: HistoryGuard) -> None:
+    """Mark answered pairs whose tiles changed since their signature ("reimport"), and record a signature on the
+    answered pairs that have none."""
+    for k, p in answers.get("pairs", {}).items():
+        if p.get("source") == "csv" or p["status"] not in ("placed", "no_overlap"):
+            continue
+        sig = image_sig(stds, ds, p["a"], p["b"])
+        if sig is None:
+            continue
+        if p.get("images") and reimported(p["images"], sig):
+            p["prior"], p["prior_status"], p["status"] = p.get("offset"), p["status"], "reimport"
+            guard.reimport.append(k)
+        p["images"] = sig
+
+
+def carry(answers: dict, a: int, b: int, status: str, off: np.ndarray | None, qid: str, cursor: int,
+          comment: str) -> bool:
+    """Add an answer from the history as an answers-file pair (source "history"), unless the pair already has an
+    answer here or in the CSV (an unsure or exhausted one, or an older history one, is replaced)."""
+    pairs = answers.setdefault("pairs", {})
+    old = pairs.get(key(a, b))
+    if old is not None and old.get("source") != "csv" and (
+            old["status"] in ("unsure", "exhausted") or
+            (old.get("source") == "history" and old.get("cursor", -1) < cursor)):
+        old = None
+    if old is not None:
+        return False
+    p: dict = {"a": a, "b": b, "status": status, "qid": qid, "cursor": cursor, "source": "history", "comment": comment}
+    if off is not None:
+        p["offset"] = [round(float(off[0]), 1), round(float(off[1]), 1)]
+    pairs[key(a, b)] = p
+    return True
+
+
+def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[dict], history: History,
+                  boxes_of: Callable[[str], dict[int, Box] | None]) -> HistoryGuard:
+    """Check the review history against the answers file and the CSV (module docstring, "Answer history first"):
+    which pairs are answered, which answers are carried in or held, and which pairs were reimported. Changes answers
+    in place (carried pairs, removed tiles, reimport marks)."""
+    guard = HistoryGuard(history.source, len(history.latest))
+    applied = {p.get("qid") for p in answers.get("pairs", {}).values() if p.get("qid")}
+    record = None
+    direct: list[tuple[int, int, str, int, str, np.ndarray | None, dict]] = []
+    for r in history.latest:
+        if ((r.get("subject") or {}).get("transform") or {}).get("kind", "mosaic") != "mosaic":
+            continue  # a section-pair (.stos) question, not about this mosaic's tiles
+        tiles, names = tile_items((r.get("subject") or {}).get("items"))
+        ans = r.get("answer")
+        if r["type"] == "image_overlap" and not names and len(tiles) == 2:
+            if ans not in ("placed", "version", "no overlap", "remove"):
+                continue  # unsure, not aligned and the like are not answers to the pair
+            a, b = tiles
+            guard.direct.setdefault(key(a, b), []).append(r["id"])
+            direct.append((a, b, r["id"], r.get("cursor", 0), ans, answer_translate(history, r), r))
+            continue
+        if ans not in ("placed", "version", "no overlap"):
+            continue
+        q = history.question(r["id"])
+        name = ((q.get("subject") or r.get("subject") or {}).get("transform") or {}).get("name")
+        base = boxes_of(name) if name and r["id"] not in applied and ans != "no overlap" else None
+        if name and base is None and r["id"] not in applied and ans != "no overlap":
+            guard.warn(f"{r['id']}: its layout {name} is not in the layout's folder or RESCUE_SECTION_DIR; its pairs "
+                       "stay answered, no rows carried")
+        if r["type"] == "layout_merge":
+            pl = merge_placement(r, q, base, guard)
+        else:
+            if record is None:
+                record = apply_records(cfg)
+            pl = piece_placement(history, r, q, record, base, guard)
+        if pl is not None:
+            guard.placements.append(pl)
+    # held: an old piece placement far from the current layout, with newer pair answers on its tiles
+    for pl in guard.placements:
+        # each row's move of the moving side against the current layout
+        on_layout = [(off - offset(layout, a, b)) * (1.0 if b in pl.moving else -1.0)
+                     for a, b, off in pl.rows if a in layout and b in layout]
+        if not on_layout:
+            continue
+        dist = float(np.linalg.norm(np.median(np.array(on_layout), axis=0)))
+        newer = sorted({qid for a, b, qid, cur, *_ in direct if cur > pl.cursor and (a in pl.tiles or b in pl.tiles)})
+        if dist > HOLD_PX and newer:
+            guard.held.append({"qid": pl.qid, "label": pl.label, "kind": pl.kind, "tiles": len(pl.tiles),
+                               "off_layout_px": round(dist), "newer": newer})
+            pl.rows = []
+    # carry, oldest first, so a newer answer about the same pair wins
+    events = [(cur, 0, (a, b, qid, ans, off, r)) for a, b, qid, cur, ans, off, r in direct]
+    events += [(pl.cursor, 1, pl) for pl in guard.placements if pl.rows]
+    for cur, kind, ev in sorted(events, key=lambda e: (e[0], e[1])):
+        if kind == 1:
+            for a, b, off in ev.rows:
+                if carry(answers, a, b, "placed", off, ev.qid, cur, f"James {ev.qid} ({ev.kind} {ev.label} edge)"):
+                    guard.carried["placed"] += 1
+            continue
+        a, b, qid, ans, off, r = ev
+        if ans == "remove":
+            frames = (r.get("data") or {}).get("frames") or ["b"]
+            for t in ({"a": a, "b": b}[f] for f in frames):
+                if t not in answers.setdefault("removed", []):
+                    answers["removed"].append(t)
+                    guard.removed.append(t)
+        elif ans == "no overlap":
+            guard.carried["no_overlap"] += carry(answers, a, b, "no_overlap", None, qid, cur, f"James {qid}")
+        elif off is None:
+            guard.warn(f"{qid} ({a}|{b}): {ans} answer without an offset (version not in its payload); the pair stays "
+                       "answered, no row carried")
+        else:
+            guard.carried["placed"] += carry(answers, a, b, "placed", off, qid, cur, f"James {qid}")
+    return guard
+
+
+def history_lines(guard: HistoryGuard, sec: Section) -> list[str]:
+    """plan's report on the answer history: counts, then each held answer."""
+    covered = sum(bool(guard.covers(a, b)) and sec.pairs.get(key(a, b), {}).get("status") != "reimport"
+                  for a, b in sec.candidates)
+    lines = [(f"answer history ({guard.source}): {guard.answers} answers on this section, {len(guard.direct)} pairs "
+              f"answered directly, {len(guard.placements)} piece/layout answers"),
+             (f"answered in history: {covered} candidate pairs not asked; carried rows: {sum(guard.carried.values())} "
+              f"({guard.carried['placed']} placed, {guard.carried['no_overlap']} no overlap), {len(guard.removed)} "
+              f"removed tiles; held for James: {len(guard.held)}; re-asked after reimport: {len(guard.reimport)}")]
+    for h in guard.held:
+        lines.append(f"  held for James: {h['qid']} ({h['kind']} {h['label']}, {h['tiles']} tiles) is "
+                     f"{h['off_layout_px']} px off the current layout and newer pair answers sit on its tiles "
+                     f"({', '.join(h['newer'][:8])}{' ...' if len(h['newer']) > 8 else ''}); not applied, not re-asked")
+    return lines
+
+
+def section_of(cfg: dict, history: History | None = None,
+               boxes_of: Callable[[str], dict[int, Box] | None] | None = None) -> tuple[Section, dict, dict]:
     """Load the section's state from the config: (section, answers with the offsets CSV's other rows, crosscheck
-    rows)."""
+    rows). With the review history, the answers first get guard_history and check_reimport (sec.guard)."""
     answers = load_json(cfg["answers"], {"rounds": [], "pairs": {}, "removed": []})
     add_csv_pairs(answers, cfg.get("offsets_csv"))
     joins = breakdown.read_joins(cfg["crosscheck"])
     shape = tile_shape(cfg["questions"], sorted({j["A"] for j in joins} | {j["B"] for j in joins}))
-    sec = Section(load_boxes(cfg["layout"], shape), load_boxes(cfg["stage"], shape), joins,
-                  load_json(cfg.get("fragments")), answers)
+    layout = load_boxes(cfg["layout"], shape)
+    guard = None
+    if history is not None:
+        guard = guard_history(cfg, answers, layout, joins, history, boxes_of or layout_boxes_of(cfg, shape))
+        check_reimport(answers, tile_stds(joins), crosscheck_ds(joins), guard)
+    sec = Section(layout, load_boxes(cfg["stage"], shape), joins, load_json(cfg.get("fragments")), answers, guard)
     return sec, answers, tsv_rows(joins)
 
 
@@ -771,6 +1199,7 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
     q = cfg["questions"]
     spec = {k: v for k, v in q.items()}
     spec |= {"out": os.path.join(cfg["out"], f"round_{n:02d}"), "batch": f"{cfg['batch']}-r{n:02d}", "questions": []}
+    stds = tile_stds(sec.joins)
     for p in picked:
         a, b = p["a"], p["b"]
         joined = sec.joined_offset(a, b)
@@ -785,39 +1214,65 @@ def round_spec(cfg: dict, sec: Section, picked: list[dict], n: int, images: Pair
             versions[pc_label(st.peak_ncc)] = st.peak
         if boxes_overlap(sec.layout, a, b):
             versions["layout"] = offset(sec.layout, a, b)
+        prev = sec.pairs.get(key(a, b), {})
+        again = prev.get("status") == "reimport"
+        if again and prev.get("prior") is not None:
+            # his earlier placement, as B's origin in this question's A frame
+            versions[EARLIER] = np.asarray(prev["prior"], dtype=float) * (1.0 if prev["a"] == a else -1.0)
         versions = {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in versions.items()}
+        start_label = EARLIER if EARLIER in versions else st.label
+        reason = st.reason if start_label == st.label else \
+            f"Re-asked after reimport, starting from your earlier offset {versions[EARLIER]}"
+        if again and start_label == st.label:
+            reason = f"Re-asked after reimport (your earlier answer: no overlap). {st.reason}"
         size = len(sec.group_tiles(p["group"]))
         side = "the main body" if sec.group[sec.owner[a]] == sec.body else             f"a group of {len(sec.group_tiles(sec.group[sec.owner[a]]))} tiles"
         shown = "\n".join(f"- {text}" for k, text in (
             ("stage", "stage = capture position"),
             ("joined", "joined = current mosaic with this boundary's placed pairs applied"),
             ("peak", "phase correlation = FFT peak with its NCC"),
-            ("layout", "layout = current mosaic")) if k in versions or (k == "peak" and st.peak is not None))
+            ("layout", "layout = current mosaic"),
+            (EARLIER, f"{EARLIER} = your placement before the tiles were reimported"))
+            if k in versions or (k == "peak" and st.peak is not None))
         where = f"its Stage neighbour in {side}" if joined is None else             f"in {side}, next to it once the placed pairs on this boundary are applied"
         spec["questions"].append({
-            "a": a, "b": b, "start": {"label": st.label, "offset": versions[st.label]},
+            "a": a, "b": b, "start": {"label": start_label, "offset": versions[start_label]},
             "versions": [{"label": k, "offset": v} for k, v in versions.items()],
             # Markdown (James, q001104): paragraphs split by blank lines, versions as a list.
             "description": (f"Pair round {n}: tile {b} belongs to a group of {size} tile(s) not yet linked to the main "
                             f"body; tile {a} is {where}. Place B where its texture continues A's, "
-                            f"or answer 'no overlap'.\n\nVersions:\n\n{shown}\n\n{st.reason}.")})
-        print(f"  {a}|{b}: {st.reason}")
-        prev = sec.pairs.get(key(a, b), {})
+                            f"or answer 'no overlap'.\n\nVersions:\n\n{shown}\n\n{reason}.")})
+        print(f"  {a}|{b}: {reason}")
+        sig = image_sig(stds, sec.ds, a, b)
         sec.pairs[key(a, b)] = {"a": a, "b": b, "status": "asked", "tries": prev.get("tries", 0), "round": n,
-                                "versions": versions, "start": st.label, "history": prev.get("history", []),
-                                **({"cursor": prev["cursor"]} if "cursor" in prev else {})}
+                                "versions": versions, "start": start_label, "history": prev.get("history", []),
+                                **({"cursor": prev["cursor"]} if "cursor" in prev else {}),
+                                **({"images": sig} if sig else {}),
+                                **({k: prev[k] for k in ("prior", "prior_status", "qid") if k in prev} if again else {})}
     return spec
 
 
 def plan(cfg: dict) -> str | None:
-    """Choose the next round and write its spec; returns the spec path (None when nothing is left to ask)."""
-    sec, answers, rows = section_of(cfg)
+    """Choose the next round and write its spec; returns the spec path (None when nothing is left to ask).
+
+    The review service's answer history is read first (module docstring, "Answer history first"); plan stops
+    without a round when it cannot be read."""
+    q = cfg["questions"]
+    try:
+        history = History(q["volume"], q["section"], fetch_json)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"answer history unreadable ({os.environ.get('REVIEW_KIT_URL', REVIEW_URL)}: {e}); no round "
+                         "written. Set REVIEW_KIT_URL (https://review.codepharm.net from the build hosts).") from e
+    sec, answers, rows = section_of(cfg, history)
     print(sec.cal.summary())
     print(csv_line(sec))
+    for line in history_lines(sec.guard, sec):
+        print(line)
     picked = choose(sec, rows)
     if not picked:
         print("nothing to ask this round")
         status_of(sec)
+        save_json(cfg["answers"], without_csv(answers))  # carried history answers and signatures
         return None
     n = len(answers.setdefault("rounds", [])) + 1
     images = PairImages(cfg["questions"], sec.ds)
@@ -905,10 +1360,13 @@ def offset_rows(answers: dict) -> list:
     for p in sorted(answers.get("pairs", {}).values(), key=lambda p: (min(p["a"], p["b"]), max(p["a"], p["b"]))):
         if p.get("source") == "csv":
             continue
-        tag = f"pair_rounds {p.get('qid', '')}".strip()
-        if p["status"] == "placed":
-            out.append(TileOffset(A=p["a"], B=p["b"], Y=float(p["offset"][0]), X=float(p["offset"][1]), Comment=tag))
-        elif p["status"] == "no_overlap":
+        tag = f"pair_rounds {'history ' if p.get('source') == 'history' else ''}{p.get('qid', '')}".strip()
+        status, off = p["status"], p.get("offset")
+        if status in ("reimport", "asked") and p.get("prior_status"):
+            status, off = p["prior_status"], p.get("prior")  # re-asked after a reimport: his old row stays meanwhile
+        if status == "placed":
+            out.append(TileOffset(A=p["a"], B=p["b"], Y=float(off[0]), X=float(off[1]), Comment=tag))
+        elif status == "no_overlap":
             out.append(TileOffset.CreateNoOverlap(p["a"], p["b"], Comment=f"no overlap {tag}"))
     return out
 
