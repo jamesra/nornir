@@ -24,6 +24,11 @@ defaults it; set it explicitly for other runs (skill `nornir-headless-unit-tests
 - `PlatformRaw/MRC/` (added 2026-10-29, about 1 GB): two raw SerialEM sections of SmallMouse and a few
   outputs of its 2014 build, used by `nornir-buildmanager/tests/importers/test_mrc_smallmouse.py`
   (skips when absent). Not yet in the zip; copy from `D:\nornir-testdata\PlatformRaw\MRC` or the NAS.
+- `PlatformRaw/IDOC/RC2_4Square/`: each section's `.idoc` lists all 813 captured tiles, but only 4 tile images are
+  on disk, so every import logs a RemoveMissingTiles ERROR for the other 809. That is expected here; tests
+  count on the full idocs, so don't trim them.
+- Importing from the corpus writes the idoc parse cache (`*.idoc.pickle`, `*.log.pickle`) beside each `.idoc`.
+  Set `NORNIR_IMPORT_CACHE_PATH` to a scratch folder to keep it out of the corpus.
 
 Tests built on `nornir-imageregistration/tests/setup_imagetest.py` skip with a `needs_data:` reason
 when `TESTINPUTPATH` is unset, missing or empty, or when one input file is missing.
