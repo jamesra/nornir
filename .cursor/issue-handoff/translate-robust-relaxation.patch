@@ -1,0 +1,349 @@
+Translate: robust (Cauchy IRLS) relaxation (q001245) -- NOT committed: fails parity on a real section
+Submodule: nornir-imageregistration (apply there with `git apply`), base cd1613a.
+
+What it does: RelaxLayoutRobust = plain RelaxLayout, then IRLS rounds, each an exact sparse weighted-LS
+solve (_solve_weighted_layout) with weight = base x 1/(1+(r/c)^2); c fixed from the plain residuals,
+c = max(4 px, 2.385 x 1.4826 x MAD of residual components). Known offsets exempt (factor 1, keep 10x).
+Skips (plain result unchanged) when every factor >= 0.5. Sidecar weight column = final effective weight.
+
+Results (2026-12-07):
+- RC2_4Square_Aligned 0690-0696: byte-identical (4-tile sections, no residual, skip rule) -- weak test.
+- Synthetic 5x5 grid, one strong edge 30 px off: plain max 11.2 px / mean 3.8 px error, 23 tiles > 2 px;
+  robust max 0.67 / mean 0.22 px, 28.8 px left on the bad edge. tests/test_relax_layout_robust.py.
+- RPC3 0601 (131 tiles, D:\nornir-testdata\Volumes\RPC3\TEM\0601): tiles move mean 19 px, max 58 px
+  (mean translation removed). Cauchy rejects the whole row seam 4-12 <-> 69-77 (6 edges, residual
+  80-134 px after) and moves that row. Image NCC of overlaps at the final positions (ds4): median
+  0.712 -> 0.734, but 59 pairs worse by > 0.02, e.g. 63-64 0.545 -> 0.028, 55-56 0.782 -> 0.299,
+  6-71 0.534 -> 0.255, 45-46 0.832 -> 0.558. Wider scale (tuning 7.0, c ~30 px): same seam rejected,
+  mean 18 px shift. The residuals here look like model misfit (a consistent group of edges), not
+  isolated outliers, and the robust loss picks a side the images do not support.
+- Relax time on RPC3 0601: old 1.41-1.54 s (3 translate passes), robust 2.31-2.68 s (4 passes; the
+  moved positions trigger one more re-measure pass). Per call 1.25-1.3x; per section 1.6-1.7x.
+
+diff --git a/nornir_imageregistration/arrange_mosaic.py b/nornir_imageregistration/arrange_mosaic.py
+index 2b2f70a..5b40c30 100644
+--- a/nornir_imageregistration/arrange_mosaic.py
++++ b/nornir_imageregistration/arrange_mosaic.py
+@@ -250,6 +250,8 @@ def TranslateTiles2(tileset: nornir_imageregistration.mosaic_tileset.MosaicTiles
+ 
+     known_offsets, skipped_known_offsets = _known_offset_links(config.known_offsets, tileset)
+     no_overlap_pairs = {offset.ID for offset in known_offsets if offset.IsNoOverlap}
++    known_pairs = frozenset((min(int(o.A), int(o.B)), max(int(o.A), int(o.B)))
++                            for o in known_offsets if not o.IsNoOverlap)
+     failed_pairs: dict[tuple[int, int], str] = {}
+     translated_groups: list[list[int]] = []
+ 
+@@ -368,9 +370,13 @@ def TranslateTiles2(tileset: nornir_imageregistration.mosaic_tileset.MosaicTiles
+ 
+         relaxed_layouts = []
+         for layout in translated_final_layouts:
+-            relaxed_layout = nornir_imageregistration.layout.RelaxLayout(layout,
+-                                                                         max_iter=relax_iterations,
+-                                                                         max_tension_cutoff=config.max_relax_tension_cutoff)
++            # Robust (Cauchy IRLS) so one wrong offset cannot pull its neighbours (q001245). Manual offsets
++            # keep their full 10x weight: they correct pairs whose measured offsets were wrong, and a
++            # robust factor would let those same wrong edges outvote them when they outnumber them.
++            relaxed_layout = nornir_imageregistration.layout.RelaxLayoutRobust(layout,
++                                                                               max_iter=relax_iterations,
++                                                                               max_tension_cutoff=config.max_relax_tension_cutoff,
++                                                                               exempt_pairs=known_pairs)
+             relaxed_layouts.append(relaxed_layout)
+ 
+         stage_merge_keys = []
+diff --git a/nornir_imageregistration/layout.py b/nornir_imageregistration/layout.py
+index 0748f55..0fd14e7 100644
+--- a/nornir_imageregistration/layout.py
++++ b/nornir_imageregistration/layout.py
+@@ -9,6 +9,8 @@ from operator import itemgetter
+ import numpy as np
+ from numpy.typing import NDArray
+ import scipy
++import scipy.sparse
++import scipy.sparse.linalg
+ 
+ from collections.abc import Iterable, Sequence
+ 
+@@ -1386,6 +1388,188 @@ def RelaxLayout(layout_obj: Layout, max_tension_cutoff=None, max_iter=None, vect
+     return layout_obj
+ 
+ 
++MAD_TO_SIGMA = 1.4826
++"""Scales the median absolute deviation of Gaussian samples to their standard deviation (1 / Phi^-1(0.75))."""
++
++CAUCHY_TUNING = 2.385
++"""Cauchy scale in units of the residual sigma: the textbook constant that keeps 95% of least squares'
++efficiency when every residual is Gaussian (Holland and Welsch 1977). An edge at one sigma keeps 85% of
++its weight, at three sigma 39%, a 20-sigma outlier 1.4%."""
++
++ROBUST_SCALE_FLOOR_PX = 4.0
++"""Smallest Cauchy scale, full-resolution pixels. Translate measures offsets on tiles downsampled 4x,
++so one measurement pixel is 4 full-resolution pixels: a residual below that is measurement noise and
++must keep most of its weight (at 4 px, half). Without a floor a well-registered section, whose
++residuals are well under a pixel, would get a scale near zero and down-weight every edge."""
++
++ROBUST_MAX_ROUNDS = 20
++"""Most reweighting rounds. Each round is one sparse solve (milliseconds for a thousand tiles), so the
++cap only guards against a cycle; RPC3 0601 settles in about ten rounds."""
++
++ROBUST_ANCHOR_WEIGHT = 1e-6
++"""Weight, relative to the mean weighted degree, that ties every tile to where the plain relaxation put
++it in the reweighted solve. It fixes the solution's free translation and holds a tile with no weighted
++edge where it is, as plain relaxation does, while moving a connected tile by under a micro-pixel."""
++
++ROBUST_SKIP_FACTOR = 0.5
++"""Keep the plain solution when every edge's factor is at least this, i.e. every residual is within
++the Cauchy scale: such edges are all inliers, and reweighting them by 0.5-1 would only nudge tiles by
++fractions of the residuals. Good sections then come out exactly as before."""
++
++ROBUST_FACTOR_TOLERANCE = 0.01
++"""Stop reweighting once no edge's robust factor changes by more than this between rounds."""
++
++
++def _residual_vectors(layout_obj: Layout) -> dict[int, NDArray[np.floating]]:
++    """Each node's rows of (connected position - own position) - offset: the edge residuals, in
++    the order of the node's offset array. An edge appears in both its nodes, with opposite sign."""
++    residuals: dict[int, NDArray[np.floating]] = {}
++    for node in layout_obj.nodes.values():
++        if node.IsIsolated:
++            continue
++        residuals[node.ID] = node.TensionVectors(layout_obj.GetNodes(node.ConnectedIDs))
++    return residuals
++
++
++def CauchyScale(layout_obj: Layout, base_weights: dict[int, NDArray[np.floating]]) -> float:
++    """The Cauchy scale c = max(ROBUST_SCALE_FLOOR_PX, CAUCHY_TUNING * MAD_TO_SIGMA * MAD), in pixels.
++
++    MAD is taken over the residual components (y and x) of every edge with a non-zero base weight,
++    each edge counted once, so c comes from the layout itself.
++    """
++    components: list[NDArray[np.floating]] = []
++    for node_id, vectors in _residual_vectors(layout_obj).items():
++        node = layout_obj.nodes[node_id]
++        once = (node.ConnectedIDs > node_id) & (base_weights[node_id] > 0)
++        components.append(vectors[once].ravel())
++    all_components = np.concatenate(components) if components else np.zeros(0)
++    if all_components.size > 0:
++        mad = float(np.median(np.abs(all_components - np.median(all_components))))
++    else:
++        mad = 0.0
++    return max(ROBUST_SCALE_FLOOR_PX, CAUCHY_TUNING * MAD_TO_SIGMA * mad)
++
++
++def CauchyEdgeFactors(layout_obj: Layout, scale: float,
++                      exempt_pairs: set[tuple[int, int]] | frozenset[tuple[int, int]] = frozenset()
++                      ) -> dict[int, NDArray[np.floating]]:
++    """Each edge's Cauchy factor 1 / (1 + (r / c)^2) for its residual r = |position difference - offset|.
++
++    An edge in *exempt_pairs* (min ID, max ID) keeps factor 1.
++
++    :param scale: c, in pixels (CauchyScale).
++    :return: factors per node, in the order of its offset array.
++    """
++    residuals = _residual_vectors(layout_obj)
++    factors: dict[int, NDArray[np.floating]] = {}
++    for node_id, vectors in residuals.items():
++        r = nornir_imageregistration.array_distance(vectors)
++        node_factors = 1.0 / (1.0 + (r / scale) ** 2)
++        if exempt_pairs:
++            for i, other in enumerate(layout_obj.nodes[node_id].ConnectedIDs):
++                other = int(other)
++                if (min(node_id, other), max(node_id, other)) in exempt_pairs:
++                    node_factors[i] = 1.0
++        factors[node_id] = node_factors
++    return factors
++
++
++def _solve_weighted_layout(layout_obj: Layout) -> None:
++    """Move every node to the exact weighted least-squares solution of its offsets, in place.
++
++    This is the fixed point RelaxLayout's node-by-node relaxation converges to: node i rests where
++    sum_j w_ij (p_j - p_i - o_ij) = 0. Each row comes from the node's own offset array, so it is the
++    same equation relaxation balances. A small anchor (ROBUST_ANCHOR_WEIGHT) to each node's current
++    position fixes the free translation. Host-only (SciPy sparse).
++    """
++    ids = sorted(layout_obj.nodes.keys())
++    index = {node_id: i for i, node_id in enumerate(ids)}
++    n = len(ids)
++    rows: list[NDArray[np.integer]] = []
++    cols: list[NDArray[np.integer]] = []
++    vals: list[NDArray[np.floating]] = []
++    rhs = np.zeros((n, 2), dtype=np.float64)
++    degree = np.zeros(n, dtype=np.float64)
++    current = np.zeros((n, 2), dtype=np.float64)
++    for node_id in ids:
++        node = layout_obj.nodes[node_id]
++        i = index[node_id]
++        current[i] = node.Position
++        if node.IsIsolated:
++            continue
++        weights = node.Weights
++        neighbours = np.array([index[int(j)] for j in node.ConnectedIDs], dtype=np.int64)
++        offsets = node._OffsetArray[:, LayoutPosition.iOffsetY:LayoutPosition.iOffsetX + 1]
++        degree[i] = float(np.sum(weights))
++        rows.append(np.full(neighbours.shape[0], i, dtype=np.int64))
++        cols.append(neighbours)
++        vals.append(-weights)
++        rhs[i] = -np.sum(weights[:, np.newaxis] * offsets, axis=0)
++
++    connected = degree > 0
++    anchor = ROBUST_ANCHOR_WEIGHT * (float(np.mean(degree[connected])) if np.any(connected) else 1.0)
++    diagonal = degree + anchor
++    rhs += anchor * current
++    all_rows = np.concatenate(rows + [np.arange(n)])
++    all_cols = np.concatenate(cols + [np.arange(n)])
++    all_vals = np.concatenate(vals + [diagonal])
++    matrix = scipy.sparse.csc_matrix((all_vals, (all_rows, all_cols)), shape=(n, n))
++    solution = np.asarray(scipy.sparse.linalg.splu(matrix).solve(rhs))
++    for node_id in ids:
++        layout_obj.nodes[node_id].Position = solution[index[node_id]]
++
++
++def RelaxLayoutRobust(layout_obj: Layout, max_tension_cutoff=None, max_iter=None,
++                      exempt_pairs: set[tuple[int, int]] | frozenset[tuple[int, int]] = frozenset()) -> Layout:
++    """RelaxLayout, then iteratively reweighted relaxation with a Cauchy loss (q001245).
++
++    Plain relaxation is weighted least squares: one wrong offset on a strong edge pulls every tile
++    near it part of the way. Here each edge's weight becomes base weight x CauchyEdgeFactors, recomputed
++    from the relaxed residuals after each round, so an edge that disagrees with the rest of the graph
++    loses its pull and keeps its residual, and the tiles around it stay where their other edges put them.
++
++    The first relaxation is the plain one, because the layout starts from the spanning tree of
++    BuildLayoutWithHighestWeightsFirst, where every loop's error sits on its non-tree edges; factors
++    from those residuals would punish edges for where the tree happened to close.
++
++    On return each node's weights are the effective weights (base x factor), so the graph sidecar's
++    weight column reports what the last round used.
++
++    :param exempt_pairs: Edges (min ID, max ID) that keep their full weight: the manual offsets.
++    """
++    RelaxLayout(layout_obj, max_tension_cutoff=max_tension_cutoff, max_iter=max_iter)
++
++    base_weights = {node.ID: node.Weights.copy() for node in layout_obj.nodes.values() if not node.IsIsolated}
++    if not base_weights:
++        return layout_obj
++
++    # The scale is fixed from the plain solution's residuals. Re-estimating it each round shrank it
++    # round after round (RPC3 0601: 10.3 -> 5.4 px over six rounds) without the factors settling.
++    scale = CauchyScale(layout_obj, base_weights)
++    last_factors: dict[int, NDArray[np.floating]] | None = None
++    rounds = 0
++    for _ in range(ROBUST_MAX_ROUNDS):
++        factors = CauchyEdgeFactors(layout_obj, scale, exempt_pairs)
++        if last_factors is None and min(float(np.min(f)) for f in factors.values()) >= ROBUST_SKIP_FACTOR:
++            # No edge sits beyond the scale: there is no outlier to discount, and the plain solution
++            # stands unchanged (and costs nothing more).
++            break
++        if last_factors is not None:
++            change = max(float(np.max(np.abs(factors[i] - last_factors[i]))) for i in factors)
++            if change <= ROBUST_FACTOR_TOLERANCE:
++                break
++        for node_id, node_factors in factors.items():
++            layout_obj.nodes[node_id].Weights = base_weights[node_id] * node_factors
++        _solve_weighted_layout(layout_obj)
++        last_factors = factors
++        rounds += 1
++
++    if rounds:
++        prettyoutput.Log(f'Robust relax: Cauchy scale {scale:.2f} px, {rounds} rounds, min factor '
++                         f'{min(float(np.min(f)) for f in last_factors.values()):.3f}')  # type: ignore[union-attr]
++    return layout_obj
++
++
+ def BuildLayoutWithHighestWeightsFirst(original_layout):
+     """
+     Constructs a mosaic by sorting all of the match results according to strength.
+diff --git a/tests/test_relax_layout_robust.py b/tests/test_relax_layout_robust.py
+new file mode 100644
+index 0000000..bc62149
+--- /dev/null
++++ b/tests/test_relax_layout_robust.py
+@@ -0,0 +1,89 @@
++"""Robust (Cauchy IRLS) relaxation keeps one wrong offset from pulling its neighbours (q001245).
++
++A 5x5 grid of tiles 100 px apart, every offset exact except one strong edge in the middle whose
++offset is 30 px off. Plain relaxation (weighted least squares) spreads that error over the tiles
++around the edge; the robust relaxation leaves the tiles at their true positions and the 30 px on
++the bad edge.
++"""
++
++from __future__ import annotations
++
++import unittest
++
++import numpy as np
++
++from nornir_imageregistration.layout import Layout, RelaxLayout, RelaxLayoutRobust
++
++_GRID = 5
++_STEP = 100.0
++_BAD = (12, 13)  # the centre tile and its right-hand neighbour
++_BAD_ERROR = np.array((0.0, 30.0))
++
++
++def _truth(tile_id: int) -> np.ndarray:
++    row, col = divmod(tile_id, _GRID)
++    return np.array((row * _STEP, col * _STEP))
++
++
++def _grid_layout() -> Layout:
++    layout = Layout()
++    for tile_id in range(_GRID * _GRID):
++        layout.CreateNode(tile_id, _truth(tile_id))
++    for tile_id in range(_GRID * _GRID):
++        row, col = divmod(tile_id, _GRID)
++        for other in ([tile_id + 1] if col + 1 < _GRID else []) + ([tile_id + _GRID] if row + 1 < _GRID else []):
++            offset = _truth(other) - _truth(tile_id)
++            weight = 0.5
++            if (tile_id, other) == _BAD:
++                offset = offset + _BAD_ERROR
++                weight = 1.0
++            layout.SetOffset(tile_id, other, offset, weight)
++    return layout
++
++
++def _errors(layout: Layout) -> np.ndarray:
++    """Each tile's distance from its true position, after removing the layout's mean translation."""
++    shift = np.array([layout.nodes[i].Position - _truth(i) for i in range(_GRID * _GRID)])
++    return np.linalg.norm(shift - shift.mean(axis=0), axis=1)
++
++
++class TestRelaxLayoutRobust(unittest.TestCase):
++
++    def test_plain_relaxation_spreads_the_bad_offset(self) -> None:
++        layout = _grid_layout()
++        RelaxLayout(layout, max_tension_cutoff=0.01, max_iter=2000)
++        self.assertGreater(float(np.max(_errors(layout))), 5.0)
++
++    def test_robust_relaxation_keeps_the_neighbours_in_place(self) -> None:
++        layout = _grid_layout()
++        RelaxLayoutRobust(layout, max_tension_cutoff=0.01, max_iter=2000)
++        errors = _errors(layout)
++        self.assertLess(float(np.max(errors)), 1.5, f'errors {np.round(errors, 2)}')
++
++        a, b = _BAD
++        residual = layout.nodes[b].Position - layout.nodes[a].Position - (_truth(b) - _truth(a) + _BAD_ERROR)
++        self.assertAlmostEqual(float(np.linalg.norm(residual)), float(np.linalg.norm(_BAD_ERROR)), delta=2.0)
++        # The bad edge reports its discounted weight; the good ones keep most of theirs.
++        self.assertLess(layout.nodes[a].GetWeight(b), 0.05)
++        self.assertGreater(layout.nodes[a].GetWeight(a - 1), 0.4)
++
++    def test_known_offset_keeps_its_weight(self) -> None:
++        layout = _grid_layout()
++        RelaxLayoutRobust(layout, max_tension_cutoff=0.01, max_iter=2000, exempt_pairs=frozenset({_BAD}))
++        a, b = _BAD
++        self.assertEqual(1.0, layout.nodes[a].GetWeight(b))
++
++    def test_a_consistent_layout_is_left_as_plain_relaxation_leaves_it(self) -> None:
++        plain = _grid_layout()
++        robust = _grid_layout()
++        for layout in (plain, robust):
++            a, b = _BAD
++            layout.SetOffset(a, b, _truth(b) - _truth(a), 1.0)
++        RelaxLayout(plain, max_tension_cutoff=0.01, max_iter=2000)
++        RelaxLayoutRobust(robust, max_tension_cutoff=0.01, max_iter=2000)
++        for tile_id in range(_GRID * _GRID):
++            np.testing.assert_array_equal(plain.nodes[tile_id].Position, robust.nodes[tile_id].Position)
++
++
++if __name__ == '__main__':
++    unittest.main()

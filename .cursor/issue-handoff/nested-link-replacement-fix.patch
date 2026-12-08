@@ -1,0 +1,128 @@
+Nested link replacement fix (CreateVikingXML on 2014 metadata, Docs RC, 2026-12-07)
+====================================================================================
+
+Apply in nornir-buildmanager with `git apply <this file>`. Text before the first "diff --git" is ignored.
+
+Order:
+1. q001250's no-clean fix first (never auto-clean level 1 / read-only stages never clean).
+2. Then this patch: the single-link _replace_link tolerates a link a nested call already replaced, like the multi-link
+   path; indexofchild's message names tags and attributes instead of str() of the whole parent subtree; deterministic
+   test tests/volumemanager/test_nested_link_replacement.py (fails on HEAD, passes with the patch).
+3. Then the exceptions.py recursion fix (still uncommitted in the working tree from 2026-11-05, with its test
+   test_str_includes_the_message in tests/test_volumemanager_exceptions.py).
+
+Why the order: with the recursion and re-entrancy fixed but cleaning unchanged, Docs' repro (CreateVikingXML
+-StosMap FinalStosMap -StosGroup Grid8 on a fresh copy of D:\nornir-testdata\PlatformRaw\IDOC\RC2_4Square_Aligned)
+still exits 1 (FileNotFoundError in BuildTilePyramids/_image_entries_in_dir) and deletes 208 of 387 .png: every level
+of the Leveled pyramids of 0691 and 0693-0696, and Raw8 001/004 of 0693-0696. Unfixed 1.7.41 deletes 8 before the
+RecursionError stops it. The crash was limiting the damage.
+
+Dropped: the 2026-11-05 tilepyramidnode.py change (count a never-validated level with VerifyTiles). VerifyTiles opens
+and decodes every tile (nornir_shared.images.AreValidImages): one read per tile per never-validated level, once
+(then TilesValidated is stored). That is per-tile NAS I/O, excluded by the performance-envelope rule. Saved in
+unvalidated-level-verifytiles.patch next to this file. With it applied the repro exits 0 and only the fixture's Raw8
+001/004 were cleaned (fixture NumberOfTiles=813, 4 tiles kept).
+
+Full buildmanager tests with this patch + exceptions.py: 3536 passed, 25 skipped, 2 failed (baselines
+testRefineSectionAlignment, dm4 reproduction).
+
+diff --git a/nornir_buildmanager/volumemanager/xcontainerelementwrapper.py b/nornir_buildmanager/volumemanager/xcontainerelementwrapper.py
+index f08a353..d2290e8 100644
+--- a/nornir_buildmanager/volumemanager/xcontainerelementwrapper.py
++++ b/nornir_buildmanager/volumemanager/xcontainerelementwrapper.py
+@@ -342,7 +342,13 @@ class XContainerElementWrapper(XResourceElementWrapper):
+             prettyoutput.LogErr("Unexpected error loading linked XML file: {0}\n{1}".format(fullpath, str(e)))
+             raise e
+ 
+-        self._ReplaceChildElementInPlace(old=link_node, new=loaded_element)
++        try:
++            self._ReplaceChildElementInPlace(old=link_node, new=loaded_element)
++        except MissingElementError as e:
++            # A nested call replaced this link first: validating a sibling regenerates levels, which reads
++            # TilePyramid.Levels again. The multi-link path below already tolerates this (RC2_4Square_Aligned, 2026-12-07).
++            prettyoutput.Log(f"Link already replaced by a nested load: {e}")
++            return None
+ 
+         # Check to ensure the newly loaded element is valid
+         if loaded_element.NeedsValidation:
+diff --git a/nornir_buildmanager/volumemanager/xelementwrapper.py b/nornir_buildmanager/volumemanager/xelementwrapper.py
+index 8773daf..ec23576 100644
+--- a/nornir_buildmanager/volumemanager/xelementwrapper.py
++++ b/nornir_buildmanager/volumemanager/xelementwrapper.py
+@@ -260,7 +260,9 @@ class XElementWrapper(ElementTree.Element):
+             if x == obj:
+                 return i
+ 
+-        raise MissingElementError(obj, "Element:\t{0}\n is not a child of:\n\t{1}".format(str(obj), str(self)))
++        # Name tags and attributes only: str() of a container serializes its whole subtree
++        raise MissingElementError(obj, f"<{getattr(obj, 'tag', obj)} {dict(getattr(obj, 'attrib', {}))}> is not a child "
++                                       f"of <{self.tag} {dict(self.attrib)}>")
+ 
+     @classmethod
+     def __GetCreationTimeString__(cls) -> str:
+diff --git a/tests/volumemanager/test_nested_link_replacement.py b/tests/volumemanager/test_nested_link_replacement.py
+new file mode 100644
+index 0000000..3c39aaf
+--- /dev/null
++++ b/tests/volumemanager/test_nested_link_replacement.py
+@@ -0,0 +1,60 @@
++"""Replacing a link stub that a nested call already replaced is not an error.
++
++Volumes from 2014 (RC2_4Square_Aligned) have ``Level`` nodes without ``TilesValidated``. Validating such a level
++regenerates it, and the regeneration reads ``TilePyramid.Levels`` again while the first ``findall('Level')`` is still
++replacing its ``Level_Link`` stubs. The nested call replaces the remaining stubs, so the outer call no longer finds them:
++``MissingElementError``. Its message then recursed in ``__str__`` and CreateVikingXML exited with RecursionError
++(Docs RC, nornir 1.7.41 rehearsal, 2026-12-07). The nesting runs on a validation thread, so the test replays its end
++state directly: the stubs are replaced, then the outer call reaches a stale one.
++"""
++import os
++import tempfile
++import unittest
++
++import numpy as np
++from PIL import Image
++
++from nornir_buildmanager.volumemanager.volumemanager import VolumeManager
++
++_TILES = 3
++_DOWNSAMPLES = (1, 2, 4, 8, 16)
++
++
++def _write_volume(root_dir: str) -> None:
++    """A volume whose TilePyramid links to several levels with tiles and no TilesValidated, like the 2014 metadata."""
++    pyramid_dir = os.path.join(root_dir, 'TilePyramid')
++    links = []
++    for downsample in _DOWNSAMPLES:
++        level_path = f'{downsample:03d}'
++        level_dir = os.path.join(pyramid_dir, level_path)
++        os.makedirs(level_dir)
++        size = max(1, 64 // downsample)
++        for i in range(_TILES):
++            Image.fromarray(np.full((size, size), i, dtype=np.uint8)).save(os.path.join(level_dir, f'{i:03d}.png'))
++        with open(os.path.join(level_dir, 'VolumeData.xml'), 'w', encoding='utf-8') as f:
++            f.write(f'<Level Path="{level_path}" Downsample="{downsample}" TilesValidated="{_TILES}" Version="1.0" />')
++        links.append(f'<Level_Link Path="{level_path}" Downsample="{downsample}" Version="1.0" />')
++    with open(os.path.join(pyramid_dir, 'VolumeData.xml'), 'w', encoding='utf-8') as f:
++        f.write(f'<TilePyramid Path="TilePyramid" NumberOfTiles="{_TILES}" ImageFormatExt=".png" LevelFormat="%03d">'
++                + ''.join(links) + '</TilePyramid>')
++    with open(os.path.join(root_dir, 'VolumeData.xml'), 'w', encoding='utf-8') as f:
++        f.write('<Volume Name="Test" Path=""><TilePyramid_Link Path="TilePyramid" /></Volume>')
++
++
++class TestNestedLinkReplacement(unittest.TestCase):
++
++    def test_replacing_a_link_a_nested_call_already_replaced_is_not_an_error(self) -> None:
++        with tempfile.TemporaryDirectory() as root_dir:
++            _write_volume(root_dir)
++            volume = VolumeManager.Load(root_dir)
++            pyramid = volume.find('TilePyramid')
++            stale_link = next(child for child in pyramid if child.tag == 'Level_Link')
++
++            list(pyramid.findall('Level'))  # The nested call: replaces every Level_Link, stale_link included
++
++            self.assertIsNone(pyramid._replace_link(stale_link))
++            self.assertEqual([], [child for child in pyramid if child.tag == 'Level_Link'])
++
++
++if __name__ == '__main__':
++    unittest.main()
