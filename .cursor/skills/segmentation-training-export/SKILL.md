@@ -81,7 +81,8 @@ A volume built with `TEMBuildQuantized.sh` has its Viking tiles only under `Quan
 | `-StructureTypeId` | Exact `Parent/TypeID` list (`1,3`); no subtype expansion. Omitted: Cell plus subtypes. |
 | `-Output` | Default `<volume>/AnnotationCrops` (`build.py` `_DEFAULT_OUTPUT_FOLDER`). |
 | `-Channels`, `-Filters` | Regex for the tileset's channel and filter. Defaults `TEM`, `Leveled`. |
-| `-Downsample`, `-Exporter`, `-Pad`, `-MaxTexture`, `-MinProcessPixels`, `-IncludeOffEdge` | Creation rules: define a sample, fingerprinted in the sidecar, in the crop watermark hash. Defaults 1, `tiled`, 1, 1024, 16, off. |
+| `-Downsample`, `-Exporter`, `-Pad`, `-MaxTexture`, `-IncludeOffEdge` | Creation rules: define a sample, fingerprinted in the sidecar, in the crop watermark hash. Defaults 1, `tiled`, 1, 1024, off. |
+| `-MinProcessPixels` | Kept for compatibility; no exporter reads it. Not a creation rule (q001271): changing it needs no new set number. Still in the crop watermark hash, so changing it restitches. Default 16. |
 | `-MaxTiles`, `-Workers`, `-MaskWorkers`, `-StageTiles`, `-Overlay`, `-FailMissingTileset` | Run-time only. |
 | `-Sections` | Section subset (`1,3,5-7`). Omitted: every Z with geometries. |
 | `-VolumeName` | Name in manifest and keys. Default: VikingXML `Name`, else the OData database name. In the watermark hash, so changing it restitches everything. |

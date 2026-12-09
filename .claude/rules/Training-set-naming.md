@@ -39,8 +39,8 @@ independently), so the sidecar travels with the data. Nobody types one: the pipe
 | `parent` | The set this one revises or derives from. A revision (`v2.1`) defaults to `v2`; null for a new set number. |
 | `created_at`, `updated_at` | UTC, ISO 8601. `created_at` is kept while the set number stays the same. |
 | `generator` | Tool and version that wrote it (`nornir-buildmanager` and its version). |
-| `creation_rules` | Exporter parameters that define a sample: `pad`, `downsample`, `exporter` and its `geometry_version`, `max_texture`, `min_process_pixels`, `include_off_edge`, `channels`, `filters`, `structure_type_ids`, `odata_filter`. Not run-time settings (workers, scratch, overlays, force/update modes), not the annotation source. |
-| `creation_rules_fingerprint` | 12 hex digits of the hash of `creation_rules`. Equal for a set and its revisions, different across set numbers. |
+| `creation_rules` | Exporter parameters that define a sample: `pad`, `downsample`, `exporter` and its `geometry_version`, `max_texture`, `include_off_edge`, `channels`, `filters`, `structure_type_ids`, `odata_filter`. Not run-time settings (workers, scratch, overlays, force/update modes), not the annotation source, not `-MinProcessPixels` (no exporter reads it; dropped in q001271). |
+| `creation_rules_fingerprint` | 12 hex digits of the hash of `creation_rules`. Equal for a set and its revisions, different across set numbers. Sidecars written before q001271 also hashed `min_process_pixels: 16`; under the same set number the exporter accepts that old form and keeps it (rules and fingerprint), so revisions of an old set still match it. A new set number gets the new form. |
 | `source` | Annotation origin (`odata`, `geometries`, `viking_xml`). Informational, not a rule. |
 | `description` | Free text an operator may edit. A re-export keeps it. |
 
@@ -58,5 +58,6 @@ Exporter behaviour (`training_set.py`):
 ### Status
 
 - `version-bump` / `version-sync` (Sam2Trainer `scripts/NAS`) do not yet check that a volume's `set_version` equals the
-  set folder, or that a revision's fingerprint matches its parent's; the trainer does not yet read the sidecar into its
-  training-data record. Delete this item when both are done.
+  set folder, or that a revision's fingerprint matches its parent's (plain equality is enough: revisions of pre-q001271
+  sets keep the parent's fingerprint); the trainer does not yet read the sidecar into its training-data record.
+  Delete this item when both are done.
