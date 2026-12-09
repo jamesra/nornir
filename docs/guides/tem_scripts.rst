@@ -35,6 +35,8 @@ TEMBuild
 
 ``TEMBuild`` runs ``TEMBuildQuantized``. Both build scripts skip the sections they do not apply to and end with a ``Leveled`` filter that TEMAlign reads.
 
+``-Sections <list>`` after the volume (``TEMBuild /path/to/volume -Sections 696``, or ``1,3,5-7``) builds only those sections: the scripts pass it to every step below. ``CreateVikingXML`` and ``MosaicReport`` accept it and still cover the whole volume. The ``.cmd`` scripts take it as their second and third arguments; quote a list with commas there (``-Sections "1,3,5-7"``). ``TEMAlign`` has no ``-Sections``: its pair and volume steps always cover the whole volume.
+
 ``TEMBuildQuantized`` builds sections whose tiles are in ``Quantized``. The mosaic is built and assembled on the codes, and the contrast is applied to the assembled images only, so ``Leveled`` holds images and no tiles in these sections:
 
 * ``Prune -InputFilter Quantized -Downsample 4 -Channels TEM -DefaultThreshold 400``. Crushed prune scores are in noise steps. On seven RC3 sections, blank, resin and fold tiles scored 130-510 and full tissue at least 686; 400 keeps the low-contrast tissue of RC3 1005 (median 579). Sections whose tissue is low-contrast throughout (RC3 516) have no gap between blank and tissue tiles, so no threshold separates them.
@@ -58,7 +60,7 @@ There is no Histogram or AdjustContrast stage: the import stores the code histog
 * ``MosaicReport -PruneFilter Raw8 -ContrastFilter Raw8 -AssembleFilter Leveled -AssembleDownsample 16 -Output MosaicReport`` — QA report for the mosaic.
 * ``CreateVikingXML -OutputFile Mosaic`` — a mosaic manifest. This is not a slice-to-volume group yet.
 
-``TEMBuild-import`` runs ``TEMImport`` and then ``TEMBuild``; options after its two folders go to ``TEMBuild``.
+``TEMBuild-import`` runs ``TEMImport`` and then ``TEMBuild``; options after its two folders go to ``TEMBuild``, and ``-Sections`` goes to the import as well.
 
 .. _translate-report-and-manual-offsets:
 
