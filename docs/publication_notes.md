@@ -62,6 +62,29 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
 
 ## Algorithmic decisions
 
+- **2026-12-08 Tile gains: one overlap alone may not set a large gain step, and a step at one place is not a gain.**
+  Why: RC3 1217 (gain-first import, nornir 1.7.45) gave tiles 388-389, 408-409 and 424-426 gains of 0.33 and, through
+  the capture-order ties, 410 and 416-423 0.45-0.64; divided by those, their film and tissue clipped to code 255. Film
+  around a hole read about 25k counts in those tiles and 47k in the tiles captured next to them at the same place
+  (0.52-0.55x on every overlap of the region), while tiles 410 and 424 matched their tissue neighbours to 3-7% on their
+  other strips, so the ratio was content that changed between exposures, not a gain. The block hung on one accepted
+  overlap (426-427 at 3.3x: a specimen edge against film), which a least-squares solve fits with residual 0 whatever
+  its ratio. Chosen: an accepted overlap with a gain step above $\ln 1.65$ that is a bridge of the accepted-overlap
+  graph is cut, and what it held is placed like any detached set; a detached set scattered over the capture order
+  (here three separate runs of two tiles) takes a large step from its overlaps only when clearly dim (gain < 0.3),
+  since a gain belongs to the exposures, which run in capture order, and content to a place. A resumed pass or a dying
+  beam (one stretch of the capture) and a tile whose four sides agree keep their steps. Result on 1217: those tiles
+  1.03-1.08, every other tile scaled by the same 0.99982 (the median anchor), residual MAD unchanged (0.0012); RC3 516 and RC2 224 unchanged; RC2 850
+  tiles 1295/1324 from 1.6 to 1.26 (they had hung on one overlap between near-black strips, 292 vs 177 counts).
+  Rejected: (1) calling a strip featureless when its spread is at the noise level: on 1220 edge strips of RPC2 raw
+  tiles (decimated by 8, as the import measures), empty resin scored 1.08-1.09 (pixel spread over noise) and 1.50-1.70
+  (4x4 block means) while low-contrast tissue (cell bodies) scored from 1.10 and 1.53, so no threshold separates them;
+  (2) leaving every large-ratio overlap out of the solve: moderate content-change overlaps (0.25-0.3) then set tiles
+  398-430 to 0.71-1.87; (3) holding single tiles that read about 0.53x on all four sides (1217 tile 248, RC3 516 tiles
+  151, 219, 255; they stay at 0.52-0.60 and did not clip): from medians alone they are indistinguishable from one dim
+  exposure, which must be corrected. Where: `nornir_imageregistration/tile_gains.py` (`_cut_unconfirmed_steps`,
+  `_place_detached_blocks`); test fixture `tests/fixtures/rc3_1217_overlaps.npz`.
+
 - **2026-11-21 Mosaic translate keeps a tile pair only if its masked NCC is at least half the section median.**
   Stage 5 of masked registration: translate measures each overlap by band-pass + masked NCC (Padfield 2012) instead
   of noise-filled phase correlation. The phase weight could not separate seam pairs with no match anywhere in their
