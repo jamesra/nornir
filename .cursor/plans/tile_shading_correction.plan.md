@@ -1,6 +1,7 @@
 # Within-tile shading correction (camera / beam pattern) for TEM and LM
 
-Status: design agreed with James 2026-12-08 (chat with Nornir: General); open items at the end. Not built.
+Status: design agreed with James 2026-12-08 (chat with Nornir: General); method settled 2026-12-09 (q001335). Open
+items at the end. Not built.
 Revision 2: the correction is metadata kept by TileGains and baked into exported tilesets, not a new filter
 (James: "roll this into tile-gains ... so we don't have to juggle filter names"; "export tilesets with the per-tile
 shade correction baked in").
@@ -19,10 +20,21 @@ Grid mosaics; I/O costs most, then computation.
 
 ### 1. Shade images, built while TileGains reads the tiles
 
-- While TileGains has a section's tiles in memory (it already reads them to solve gains), keep the per-pixel **max**
-  and **min** over the tiles, as today's ShadeCorrect computes (James: the max shows the brightest a pixel can be, which
-  exposes sensor gain issues; the best shading reference is a blank, textureless tile, the brightest one). No mean
-  image (James: don't collect one unless it already exists; it doesn't).
+- **Method (James, q001335, 2026-12-09: "clipped-deg2"):** while TileGains has a section's tiles in memory (it
+  already reads them to solve gains), keep the per-pixel sum and sum of squares, then a **clipped mean**: a tile pixel
+  counts only within mean ± 2.5σ at that pixel, and not if its code is 0 or the top code (no data). Fit a **degree-2
+  2D polynomial surface** (all x^i y^j, i+j ≤ 2, x and y normalized to [-1, 1]) to the clipped mean on a 64×64 block
+  grid. The surface, normalized to 1 at its mean, is the shade field.
+  - Why (RC3 measurements, q001287, q001334, q001335): per-pixel max and min are set by single tiles' debris, knife
+    lines and holes (1103's min shard is one fragment in tile 806), whatever the filter. The mean separates artifact
+    sections (vertical ramp, degree-2 range 3.8-5.6 q) from clean ones (0.6-1.0 q). Clipping rejects 0.6-1.1% of pixels
+    and changes the fit by under 0.001 (insurance against heavy debris). Degree 3 adds nothing; the four CCD quadrants
+    are balanced (offsets ≤ 0.08 q); left/right are within 1%.
+  - Clipping needs two looks at each tile (pass 1 sum/sumsq, pass 2 clipped sum). Do both while the tiles are in
+    memory if TileGains holds them all; otherwise keep pass 2 on the downsample-4 copies TileGains already makes. No
+    extra NAS reads.
+  - Not covered by a degree-2 surface: stripes repeated in every tile (RC3: 1062, 1160 ... below). Those need a
+    per-pixel field; out of scope until James asks.
 - Crushed tiles in **counts** with the tile's gain applied (int32 or wider; the crush is non-linear, codes would skew
   it). LM floating-point tiles as they are; the original LM pipelines (ShadeCorrect brightfield/darkfield) must keep
   working.
@@ -35,9 +47,10 @@ Grid mosaics; I/O costs most, then computation.
 
 ### 2. Check and flag (cheap: from the saved image)
 
-- Compare the four corners **and the edge midpoints with the centre** of the blurred max image (min for darkfield).
-  Four-corner equality alone misses symmetric vignetting.
-- Tolerance in crush quanta (one or two steps; the step scales with noise). LM: see open items.
+- The check is the fitted surface's range (max − min over the tile) in crush quanta: correct above about **2 q**
+  (clean sections measured 0.6-1.0 q, artifact sections 3.8-5.6 q). Also log the corners and edge midpoints against the
+  centre, so a symmetric vignette shows in the log.
+- LM: see open items.
 - Skip below a minimum tile count (about 50): with a handful of tiles the max image is tissue, not shading.
 - Log and record the result on every section, to flag potential problems to the user. A production check on code we
   trust, not a verify pass.
@@ -89,7 +102,7 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
    to the review site. The thresholds come from that comparison.
    - Measured (RC3, 2026-12-08): max/min images are dominated by single-tile debris, holes and folds; the per-pixel
      mean separates the groups (artifact sections: vertical ramp about -3% to +3%; clean sections flat within 1%).
-     Method question to James: q001287.
+     Method question to James: q001287; settled in q001335 (clipped mean + degree-2 surface, threshold about 2 q).
    - Camera shading still visible at ds32 after the 1.7.47 gain reimport (RC3, 2026-12-09): 1160, 1156, 1181, 1069,
      1068, 1053, 1051, 1062 (strongest: vertical stripes in every tile), 1063 (faint). 1114 is even. Bright round beam
      spots in 1069, 1068 and 1053 are specimen features, not tiling.
