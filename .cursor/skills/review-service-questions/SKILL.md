@@ -151,6 +151,11 @@ without images.
   (and per tile you doubt) first. Ask to approve or install the whole repair only after those are answered.
 - Every question belongs to a **project** whose `goal` says what answering achieves, and needs a `description`. Set
   `owner` (your session name) and `dispatcher_item` when the Dispatcher tracks it.
+- **Context for programming and infrastructure questions** (James, 2026-12-09: "I'm not always sure where components
+  are being used or what they are responsible for ... Bump up the level of context a bit, but don't add a ton. I am
+  familiar with all major and most minor components."): a question about a lesser-known component (mosquitto, the
+  dashboard's websocket, py-spy, cuFFT, Data API Builder) opens with `## Context`, 1-2 lines on what it is, what it
+  does here, where it runs and what uses it. No more. Mosaic and tile questions don't need it.
 - **Descriptions are Markdown** (James, 2026-12-07, q001104): lists as `- ` or `1. ` lines, blank lines between
   paragraphs, `## Heading` for long text; prompts and option labels stay one inline line. Rule and example:
   agent-hub README "Text format" (333b995).
