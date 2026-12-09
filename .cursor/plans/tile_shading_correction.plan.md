@@ -87,3 +87,9 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
    max/min images and corner/edge/centre numbers for RC3-v2 1148, 1149, 1151 (beam-brightening gain only, no camera
    artifact) against 1112, 1110, 1103, 1102 (camera artifact), measured by RC3 from the downsample-4 pyramid, posted
    to the review site. The thresholds come from that comparison.
+   - Measured (RC3, 2026-12-08): max/min images are dominated by single-tile debris, holes and folds; the per-pixel
+     mean separates the groups (artifact sections: vertical ramp about -3% to +3%; clean sections flat within 1%).
+     Method question to James: q001287.
+   - Camera shading still visible at ds32 after the 1.7.47 gain reimport (RC3, 2026-12-09): 1160, 1156, 1181, 1069,
+     1068, 1053, 1051, 1062 (strongest: vertical stripes in every tile), 1063 (faint). 1114 is even. Bright round beam
+     spots in 1069, 1068 and 1053 are specimen features, not tiling.
