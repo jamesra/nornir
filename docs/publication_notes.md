@@ -276,6 +276,16 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   sections away, and the trainer's adjacent-polygon prompt realised 0.7% of its 15% share.
 - **Exporter writes true circle radii** (nornir `3b6fe2f` removed `-CircleDiameterScale`): the scale is a training
   choice and can change without a re-export.
+- **2026-12-08 Imported filters record the release that wrote their tiles (`ImportVersion`, `ImportRevision`).** James
+  asked for it so a volume says which import code produced each section's tiles. Stamped only when the import writes
+  tiles into the filter: a re-run that writes nothing leaves the metadata untouched, and old sections are not stamped
+  with a release that did not make their pixels (for the same reason `AdoptVikingVolume`, which only moves Viking-era
+  tiles, records nothing). The release comes first from a source checkout the code runs from (`VERSION` plus the
+  full git SHA, `-dirty` with uncommitted changes in the build packages), then from the image's
+  `/etc/nornir-image-info`: the dev container carries an image info file but runs editable installs of the mounted
+  checkout. Neither attribute feeds a checksum, so nothing downstream rebuilds. Where:
+  `nornir-shared/nornir_shared/release.py`, `nornir-buildmanager/nornir_buildmanager/importers/shared.py`
+  (`StampImportVersion`).
 
 ## Discussion points
 

@@ -28,6 +28,7 @@ Tiles deeper than 8 bits are **noise-crushed** by default (``ImportIDoc`` and ``
 * Changing ``-CrushK`` or turning crushing off rebuilds the affected filter and everything built from it.
 * Prune scores of crushed tiles are in noise steps (the stored codes, unscaled), so a featureless tile scores about the same in every section and volume. They are not on the 8-bit scale of legacy tiles: crushed sections use their own ``-DefaultThreshold`` (400).
 * Train and run segmentation models on the same representation: a model trained on crushed tiles should see crushed tiles at inference.
+* Every importer (``ImportIDoc``, ``ImportMRC``, DM4, PMG and single-image imports) records on the filter it writes which nornir release wrote its tiles: ``ImportVersion`` (the release, e.g. ``1.7.47``) and ``ImportRevision`` (the full git revision of the umbrella repository, ending in ``-dirty`` when run from a checkout with uncommitted changes in the build packages; ``unknown`` when it cannot be read). Published images read them from ``/etc/nornir-image-info``. A re-import that writes no tiles leaves them as they are, so sections imported before this was added (after 1.7.47) have neither until their tiles are written again. ``AdoptVikingVolume`` writes no tiles and records neither.
 
 TEMBuild
 --------
