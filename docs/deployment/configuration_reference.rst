@@ -275,8 +275,8 @@ Template ``example.nornir-build.run.env``. Read by ``start-nornir-build.ps1``.
    * - ``NORNIR_MQTT_HOST``
      - auto
      -
-     - Broker host seen from the container. Unset: join ``NORNIR_MQTT_NETWORK`` and use
-       ``mosquitto`` when that network exists, else ``host.docker.internal``.
+     - Broker host seen from the container. Unset: ``mosquitto``, the dashboard stack's broker, reached on
+       ``NORNIR_MQTT_NETWORK``. Set it (e.g. ``host.docker.internal``) only for a broker outside that stack.
    * - ``NORNIR_MQTT_PORT``
      - ``1883``
      -
@@ -284,7 +284,9 @@ Template ``example.nornir-build.run.env``. Read by ``start-nornir-build.ps1``.
    * - ``NORNIR_MQTT_NETWORK``
      - ``nornir-dashboard_default``
      -
-     - Docker network the build container joins to reach Mosquitto by name.
+     - Docker network the build container joins to reach Mosquitto by name (when this is set or
+       ``NORNIR_MQTT_HOST`` is ``mosquitto``). The launcher creates it when missing, so the build and the
+       dashboard can start in either order. A ``--network`` in ``NORNIR_DOCKER_EXTRA_ARGS`` replaces the join.
    * - ``NORNIR_DEBUGPY``
      -
      -
