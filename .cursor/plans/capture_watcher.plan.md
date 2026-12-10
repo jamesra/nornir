@@ -101,7 +101,9 @@ nornir-build.
 ### Identity (watcher → Identity, client credentials)
 
 Agreed with Viking Server 2026-12-10. Token: client credentials at `https://identity.codepharm.net:5001/connect/token`,
-client `capture-watcher`, scope `identity.volumes.create`. The WebApi base URL comes with the deploy.
+client `capture-watcher`, scopes `identity.volumes.create` (volume POST and both GETs) and
+`identity.organizations.create` (unit POST). The WebApi base URL comes with the deploy. Both POSTs take a required
+`"approvedBySlackUserId"` (the authorized person's answer), which Identity logs with every create.
 
 - `GET {base}/api/organizationalUnits` → `[{"organizationalUnitId", "name", "allowed", "volumes": [{"volumeId",
   "name", "vikingXmlUrl"}]}]`; `volumes` is filled only for allowed units; `vikingXmlUrl` is the highest-priority
@@ -112,19 +114,22 @@ client `capture-watcher`, scope `identity.volumes.create`. The WebApi base URL c
   could not be fetched or parsed (publish first, then retry).
 - `GET {base}/api/volumes?vikingXmlUrl=…` → the same body, or 404.
 - Allowed units are an Identity-side config list (all current lab units except the test lab).
-- New lab (proposed, being agreed with Viking Server): `POST {base}/api/organizationalUnits` `{"name", "ownerEmail"}`
-  → 201 created / 200 exists (idempotent on name); the unit is added to the allowed list and the owner becomes its
-  admin; 422 `unknown_owner` → ask again in Slack. Called only after an authorized person's `--new-lab ... --owner-email`
-  answer. Volumes created under it are readable by the owner. A unit created by hand also works: the watcher waits in
-  `needs_org` until the unit shows up as allowed.
+- New lab: `POST {base}/api/organizationalUnits` `{"name", "ownerEmail", "approvedBySlackUserId"}` → 201
+  `{"organizationalUnitId", "created": true, "owner": "granted" | "invited"}` / 200 `"created": false` (idempotent on
+  the exact name); 409 on a collision that can't be idempotent. The unit is allowed for the bot automatically; the
+  owner becomes its admin, or is invited by email through Identity's existing onboarding flow if they have no account
+  (default, pending James; if he says refuse, 422 `unknown_owner` → ask again in Slack). Called only after an
+  authorized person's `--new-lab ... --owner-email` answer. Volumes created under it are readable by the owner. A unit
+  created by hand also works: the watcher waits in `needs_org` until the unit shows up as allowed.
 - The owner's email is kept only in the state file on srv, never in the repo, logs or Slack posts beyond the thread.
 - A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
 - The client secret lives only in srv `Run/capture-watcher/secrets.env`; it is never written into messages or logs.
 
 ## Rules inside the watcher
 
-- Poll every 5 minutes, only the drop folders, at most 3 levels below a lab/person folder; a capture is a folder that
-  holds `<name>.idoc`.
+- The drop folder is the dropbox share's TEMXcopy folder (`/dropbox/TEMXcopy`, already mounted on srv; James
+  2026-12-10). Nothing else is watched. Poll every 5 minutes, at most 3 levels below a lab/person folder; a capture is
+  a folder that holds `<name>.idoc`.
 - Volume dir and URL: `/storage<N>/<Lab folder>/`, served as
   `https://storage<N>.connectomes.pitt.edu/<Lab folder>/Mosaic.VikingXML`. For an existing volume both come from its
   Identity endpoint. New volumes default to the storage host of the organization's existing volumes, else storage2; a
