@@ -124,7 +124,7 @@ client `capture-watcher`, scopes `identity.volumes.create` (volume POST and both
   created by hand also works: the watcher waits in `needs_org` until the unit shows up as allowed.
 - The owner's email is kept only in the state file on srv, never in the repo, logs or Slack posts beyond the thread.
 - A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
-- The client secret lives only in srv `Run/capture-watcher/secrets.env`; it is never written into messages or logs.
+- The client secret lives only in srv `Run/capture-watcher/secrets/secrets.env` (key `VIKING_CAPTURE_WATCHER_CLIENT_SECRET`); it is never written into messages or logs.
 
 ## Rules inside the watcher
 
