@@ -71,9 +71,10 @@ added automatically, from Identity's organization list (organization names with 
 
 `{"type": "arrived" | "needs_org" | "needs_volume" | "queued" | "done" | "failed", "capture": <id>, "summary": "...",
 "choices": [{"label", "value"}]}`. The runner forwards each file to the bot session (`notify_session.sh`) and moves it to
-`outbox/sent/`. Each `choices[].value` is the literal answer-option string (e.g. `--org 12`, `--volume <name>
---section 41`, `--new-volume <name>`); the bot sends `<capture id>|<value>` as the button value, so a click survives
-restarts, and passes the value to the CLI as split arguments (never through a shell). Free text (a new lab's name,
+`outbox/sent/`. Each `choices[].value` is the answer's options as a JSON argv array string (e.g.
+`["--org","12"]`, `["--volume","Marc Lab","--section","41"]`, `["--new-volume","Smith"]`), since names can hold
+spaces; the bot sends `<capture id>|<value>` as the button value, so a click survives restarts, and appends the decoded
+array to `answer <id> --by <user_id>` as argv (never through a shell). Free text (a new lab's name,
 the owner's email, a corrected lab) comes from typed thread replies. The bot keeps its own capture id → thread_ts map;
 the watcher does not store Slack threads.
 
