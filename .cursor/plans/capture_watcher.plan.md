@@ -114,7 +114,13 @@ client `capture-watcher`, scopes `identity.volumes.create` (volume POST and both
 (live 2026-12-10, Viking dev f663966de). Both POSTs take a required `"approvedBySlackUserId"` (the authorized
 person's answer), which Identity logs with every create; without it, 400.
 
-As built: an unknown owner email gives 422 `unknown_owner` and creates nothing (no invite yet; with James). POST
+Unknown owners (James 2026-12-10, q001361: "Invite the person"): Identity creates the unit and a 14-day invite and
+emails a one-use registration link to `ownerEmail` (the link never comes back to the caller or Slack); the person
+picks a user name and password and types their own names when registering, then becomes the unit's Administrator
+with Read on its volumes. So the bot collects only the lab name and owner email (prompting for whichever is missing).
+Responses: 201/200 `"owner": "invited"` (a repeat sends no second email while an invite is open; an expired one is
+re-sent); 502 `invite_email_failed` creates nothing (the watcher waits and retries the same POST); 422
+`invalid_owner_email` (the bot asks for another email). Identity Viking dev, live with the pyre-review deploy. POST
 /api/volumes also gives 409 when the volume name is taken. URL matching ignores case and includes mirrors. The unit
 list leaves out volumes whose VikingXML was never read. A repeated unit name gives 200 only for units the client
 manages. Bot-created units join the Identity group "Capture watcher units", which makes them allowed. POST
@@ -133,9 +139,8 @@ and a new unit's owner becomes its Administrator.
 - New lab: `POST {base}/api/organizationalUnits` `{"name", "ownerEmail", "approvedBySlackUserId"}` → 201
   `{"organizationalUnitId", "created": true, "owner": "granted" | "invited"}` / 200 `"created": false` (idempotent on
   the exact name); 409 on a collision that can't be idempotent. The unit is allowed for the bot automatically; the
-  owner becomes its admin, or is invited by email through Identity's existing onboarding flow if they have no account
-  (default, pending James; if he says refuse, 422 `unknown_owner` → ask again in Slack). Called only after an
-  authorized person's `--new-lab ... --owner-email` answer. Volumes created under it are readable by the owner. A unit
+  owner becomes its admin, or is invited by email if they have no account (above). Called only after a channel
+  member's `--new-lab ... --owner-email` answer. Volumes created under it are readable by the owner. A unit
   created by hand also works: the watcher waits in `needs_org` until the unit shows up as allowed.
 - The owner's email is kept only in the state file on srv, never in the repo, logs or Slack posts beyond the thread.
 - A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
