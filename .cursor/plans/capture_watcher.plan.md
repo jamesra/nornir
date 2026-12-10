@@ -88,7 +88,7 @@ It checks that `--by` is on the authorized list (`<state>/authorized.json`, Slac
 ### Job requests (watcher → runner): `<state>/jobs/<id>.json`
 
 `{"capture", "volume_dir", "staging_dir", "section", "command": [...]}`, where `command` is
-`TEMBuild-import.sh <volume_dir> <staging_dir> -Sections <N>`, run inside nornir-build. The runner takes the build
+`TEMBuild-import <volume_dir> <staging_dir> -Sections <N>` (the name on nornir-build's PATH), run inside nornir-build. The runner takes the build
 lock, runs it in tmux with `watch_job.sh` at reduced threads and nice, and writes `<state>/jobs/<id>.result.json`
 (`{"exit", "log", "started", "finished"}`). It never interrupts running jobs.
 
