@@ -303,6 +303,18 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   checkout. Neither attribute feeds a checksum, so nothing downstream rebuilds. Where:
   `nornir-shared/nornir_shared/release.py`, `nornir-buildmanager/nornir_buildmanager/importers/shared.py`
   (`StampImportVersion`).
+- **2026-12-10 A seam of poorly matching overlaps is flagged only on evidence of misplacement.** The translate
+  report's seam check (a line of unmatched overlaps inside one matched group) flagged every line of low-NCC overlaps.
+  In a 4-connected grid, adjacent tiles never share a direct neighbour, so on low-texture tissue the join between the
+  two halves of SerialEM's centre-outward capture (about 82 min apart, Dominic organoid capture) flagged in every
+  section. James: the standard capture pattern "should not be setting off alarms at all". Now each seam overlap's best
+  masked-NCC match is measured. A pair counts as misplaced when that match is clean (peak ratio ≥ 1.3; RC1 0004 pairs
+  near their match had 1.45-6.4, pairs matching nowhere 1.01-1.11) and lies more than 128 full-res px from the
+  placement (a relaxed layout sits a median 9-14 px from its peaks). The seam flags only with two or more misplaced
+  pairs. The case the check was built for (RC1_Crush 4 column misjoin, RC1 0004 2022 layout) still flags: two clean
+  matches 199 and 183 px off, pointing in opposite directions, so the rule asks for two independent far pairs rather
+  than one shared direction. Where: `nornir-imageregistration/nornir_imageregistration/translate_report.py`
+  (`_find_seams`, 8987964).
 
 ## Discussion points
 
