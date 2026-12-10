@@ -73,7 +73,10 @@ added automatically, from Identity's organization list (organization names with 
 ### Slack events (watcher → bot session): `<state>/outbox/<seq>-<id>.json`
 
 `{"type": "arrived" | "needs_org" | "needs_volume" | "queued" | "done" | "failed", "capture": <id>, "summary": "...",
-"choices": [{"label", "value"}]}`. The runner forwards each file to the bot session (`notify_session.sh`) and moves it to
+"choices": [{"label", "value"}], "suggested"?: "<volume name>"}`. A `needs_volume` with `suggested` (James 2026-12-10)
+asks "Does this go in volume <name>?": that volume is named like the capture's folder, its choice is listed first, and
+the bot asks Yes/No (Yes = that choice; No = all choices). It is asked even when it is the lab's only volume; a lab
+whose single volume doesn't match the folder still gets it with no question. The runner forwards each file to the bot session (`notify_session.sh`) and moves it to
 `outbox/sent/`. Each `choices[].value` is the answer's options as a JSON argv array string (e.g.
 `["--org","12"]`, `["--volume","Marc Lab","--section","41"]`, `["--new-volume","Smith"]`), since names can hold
 spaces; the bot sends `<capture id>|<value>` as the button value, so a click survives restarts, and appends the decoded
