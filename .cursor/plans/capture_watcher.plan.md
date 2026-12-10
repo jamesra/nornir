@@ -24,7 +24,7 @@ each capture and asks a person only when the lab or the target volume is unclear
    Identity write.
 5. **Labs** = a lab → Identity organization map. It starts with only exact matches to organization names and grows
    from Slack answers. A map hit runs with no hold. A miss asks in Slack which organization it is, or whether it is a
-   new lab (a new lab needs an authorized person's approval).
+   new lab (any member of the captures channel may answer, including approving a new lab).
 6. **Volumes per organization:** one volume → the capture goes there; none → create `/<Lab>` at the first capture;
    more than one → hold and ask in Slack every time (a button per volume, plus "new volume"; nothing remembered).
    For a serial volume the prompt may offer a section number other than the next free one (default: next free).
@@ -82,7 +82,8 @@ the watcher does not store Slack threads.
 
 `capture-watcher answer <id> --by <slack user_id> (--org <org_id> | --new-lab <name> --owner-email <email> [--storage N] |
 --volume <name> [--section N] | --new-volume <name> [--storage N] | --lab <corrected Investigator>)`.
-It checks that `--by` is on the authorized list (`<state>/authorized.json`, Slack user_ids; the bot also checks), writes
+Anyone in the captures channel (#builds) may answer (James 2026-12-10): the bot checks live channel membership, and
+the watcher only checks that `--by` is a Slack user id and records it. It writes
 `<state>/answers/<id>.json`, and the next poll applies it. `--org` and `--lab` also add a map entry.
 
 ### Job requests (watcher → runner): `<state>/jobs/<id>.json`
