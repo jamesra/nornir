@@ -70,6 +70,7 @@ All moves are placement-only on the Translated layout (James, 2026-11-20: no gri
 | Block misplaced (a confirmed placement breaks the tile's other strong seams) | move its breakdown fragment as a block; **never single-tile conflict moves** (515: 955 and 1170 kept breaking strong seams; fragment f010 931/955/975/989 moved +413,-152 took its 6 external seams from 0 to 0.53-0.94) | `breakdown.py split`, one `layout_merge_batch.py` question (at most 8 multi-tile pieces) | `seam_table.py` on the fragment's external seams |
 | Fragmented or misjoined (many fragments, loose tiles) | breakdown + adjacent-pair rounds | `breakdown.py`, `pair_rounds.py` -> `<OutputTransform>_ManualOffsets.csv` -> Translate | `pair_rounds.py status` "ready", then crosscheck |
 | Capture-column narrow-step gaps (RC1: stage step 2626-2695 px vs a ~3360 px pitch, every peak at the 5% minimum overlap, Grid packs the join 700-1200 px too tight) | ask 2-3 cross-join pairs plus 2-3 block ties on the review site first; cut only the gap edges and check connectivity: if the block stays connected, a rigid move would tear good joins | two-tile `image_overlap`; `block_split.py` (RC1's build2 script, not in this folder) | James's pairs: on RC1 all were correct as installed, no move |
+| Two-half capture join (one straight line of tiles where two separately shot halves meet; can look like a white stripe while gains and raw counts are flat; translate bends the join, so residuals to the best peaks ramp along it) | pin the join's clean crosscheck peaks (best ≥ 0.40, best − second ≥ 0.10, on the line of peaks) as ManualOffsets, then Translate; **stop there**: pinning interior peaks too made it worse, because the halves need a rotation or deformation translation-only can't express; let James choose old vs new (rigid rotation of one half is unbuilt method work) | `crosscheck_pairs.py` -> `<OutputTransform>_ManualOffsets.csv` -> Translate; `approve_images` question | join mean NCC (RC3-v2 1231: 0.09 -> 0.43) plus the distance counts below, judged against the old layout's counts, not against zero |
 | Tear with no shared tissue (loose pieces across a tear) | James's placement, or placement from the adjacent sections (147, 825) | `piece_overlap_batch.py` / `layout_merge_batch.py`; **adjacent-section placement tool not built yet** | James's answer; crosscheck |
 | Prune wrong (blank tiles in, live tiles out; translate piles tiles) | re-prune (step 2 below), or a `prune` question | `prune_check.py`, `rebuild_leveled_tiles.py` | Prune mosaic = "score >= cutoff"; `tile_overlap_stats.py` |
 | Holes from tiles correlation could not place | put them back where neighbours agree | `replace_tiles.py plus` / `solve`, `fill_gaps.py`, `islands.py` | crosscheck; no unconfirmed fill tiles |
@@ -80,6 +81,11 @@ All moves are placement-only on the Translated layout (James, 2026-11-20: no gri
 After every applied answer set, install or Translate rerun: `crosscheck_pairs.py` + `crosscheck_summary.py` on the new
 layout, and the interior hole area (uncovered ds16 px inside the tissue; 515 went from 123k to 276k, which then had to
 be checked as true gaps or not). No hole-area script here yet. Report both with the round.
+
+**Misplacement is a distance, not an NCC drop.** Count clean pairs (best ≥ 0.40, best − second ≥ 0.10) more than 64 px
+and more than 128 px (full res) from their best peak. Don't use "NCC at layout < best − 0.2": the ds4 peak is so
+narrow that a normally relaxed layout (median 14 px off its peaks) fails it on about 930 of 1,734 pairs (RC3-v2 1231,
+every layout including 2022). Accept a new layout when its counts are no worse than the old layout's.
 
 ### 4. Ranking methods
 
