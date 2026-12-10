@@ -325,6 +325,17 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   a header splice that copies IDAT byte for byte and restores the file time: 7.5 ms per 4096² tile against 326 ms to
   re-encode. Where: `nornir-imageregistration/nornir_imageregistration/tile_shading.py` (`SHADE_PNG_TEXT_KEY` spec,
   6b5f8fa), `nornir-buildmanager/nornir_buildmanager/operations/tilegains.py` (`StampShadeChunks`, cd13fce).
+- **2026-12-10 Translate keeps a pair below the NCC cut when its peak is clean (peak ratio ≥ 1.5).** The cut
+  (0.5 × the section's median masked NCC) measures how much texture two tiles share, not whether their best shift is
+  unique. On the Dominic organoid capture (noisy, low texture) true row-to-row matches scored 0.09-0.19 against a cut
+  of about 0.11, were dropped, and SerialEM's 150-300 px stage backlash stayed in the layout (verified by eye on
+  2616562 136-159). Calibration of translate's own peak ratio: pairs that fail the cut and match nowhere 1.01-1.37
+  (RC1 0004, 14 pairs) and 1.22-1.31 (RPC3 0400); kept pairs that agree with the layout, 5th percentile 1.91 (RC1 0004)
+  and 1.64 (RPC3 0400); unrelated synthetic tiles 1.00-1.12. RC1 0004 and RPC3 0400 translate byte-identically before
+  and after. Open: at very low texture (median NCC about 0.1) the existing cut already admits flat-peak false matches
+  (ratio about 1.05); rejecting those would change the long-stable path and is left separate. Where:
+  `nornir-imageregistration/nornir_imageregistration/arrange_mosaic.py` (`_FindTileOffsets`,
+  `MATCH_CLEAN_PEAK_RATIO`, 38f411f).
 
 ## Discussion points
 
