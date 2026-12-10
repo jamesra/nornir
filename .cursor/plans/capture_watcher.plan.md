@@ -103,8 +103,16 @@ nornir-build.
 
 Agreed with Viking Server 2026-12-10. Token: client credentials at `https://identity.codepharm.net:5001/connect/token`,
 client `capture-watcher`, scopes `identity.volumes.create` (volume POST and both GETs) and
-`identity.organizations.create` (unit POST). The WebApi base URL comes with the deploy. Both POSTs take a required
-`"approvedBySlackUserId"` (the authorized person's answer), which Identity logs with every create.
+`identity.organizations.create` (unit POST); reference tokens, 1 h. WebApi base `https://identity.codepharm.net:6001/`
+(live 2026-12-10, Viking dev f663966de). Both POSTs take a required `"approvedBySlackUserId"` (the authorized
+person's answer), which Identity logs with every create; without it, 400.
+
+As built: an unknown owner email gives 422 `unknown_owner` and creates nothing (no invite yet; with James). POST
+/api/volumes also gives 409 when the volume name is taken. URL matching ignores case and includes mirrors. The unit
+list leaves out volumes whose VikingXML was never read. A repeated unit name gives 200 only for units the client
+manages. Bot-created units join the Identity group "Capture watcher units", which makes them allowed. POST
+/api/volumes grants Access on the volume and Read on its annotation server to every direct Administrator of the unit,
+and a new unit's owner becomes its Administrator.
 
 - `GET {base}/api/organizationalUnits` → `[{"organizationalUnitId", "name", "allowed", "volumes": [{"volumeId",
   "name", "vikingXmlUrl"}]}]`; `volumes` is filled only for allowed units; `vikingXmlUrl` is the highest-priority
