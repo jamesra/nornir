@@ -38,6 +38,7 @@ Moving between system memory (numpy) and GPU memory (cupy) is very expensive and
 - With a CuPyX equivalent (ndimage, fft, spatial.distance, etc.), resolve from the array: `sp = cupyx.scipy.get_array_module(array)`, then e.g. `sp.ndimage.rotate`, `sp.fft.fftshift`.
 - Use CPU SciPy only when there is **no** suitable CuPyX API, required spatial support is missing in the active CuPy environment, or the algorithm is inherently host-based (Qhull / `scipy.spatial.Delaunay`, `scipy.spatial.transform.Rotation`). Pass those calls **NumPy arrays** (e.g. `np.asarray(x.get())`), never CuPy.
 - Do not default to `cp.asarray(scipy.some_func(...))`: it avoids type errors but forces host work and sync. Prefer `cupyx.scipy`, or a small dispatcher (e.g. cdist) that chooses GPU vs CPU explicitly.
+- A GPU component must return the same dtype as its NumPy/SciPy twin, never the query's dtype: integer pixel queries need float output, and a NaN cast to int becomes a finite INT_MIN that passes invalid-index checks. `GridTransform_GPUComponent.InverseTransform` did this from 2026-06-22 to 12-09 (imageregistration 1e1c020): every CuPy Grid assembly was shifted up to 1.4 px, with stray edge pixels. Cover every GPU transform with an int32-query parity test against its host twin (`1e8101e`).
 
 ### Docstrings and thunks
 
