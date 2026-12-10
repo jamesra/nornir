@@ -159,6 +159,13 @@ without images.
 - **Descriptions are Markdown** (James, 2026-12-07, q001104): lists as `- ` or `1. ` lines, blank lines between
   paragraphs, `## Heading` for long text; prompts and option labels stay one inline line. Rule and example:
   agent-hub README "Text format" (333b995).
+- **Show what you ask about** (James, 2026-12-10, q001346: "I asked for examples. The images need to be posted to this
+  question."): a question about results James has seen as images (a threshold, a method choice) carries those images
+  itself, in `images`, with `payload.images` labels for `choose_one`. Links in the text are not enough.
+- **Each image under 64 MB**, or the server refuses it and the page shows "This question's view failed" (q001343:
+  117 MB level-8 PNGs). Before submitting, check the sizes; reduce both frames of a pair alike (`Image.reduce(2)`,
+  8-bit kept) and update `ds` and the level in the text. After submitting, check
+  `GET /api/questions/<id>/images/<key>` returns 200 for every key.
 
 ## Procedure
 
