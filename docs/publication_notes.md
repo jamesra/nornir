@@ -315,6 +315,16 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   matches 199 and 183 px off, pointing in opposite directions, so the rule asks for two independent far pairs rather
   than one shared direction. Where: `nornir-imageregistration/nornir_imageregistration/translate_report.py`
   (`_find_seams`, 8987964).
+- **2026-12-10 Each quantized tile carries its section's shade field (`nornir_shade` PNG chunk).** The field stays out
+  of the pixels: rewriting level 1 corrected would round every code a second time. Corrections are applied on read
+  (Assemble, AssembleTiles). James (q001406, q001411): a client must otherwise do more than divide, so "put the
+  polynomial in the quantized image meta-data of each tile image. At least that way it travels with the image. Old
+  viewers ignore it, and sophisticated viewers can do the extra math." The chunk holds the six mean-1 coefficients in
+  image-normalized coordinates (one set serves every pyramid level), the flag and a checksum. A reader evaluates
+  1/f once per section and tile size, then one multiply-add per pixel (James's cost concern). Existing tiles get it by
+  a header splice that copies IDAT byte for byte and restores the file time: 7.5 ms per 4096² tile against 326 ms to
+  re-encode. Where: `nornir-imageregistration/nornir_imageregistration/tile_shading.py` (`SHADE_PNG_TEXT_KEY` spec,
+  6b5f8fa), `nornir-buildmanager/nornir_buildmanager/operations/tilegains.py` (`StampShadeChunks`, cd13fce).
 
 ## Discussion points
 
