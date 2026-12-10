@@ -93,8 +93,20 @@ nornir-build.
 
 ### Identity (watcher → Identity, client credentials)
 
-- `GET` organizations with their volumes: `[{"id", "name", "volumes": [{"name", "endpoint"}]}]`.
-- `POST` create volume: `{"org_id", "name", "endpoint"}`, idempotent on `endpoint`; runs the catalog sync.
+Agreed with Viking Server 2026-12-10. Token: client credentials at `https://identity.codepharm.net:5001/connect/token`,
+client `capture-watcher`, scope `identity.volumes.create`. The WebApi base URL comes with the deploy.
+
+- `GET {base}/api/organizationalUnits` → `[{"organizationalUnitId", "name", "allowed", "volumes": [{"volumeId",
+  "name", "vikingXmlUrl"}]}]`; `volumes` is filled only for allowed units; `vikingXmlUrl` is the highest-priority
+  enabled mirror.
+- `POST {base}/api/volumes` `{"organizationalUnitId", "name", "description", "vikingXmlUrl"}` → 201
+  `{"volumeId", "annotationContextId", "created": true}`; 200 `"created": false` if that URL already exists under that
+  unit (idempotent, safe to retry); 409 URL registered under another unit; 403 unit not allowed; 422 the VikingXML
+  could not be fetched or parsed (publish first, then retry).
+- `GET {base}/api/volumes?vikingXmlUrl=…` → the same body, or 404.
+- Allowed units are an Identity-side config list (all current lab units except the test lab). A new lab approved in
+  Slack is added there by hand on the Identity side; the watcher holds the capture (`needs_org`) until its unit shows
+  up as allowed.
 - A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
 - The client secret lives only in srv `Run/capture-watcher/secrets.env`; it is never written into messages or logs.
 
