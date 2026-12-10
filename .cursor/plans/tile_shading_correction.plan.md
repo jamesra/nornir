@@ -53,6 +53,15 @@ Grid mosaics; I/O costs most, then computation.
   filters; `importers/shared.SolveImportTileGains` (raw counts, stride 8) for gain-first filters (RC3-v2), whose fitted
   field is cached in the gains JSON so a restart reads no tile.
 - Cost: TileGains on RPC3 0601 (131 tiles) about +9% at level 1 (10.4-11.1 s → 11.4-12.0 s).
+- **Checked on real data (RC3, 2026-12-09)**, level-004 RC3-v2 tiles, read-only: 1102, 1103, 1112, 1148, 1149 match
+  round 3 within 0.0004 on the ratios and 0.02 q on the range; flags on for the three artifact sections, off for the
+  two clean ones; 4-10 s a section at level 4. Also flagged: 1062 (10.5 q, a left-to-right ramp of about 4%: its
+  stripes averaged into an x-gradient) and 1160 (5.2 q, about 2.4% darker to the bottom right), both seen by eye at
+  ds32.
+- **Threshold stays in quanta.** The quantum varies about 5x between sections (level 4: 82 counts on 1062, 101 on
+  1160, 373-610 on the five above), so 2 q is not a fixed percentage. Kept as is: Viking shows the codes, so quanta
+  measure what is visible, and in percent the same seven sections separate the same way (clean ≤ 1%, flagged
+  ≥ 2.4%). Revisit only if a section's flag disagrees with what is seen.
 
 ### 2. Check and flag (cheap: from the saved image)
 
