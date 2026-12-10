@@ -62,6 +62,19 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
 
 ## Algorithmic decisions
 
+- **2026-12-09 Within-tile shading: clipped per-pixel mean, degree-2 surface, flag above about 2 quanta.** A pattern
+  repeated inside every tile (beam-centering gradient, vignetting) is not removed by per-tile gains. Per-pixel max and
+  min across a section's tiles were set by single tiles' debris, knife lines and holes (RC3-v2 1103's min shard is one
+  fragment in one tile), so the estimate is the per-pixel mean over all tiles with the tile's gain divided out, keeping
+  a pixel only within mean ± 2.5σ at that position and not at code 0 or the top code. Clipping rejected 0.6-1.1% of
+  pixels and changed the fit by under 0.001, kept as insurance against heavy debris. The mean is fitted on a 64×64
+  block grid with all terms x^i y^j, i+j ≤ 2 (x, y in [-1, 1]) and normalised to mean 1. Measured on RC3-v2 level 4:
+  artifact sections 1102, 1103, 1112 had a top-to-bottom ramp of 3.8-5.6 quanta; clean sections 1148, 1149 0.6-1.0;
+  degree 3 lowered the RMS residual by at most 0.01 q; the four CCD quadrants were balanced (offsets ≤ 0.08 q). Rejected:
+  per-pixel max/min (debris-dominated), degree 1 (misses the curvature), degree 3 (no gain). Not covered: stripes
+  repeated in every tile (RC3 1062), which need a per-pixel field. Stored as six coefficients per filter. Where:
+  `nornir_imageregistration/tile_shading.py`, buildmanager TileGains and `importers/shared.SolveImportTileGains`;
+  James, review question q001335.
 - **2026-12-08 Tile gains: one overlap alone may not set a large gain step, and a step at one place is not a gain.**
   Why: RC3 1217 (gain-first import, nornir 1.7.45) gave tiles 388-389, 408-409 and 424-426 gains of 0.33 and, through
   the capture-order ties, 410 and 416-423 0.45-0.64; divided by those, their film and tissue clipped to code 255. Film

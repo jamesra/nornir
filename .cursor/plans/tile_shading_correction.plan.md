@@ -1,7 +1,8 @@
 # Within-tile shading correction (camera / beam pattern) for TEM and LM
 
 Status: design agreed with James 2026-12-08 (chat with Nornir: General); method settled 2026-12-09 (q001335). Open
-items at the end. Not built.
+items at the end. Phase 1 (measure, check, record; sections 1-2) built 2026-12-09: imageregistration ac0d05c,
+buildmanager c77a00d. Phase 2 (section 3, apply in readers, bake into tilesets) not built.
 Revision 2: the correction is metadata kept by TileGains and baked into exported tilesets, not a new filter
 (James: "roll this into tile-gains ... so we don't have to juggle filter names"; "export tilesets with the per-tile
 shade correction baked in").
@@ -39,11 +40,19 @@ Grid mosaics; I/O costs most, then computation.
   it). LM floating-point tiles as they are; the original LM pipelines (ShadeCorrect brightfield/darkfield) must keep
   working.
 - Kept at downsample 4 (shading is low-frequency) and blurred when evaluated.
-- Saved under the filter where ShadeCorrect already keeps its `ShadeCorrection` image node (`Correction.png`), with
-  the tile count and the check result as filter attributes; TileGainsChecksum-style bookkeeping makes it rebuild when
-  the tiles change.
-- To verify first: that TileGains reads whole tiles (not only overlap strips) at the level it runs on; if only strips,
-  the max image needs the import-time read instead.
+- **Built (phase 1):** stored as the six degree-2 coefficients in filter attributes (`TileShading`,
+  `TileShadingTiles`, `TileShadingRangeQ`, `TileShadingFlagged`, `TileShadingSource`, `TileShadingChecksum`), not as
+  `Correction.png`: six numbers give the field at any tile size and level with no extra file read, and ShadeCorrect
+  treats an existing `Correction.png` as its own correction image (writing one would break the LM pipelines).
+  A rerun within 1e-4 of the recorded field changes nothing; uncrushed filters are only logged.
+- Shared code: `nornir_imageregistration/tile_shading.py`. Each tile is reduced in flight to 256 px on its long side
+  (no-data excluded, valid count per block; about 0.4 MB a tile, reduced further past 1 GB a section). After the gain
+  solve: gains divided out, per-pixel mean and σ, clip ±2.5σ, degree-2 fit on 64×64, normalised to mean 1. Matches
+  RC3's per-pixel clip at downsample 4 within 0.0001.
+- Two sources: TileGains (reads each whole tile once at its run level, level 1 at import, 4 standalone) for normal
+  filters; `importers/shared.SolveImportTileGains` (raw counts, stride 8) for gain-first filters (RC3-v2), whose fitted
+  field is cached in the gains JSON so a restart reads no tile.
+- Cost: TileGains on RPC3 0601 (131 tiles) about +9% at level 1 (10.4-11.1 s → 11.4-12.0 s).
 
 ### 2. Check and flag (cheap: from the saved image)
 
@@ -88,6 +97,15 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 3. Re-run the normal pipelines (TEMBuild, then TEMAlign); assemblies and tilesets rebuild because the correction
    changed their input. Annotated sections: the Grid stays locked (rule 3 of build-agent-rules).
 4. Report which sections were corrected; no backups beyond the standard pre-build metadata backup.
+
+## Open after phase 1
+
+- Gain-first sections imported before c77a00d (RC3-v2 included) have gains caches without the field, and a cache
+  without it is not re-solved (that would reread every tile on each restart). They get a field when their gains are
+  solved again, or from a shading-only pass (new NAS reads: a review-site question first).
+- On the import path no-data is camera-saturated pixels and counts ≤ 0; the crush's code 0 is not known until after
+  the gain solve.
+- `docs/publication_notes.md` entry for the method.
 
 ## Open items (James)
 
