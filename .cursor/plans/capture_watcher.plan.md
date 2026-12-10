@@ -1,0 +1,127 @@
+# Capture watcher: new microscope captures into Viking volumes
+
+Status: decided by James 2026-12-10 (via Dispatcher), build started. Coordinator: Nornir: General.
+
+## Goal
+
+When a new TEM capture lands in a microscope drop folder, add it as a section to its lab's volume (or create the
+lab's volume), build its mosaic, and register a new volume's URL with the Identity server. A Slack bot announces
+each capture and asks a person only when the lab or the target volume is unclear.
+
+## James's decisions
+
+1. **Complete** = the `.idoc` exists and every tile it lists exists. A tile still being copied can exist at a partial
+   size, so each tile's size must be unchanged across two polls.
+2. **Metadata** = the operator's file beside the `.idoc`: `<capture>.json` (same fields as `<capture>.txt`; fall
+   back to the `.txt`, "Key: value" lines). Fields used: `Investigator` (lab). All the others (Block, Experiment,
+   Grid, Notes, ...) are only copied into the section, where Viking shows them.
+3. **Slack** = a new Slack app and bot, wired like the Viking Server / Viking Client bots: a Claude session with the
+   claude-code-slack-channel server, Socket Mode. James creates the app and types the tokens.
+4. **Identity** = a service client with a scope limited to named labs, a create-volume endpoint, deployed (approved,
+   including the ~30 s restart).
+5. **Labs** = a lab → Identity organization map. It starts with only exact matches to organization names and grows
+   from Slack answers. A map hit runs with no hold. A miss asks in Slack which organization it is, or whether it is a
+   new lab (a new lab needs an authorized person's approval).
+6. **Volumes per organization:** one volume → the capture goes there; none → create `/<Lab>` at the first capture;
+   more than one → hold and ask in Slack every time (a button per volume, plus "new volume"; nothing remembered).
+   For a serial volume the prompt may offer a section number other than the next free one (default: next free).
+7. **Core-facility captures are 2-D:** each capture is the next free section number of its volume; Block is ignored for
+   numbering. The build stops after the per-section mosaic and VikingXML: no TEMAlign.
+8. **Only new captures:** captures present when the watcher first starts are recorded as `ignored` and never imported.
+9. **Exclude list** of volumes, empty at start. No live-volume check.
+
+## Parts and owners
+
+| Part | Owner | Where |
+|---|---|---|
+| A. Watcher core: discovery, completeness, metadata, lab map, state, section numbering, staging, job requests, Slack events, answers CLI, Identity calls | Nornir: General | `nornir-docker/capture-watcher/` (Python 3.14, stdlib + `requests`) |
+| B. Deployment: container, mounts, stack entry, job runner with the build lock, event forwarding to the bot session, serving check | Build2: Host | `nornir-docker/capture-watcher/` deploy files, srv `Run/capture-watcher/` |
+| C. Slack bot: Linux setup script, bot session instructions (post, buttons, answers) | the Slack bot session (slack-channels) | `slack-channels` repo + a skill |
+| D. Identity: service client and scope, organization/volume read, create-volume endpoint, deploy, secret to srv | Viking Server | Viking `Servers/IdentityServer` |
+
+## Interfaces (the contract every part builds against)
+
+All files are JSON, UTF-8, written atomically (write `*.tmp`, then rename). `<state>` is the watcher's state folder on
+srv local disk (`/srv/docker/Data/capture-watcher/`), mounted into the watcher container and readable by the bot
+session and the runner.
+
+### Capture id and state: `<state>/captures/<id>.json`
+
+`id` = the drop-folder-relative path of the folder holding the `.idoc`, with `/` → `__` (stable, unique).
+
+```
+{"id", "path", "idoc", "first_seen", "status", "tiles_listed", "tiles_present", "sizes": {...},
+ "metadata": {...}, "override": {...}, "lab": "<Investigator>", "org": {"id", "name"} | null,
+ "volume": {"name", "dir", "url", "new": bool} | null, "section": int | null,
+ "slack": {"thread_ts"} | null, "job": {"request", "result"} | null, "history": [{"at", "status", "note"}]}
+```
+
+`status`: `ignored` (present at first start) → `copying` → `complete` → `needs_org` / `needs_volume` (held) →
+`ready` → `queued` → `importing` → `built` → `registered` → `done`; or `failed` (with a reason) or `excluded`.
+
+### Lab map: `<state>/lab_map.json`
+
+`{"<Investigator value>": {"org_id", "org_name", "by": "<slack user_id>" | "exact-match", "at"}}`. Exact matches are
+added automatically, from Identity's organization list (organization names with and without a trailing " Lab").
+
+### Slack events (watcher → bot session): `<state>/outbox/<seq>-<id>.json`
+
+`{"type": "arrived" | "needs_org" | "needs_volume" | "queued" | "done" | "failed", "capture": <id>, "summary": "...",
+"choices": [{"label", "value"}]}`. The runner forwards each file to the bot session (`notify_session.sh`) and moves it to
+`outbox/sent/`. Button values carry the capture id, so a click survives restarts.
+
+### Answers (bot session → watcher): CLI
+
+`capture-watcher answer <id> --by <slack user_id> (--org <org_id> | --new-lab <name> [--storage N] |
+--volume <name> [--section N] | --new-volume <name> [--storage N] | --lab <corrected Investigator>)`.
+It checks that `--by` is on the authorized list (`<state>/authorized.json`, Slack user_ids; the bot also checks), writes
+`<state>/answers/<id>.json`, and the next poll applies it. `--org` and `--lab` also add a map entry.
+
+### Job requests (watcher → runner): `<state>/jobs/<id>.json`
+
+`{"capture", "volume_dir", "staging_dir", "section", "command": [...]}`, where `command` is
+`TEMBuild-import.sh <volume_dir> <staging_dir> -Sections <N>`, run inside nornir-build. The runner takes the build
+lock, runs it in tmux with `watch_job.sh` at reduced threads and nice, and writes `<state>/jobs/<id>.result.json`
+(`{"exit", "log", "started", "finished"}`). It never interrupts running jobs.
+
+### Staging
+
+The importer takes the section number from the capture folder's name, so the watcher builds
+`<work>/capture-staging/<id>/<N>/` holding symlinks to the capture's files (no copy), and passes `<work>/capture-staging/<id>`
+as the import folder. The staging folder and the drop folders must have the same paths in the watcher container and in
+nornir-build.
+
+### Identity (watcher → Identity, client credentials)
+
+- `GET` organizations with their volumes: `[{"id", "name", "volumes": [{"name", "endpoint"}]}]`.
+- `POST` create volume: `{"org_id", "name", "endpoint"}`, idempotent on `endpoint`; runs the catalog sync.
+- A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
+- The client secret lives only in srv `Run/capture-watcher/secrets.env`; it is never written into messages or logs.
+
+## Rules inside the watcher
+
+- Poll every 5 minutes, only the drop folders, at most 3 levels below a lab/person folder; a capture is a folder that
+  holds `<name>.idoc`.
+- Volume dir and URL: `/storage<N>/<Lab folder>/`, served as
+  `https://storage<N>.connectomes.pitt.edu/<Lab folder>/Mosaic.VikingXML`. For an existing volume both come from its
+  Identity endpoint. New volumes default to the storage host of the organization's existing volumes, else storage2; a
+  new lab's prompt offers the choice.
+- Next free section = the highest section number in the volume's `VolumeData.xml`, and in captures already assigned
+  to it in state, + 1.
+- Never write into the drop folders or the operator's files. Corrections live in `override` in the state file.
+- Every hold is asked once, then reminded after 24 h; nothing proceeds without an answer.
+- Log every transition to the state file's `history`, and to MQTT `nornir/capture/<id>` on the dashboard broker.
+
+## Test
+
+Unit tests for every interface with temp folders (no share access). Then the first real new capture end to end: the
+bot asks in Slack before importing it if anything is uncertain.
+
+## Milestones (reported to Dispatcher)
+
+1. Interfaces agreed (this plan).
+2. Each part built and unit-tested.
+3. Slack app created by James; bot running on srv.
+4. Identity endpoint deployed; client secret on srv.
+5. Watcher deployed in `ignored`-only mode (records the existing captures, imports nothing).
+6. First real capture end to end.
