@@ -3,7 +3,8 @@
 Status: design agreed with James 2026-12-08 (chat with Nornir: General); method settled 2026-12-09 (q001335). Open
 items at the end. Phase 1 (measure, check, record; sections 1-2) built 2026-12-09: imageregistration ac0d05c,
 buildmanager c77a00d. Phase 2 (section 3, apply in readers, bake into tilesets) built 2026-12-10: imageregistration
-387df5e, buildmanager 2b6b835 (see "Phase 2 as built").
+387df5e, buildmanager 2b6b835 (see "Phase 2 as built"). Phase 3 (the field in each tile's `nornir_shade` chunk,
+James q001411) built 2026-12-10: imageregistration 6b5f8fa, buildmanager cd13fce.
 Revision 2: the correction is metadata kept by TileGains and baked into exported tilesets, not a new filter
 (James: "roll this into tile-gains ... so we don't have to juggle filter names"; "export tilesets with the per-tile
 shade correction baked in").
@@ -148,6 +149,42 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 - **Checked:** unflagged outputs byte-identical to HEAD (RC2-mirror 0139 copy, level 16); flagged RC2 0943 (2.9 q,
   1.9%) re-measured after correction at 0.004%; assembly time within noise; tile load +3 ms at 1024 px, +110 ms at
   4096 px (level-1 tileset export).
+
+## Phase 3: the field in each tile's own metadata (`nornir_shade` chunk)
+
+James, q001411 (2026-12-10, "new-and-rewrite"): put the shade polynomial into each quantized tile image's own
+metadata, so it travels with the image; old viewers ignore it, sophisticated viewers apply it. The filter attributes
+stay nornir's source of truth; the chunk is a copy for readers. No new option.
+
+- **Format** (spec for third-party readers: `tile_shading.SHADE_PNG_TEXT_KEY`): a PNG `tEXt` chunk `nornir_shade`
+  before the first `IDAT`, JSON `{version: 1, terms: ["1","x","y","x^2","xy","y^2"], coefficients: [6 floats],
+  coordinates: "...", flagged: bool, checksum: TileShadingChecksum}`. Coefficients are the filter's `TileShading`
+  values (mean-1 surface). Coordinates: `x = (column + 0.5) / width * 2 - 1`, `y = (row + 0.5) / height * 2 - 1`,
+  row 0 the top, width and height the image's own, so one set serves every pyramid level. `flagged`: nornir applies the
+  field only when true.
+- **Applying it** (what Assemble/AssembleTiles do: `unit_gain_correction`, then `apply_unit_shading`): with `step`,
+  `offset`, `bits`, `gain` from the same tile's `nornir_crush` chunk and `h = 0.5 + offset / step`,
+  `code' = (q + h) / (gain * f(x, y)) - h` (counts `(q + h) * step / (gain * f)`). Cost: evaluate `inv = 1 / f` once
+  per section and tile size (nornir: `tile_shading.inverse_field`, cached), a `2**bits` table `a[q] = (q + h) / gain`
+  per tile, then one multiply-add per pixel, `code' = a[q] * inv - h`. A test reader written from the spec alone
+  matches nornir's load within float32 rounding and writes the same codes.
+- **New data:** gain-first imports (ImportIDoc, ImportMRC) record the field right after the crush attributes, before
+  any tile is written, and write the chunk with each tile (`CrushTiles` / `ExportCrushedImage`). Normal crushed
+  imports have no field until TileGains runs after the import: TileGains writes the gain and the chunk in one rewrite
+  per tile. BuildTilePyramids copies the chunk into each level it builds (`shrink_crushed_file`). Tilesets and
+  assembled images carry none (the correction is baked in).
+- **Existing volumes:** every TileGains visit (`tilegains.StampShadeChunks`; the import pipelines' TileGains step, the
+  standalone `TileGains` pipeline, the gain-first backfill) makes every mosaic tile at every level carry the chunk of
+  the recorded field (or removes it when there is none). The chunk is spliced in: header chunks rebuilt, `IDAT`
+  onward copied byte for byte, written beside the tile and renamed onto it, the attempt retried on transient share
+  errors (`TRANSIENT_READ_ERRNOS`, EMFILE included) on the `io_retry` write schedule, and the file's times restored
+  (`os.utime`) when only the chunk changed (a changed gain gives a new time, as before: viewers display it). A tile
+  already carrying it is not written. `TileShadingChunkChecksum` on the filter records that every tile carries it, so
+  later visits read no tile; a re-judged flag or new field changes it and the tiles are restamped.
+  RC sessions run: `nornir-build TileGains <volume> -Filters Quantized -Sections <n>` (RC3-v2, RC2-v2: gain-first,
+  no tile pixels read, header reads only), or a TEMImport rerun (its TileGains step does the same).
+- **Cost** (synthetic 4096² 8-bit crushed tile, 9.6 MB, local disk): splice 7.5 ms median (re-encoding the tile:
+  326 ms); a tile already current 4.4 ms (header read); a filter whose marker matches: no read.
 
 ## Open after phase 2
 
