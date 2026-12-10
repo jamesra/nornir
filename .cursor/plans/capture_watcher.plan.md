@@ -26,7 +26,10 @@ each capture and asks a person only when the lab or the target volume is unclear
    from Slack answers. A map hit runs with no hold. A miss asks in Slack which organization it is, or whether it is a
    new lab (any member of the captures channel may answer, including approving a new lab).
 6. **Volumes per organization:** one volume → the capture goes there; none → create `/<Lab>` at the first capture;
-   more than one → hold and ask in Slack every time (a button per volume, plus "new volume"; nothing remembered).
+   more than one → hold and ask in Slack (a button per volume, plus "new volume"). Changed 2026-12-10 (James: "you'd
+   have to keep a map"): a person's answer is remembered per capture parent folder (`<state>/folder_map.json`: folder →
+   organization and volume), so later captures in that folder (e.g. `Dominic/<capture>`, a dataset) go to the same
+   volume with no question. The folder map is checked before the lab map.
    For a serial volume the prompt may offer a section number other than the next free one (default: next free).
 7. **Core-facility captures are 2-D:** each capture is the next free section number of its volume; Block is ignored for
    numbering. The build stops after the per-section mosaic and VikingXML: no TEMAlign.
