@@ -72,7 +72,11 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   artifact sections 1102, 1103, 1112 had a top-to-bottom ramp of 3.8-5.6 quanta; clean sections 1148, 1149 0.6-1.0;
   degree 3 lowered the RMS residual by at most 0.01 q; the four CCD quadrants were balanced (offsets ≤ 0.08 q). Rejected:
   per-pixel max/min (debris-dominated), degree 1 (misses the curvature), degree 3 (no gain). Not covered: stripes
-  repeated in every tile (RC3 1062), which need a per-pixel field. Stored as six coefficients per filter. Where:
+  repeated in every tile (RC3 1062), which need a per-pixel field. Stored as six coefficients per filter. Applied
+  (flagged filters only) where the per-tile gain is applied: assembly and exported tilesets divide each tile by the
+  field after the gain; registration inputs and raw-tile pyramids stay uncorrected, so existing mosaics stay valid and
+  the camera artifact stays visible for debugging. On RC2 0943 (2.9 q, a 1.9% ramp) the field re-measured from
+  corrected tiles fell to 0.004%. Where:
   `nornir_imageregistration/tile_shading.py`, buildmanager TileGains and `importers/shared.SolveImportTileGains`;
   James, review question q001335.
 - **2026-12-08 Tile gains: one overlap alone may not set a large gain step, and a step at one place is not a gain.**

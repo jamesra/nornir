@@ -2,7 +2,8 @@
 
 Status: design agreed with James 2026-12-08 (chat with Nornir: General); method settled 2026-12-09 (q001335). Open
 items at the end. Phase 1 (measure, check, record; sections 1-2) built 2026-12-09: imageregistration ac0d05c,
-buildmanager c77a00d. Phase 2 (section 3, apply in readers, bake into tilesets) not built.
+buildmanager c77a00d. Phase 2 (section 3, apply in readers, bake into tilesets) built 2026-12-10: imageregistration
+387df5e, buildmanager 2b6b835 (see "Phase 2 as built").
 Revision 2: the correction is metadata kept by TileGains and baked into exported tilesets, not a new filter
 (James: "roll this into tile-gains ... so we don't have to juggle filter names"; "export tilesets with the per-tile
 shade correction baked in").
@@ -107,14 +108,33 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
    changed their input. Annotated sections: the Grid stays locked (rule 3 of build-agent-rules).
 4. Report which sections were corrected; no backups beyond the standard pre-build metadata backup.
 
-## Open after phase 1
+## Phase 2 as built
 
-- Gain-first sections imported before c77a00d (RC3-v2 included) have gains caches without the field, and a cache
-  without it is not re-solved (that would reread every tile on each restart). They get a field when their gains are
-  solved again, or from a shading-only pass (new NAS reads: a review-site question first).
+- **Readers:** the gain is applied in one place, `_core._load_image_by_extension_once(crush_gain)` (via `Tile.Image`
+  when `value_scale` is set), used by `AssembleTransform` and `AssembleTilesetNumpy` (tile.py). The field is divided
+  out right after the gain (`noise_crush.apply_unit_shading`, 1/f cached per tile shape). Registration, diagnostics,
+  raw-tile pyramids and LM ShadeCorrect never set `value_scale` and are unchanged. Library parameters only; no CLI or
+  pipeline option.
+- **When:** only if the filter's `TileShadingFlagged` is True (`tile_shading.applied_coefficients`). No threshold
+  argument existed; none added.
+- **Rebuilds:** assembled images and tilesets record `TileShadingChecksum` when a field is applied and rebuild when
+  it changes; unflagged sections record nothing, so volumes do not mass-rebuild. Also fixed: a rebuilt image never
+  saved its new `TileGainsChecksum`, so it rebuilt on every run.
+- **Backfill:** TileGains on a gain-first filter without `TileShading*` measures the field once at gain 1 from the
+  finest pyramid level at downsample ≥ 4 (source `Backfill:<transform>:<level>`; 9.5 s on RC2 0943). TEMBuild does
+  not run TileGains, so RC3-v2 gets its fields on a TEMImport rerun or a `TileGains -Filters Quantized` run.
+- **Checked:** unflagged outputs byte-identical to HEAD (RC2-mirror 0139 copy, level 16); flagged RC2 0943 (2.9 q,
+  1.9%) re-measured after correction at 0.004%; assembly time within noise; tile load +3 ms at 1024 px, +110 ms at
+  4096 px (level-1 tileset export).
+
+## Open after phase 2
+
+- RC2's quantum is small, so RC2 sections with about 2% ramps flag (0943: 2.9 q). Correcting a measured 2% ramp is
+  accurate, so kept; watch the flag rate when RC2-v2 runs TileGains.
+- No-data code 0 is divided like any other code, as the gain already does, so it can become a code or two above 0
+  (9 mask pixels on 0943 at level 16). Pre-existing with the gain; fix both together if it shows.
 - On the import path no-data is camera-saturated pixels and counts ≤ 0; the crush's code 0 is not known until after
   the gain solve.
-- `docs/publication_notes.md` entry for the method.
 
 ## Open items (James)
 
