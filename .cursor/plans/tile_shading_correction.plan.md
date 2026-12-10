@@ -66,13 +66,29 @@ Grid mosaics; I/O costs most, then computation.
   "quantum varies 5x" seen earlier was the same artefact (1062 and 1160 had been reimported under the level rule).
   In the corrected unit: 1112 5.5 q, 1062 2.6 q (flagged), 1160 1.3 q (not flagged at 2 q though its 2.6% ramp is
   seen by eye at ds32), clean 1148 1.0 q and 1149 0.6 q. In percent the sections separate more cleanly (clean
-  ≤ 1%, artifact ≥ 2.4%); the threshold unit is a question to James (round 4).
+  ≤ 1%, artifact ≥ 2.4%). The 2 q threshold is replaced by the flag rule in section 2 (2026-12-10).
 
 ### 2. Check and flag (cheap: from the saved image)
 
-- The check is the fitted surface's range (max − min over the tile) in crush quanta: correct above about **2 q**
-  (clean sections measured 0.6-1.0 q, artifact sections 3.8-5.6 q). Also log the corners and edge midpoints against the
-  centre, so a symmetric vignette shows in the log.
+- **Flag rule (James, 2026-12-10, replaces the 2 q threshold):** "In the quantized shading, there are only one to four
+  values it appears. My thought is the pixels in the shade image indicate the polynomial fit isn't quite working
+  correctly for smoothing, and for quantized data we should shade correct whenever there is more than one value in
+  the shade correction image." Built (`tile_shading.flagged`, one function for every path): a section is flagged when
+  its correction of a uniform tile at the section's mean code, rounded to whole codes as assembly writes them, takes
+  more than one value over the tile: `rint((c + h) / f(x, y) - h)` not constant, with `c = floor(m)` the code the
+  crush writes for the mean `m` (level-1 quanta), `h = 0.5 + offset / q` the bin centre, and `f` the mean-1 field.
+  The result is monotonic in `f`, so the exact minimum and maximum of the degree-2 surface over the closed tile
+  (corners, edge and interior stationary points) decide it; no grid. In effect: flagged when the surface departs from
+  its mean by half a quantum or more on either side, so every range of 1 q or more is flagged and none below 0.5 q.
+  - Recorded: `TileShadingMeanCode` (m, 1e-3 code) beside the other attributes; `TileShadingRangeQ` stays as a
+    diagnostic. Every TileGains / backfill visit re-judges a record from its coefficients and mean code without a
+    read; a record from before the rule (no mean code) is read once for its mean code, its coefficients and checksum
+    kept. A flag change changes the applied checksum, so assemblies rebuild as before.
+  - What it gives (plan numbers; profiles from the box ratios): 1112 (5.5 q), 1062 (2.6 q) and 1160 (1.3 q) flagged;
+    1148 (1.0 q, 0.62 q below its mean at the bottom) flagged, two codes; 1149 (0.6 q) flagged only if 0.5 q of its
+    0.6 q lies on one side of the mean (83%; a ramp or bowl puts 50-67% there), so most likely not. RC2-v2 600
+    (1.56 q) flagged; 300 (0.30 q) not.
+- Also log the corners and edge midpoints against the centre, so a symmetric vignette shows in the log.
 - LM: see open items.
 - Skip below a minimum tile count (about 50): with a handful of tiles the max image is tissue, not shading.
 - Log and record the result on every section, to flag potential problems to the user. A production check on code we
@@ -105,9 +121,7 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 ## Skill (for build agents), after the code exists
 
 1. Import as usual (TileGains runs at import); read the shading flags in the log / filter attributes.
-2. Sections above the threshold are corrected automatically; flagged ones below it: show the user the max image and the
-   corner-vs-centre numbers on the review site, and turn the correction on for the sections they choose (re-run
-   TileGains with the threshold for those sections).
+2. Flagged sections (the flag rule in section 2) are corrected automatically; there is no threshold to set.
 3. Re-run the normal pipelines (TEMBuild, then TEMAlign); assemblies and tilesets rebuild because the correction
    changed their input. Annotated sections: the Grid stays locked (rule 3 of build-agent-rules).
 4. Report which sections were corrected; no backups beyond the standard pre-build metadata backup.
@@ -125,7 +139,11 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
   it changes; unflagged sections record nothing, so volumes do not mass-rebuild. Also fixed: a rebuilt image never
   saved its new `TileGainsChecksum`, so it rebuilt on every run.
 - **Backfill:** TileGains on a gain-first filter without `TileShading*` measures the field once at gain 1 from the
-  finest pyramid level at downsample ≥ 4 (source `Backfill:<transform>:<level>`; 9.5 s on RC2 0943). TEMBuild does
+  finest pyramid level at downsample ≥ 4 (source `Backfill:<transform>:<level>`; 9.5 s on RC2 0943). When no such
+  level has the tiles (RC2-v2: only level 1; or level-4 tiles left without their node by an interrupted
+  BuildTilePyramids), level 4 is generated from the finest finer level with `TilePyramid.GetOrCreateLevel` (James:
+  "When a requested pyramid level is missing in nornir the standard practice is to generate it if a higher resolution
+  level exists"); TileGains does the same for a missing `-Downsample` level (2026-12-10). TEMBuild does
   not run TileGains, so RC3-v2 gets its fields on a TEMImport rerun or a `TileGains -Filters Quantized` run.
 - **Checked:** unflagged outputs byte-identical to HEAD (RC2-mirror 0139 copy, level 16); flagged RC2 0943 (2.9 q,
   1.9%) re-measured after correction at 0.004%; assembly time within noise; tile load +3 ms at 1024 px, +110 ms at
@@ -133,8 +151,8 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 
 ## Open after phase 2
 
-- RC2 0943's 2.9 q above was in the old (4x) unit; in the corrected unit it is about 0.7 q (a 1.9% ramp), so it
-  would not flag at 2 q. Follows the threshold-unit answer.
+- RC2 0943's 2.9 q above was in the old (4x) unit; in the corrected unit it is about 0.7 q (a 1.9% ramp). Under the
+  2026-12-10 flag rule it flags if 0.5 q of that lies on one side of its mean (a pure ramp: 0.35 q each way, not).
 - No-data code 0 is divided like any other code, as the gain already does, so it can become a code or two above 0
   (9 mask pixels on 0943 at level 16). Pre-existing with the gain; fix both together if it shows.
 - On the import path no-data is camera-saturated pixels and counts ≤ 0; the crush's code 0 is not known until after
