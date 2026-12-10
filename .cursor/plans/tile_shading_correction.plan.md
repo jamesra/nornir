@@ -59,10 +59,14 @@ Grid mosaics; I/O costs most, then computation.
   two clean ones; 4-10 s a section at level 4. Also flagged: 1062 (10.5 q, a left-to-right ramp of about 4%: its
   stripes averaged into an x-gradient) and 1160 (5.2 q, about 2.4% darker to the bottom right), both seen by eye at
   ds32.
-- **Threshold stays in quanta.** The quantum varies about 5x between sections (level 4: 82 counts on 1062, 101 on
-  1160, 373-610 on the five above), so 2 q is not a fixed percentage. Kept as is: Viking shows the codes, so quanta
-  measure what is visible, and in percent the same seven sections separate the same way (clean ≤ 1%, flagged
-  ≥ 2.4%). Revisit only if a section's flag disagrees with what is seen.
+- **Quantum (corrected 2026-12-10, imageregistration c0e884b, buildmanager 551cd33):** q = the section's level-1
+  crush step, round(k·σ) (`noise_crush.shading_quantum`), the unit round 3 actually measured in: its five sections'
+  level-4 chunks predate the level rule and carry level-1 parameters (1112: 395 counts). The phase-1/2 code had used
+  the level rule's level-4 step (k·σ/4), 4x smaller, so ranges read 4x high (1112 22.2 q instead of 5.5 q). The
+  "quantum varies 5x" seen earlier was the same artefact (1062 and 1160 had been reimported under the level rule).
+  In the corrected unit: 1112 5.5 q, 1062 2.6 q (flagged), 1160 1.3 q (not flagged at 2 q though its 2.6% ramp is
+  seen by eye at ds32), clean 1148 1.0 q and 1149 0.6 q. In percent the sections separate more cleanly (clean
+  ≤ 1%, artifact ≥ 2.4%); the threshold unit is a question to James (round 4).
 
 ### 2. Check and flag (cheap: from the saved image)
 
@@ -129,8 +133,8 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
 
 ## Open after phase 2
 
-- RC2's quantum is small, so RC2 sections with about 2% ramps flag (0943: 2.9 q). Correcting a measured 2% ramp is
-  accurate, so kept; watch the flag rate when RC2-v2 runs TileGains.
+- RC2 0943's 2.9 q above was in the old (4x) unit; in the corrected unit it is about 0.7 q (a 1.9% ramp), so it
+  would not flag at 2 q. Follows the threshold-unit answer.
 - No-data code 0 is divided like any other code, as the gain already does, so it can become a code or two above 0
   (9 mask pixels on 0943 at level 16). Pre-existing with the gain; fix both together if it shows.
 - On the import path no-data is camera-saturated pixels and counts ≤ 0; the crush's code 0 is not known until after
