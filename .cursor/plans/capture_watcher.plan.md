@@ -18,7 +18,10 @@ each capture and asks a person only when the lab or the target volume is unclear
 3. **Slack** = a new Slack app and bot, wired like the Viking Server / Viking Client bots: a Claude session with the
    claude-code-slack-channel server, Socket Mode. James creates the app and types the tokens.
 4. **Identity** = a service client with a scope limited to named labs, a create-volume endpoint, deployed (approved,
-   including the ~30 s restart).
+   including the ~30 s restart). Widened 2026-12-10: for a new lab approved in Slack, the bot also creates the
+   organization, given the owner's email from the Slack thread, and the owner can read its volumes. A human may still
+   create the organization by hand; the watcher picks up either. An existing volume only gets the section added: no
+   Identity write.
 5. **Labs** = a lab → Identity organization map. It starts with only exact matches to organization names and grows
    from Slack answers. A map hit runs with no hold. A miss asks in Slack which organization it is, or whether it is a
    new lab (a new lab needs an authorized person's approval).
@@ -72,7 +75,7 @@ added automatically, from Identity's organization list (organization names with 
 
 ### Answers (bot session → watcher): CLI
 
-`capture-watcher answer <id> --by <slack user_id> (--org <org_id> | --new-lab <name> [--storage N] |
+`capture-watcher answer <id> --by <slack user_id> (--org <org_id> | --new-lab <name> --owner-email <email> [--storage N] |
 --volume <name> [--section N] | --new-volume <name> [--storage N] | --lab <corrected Investigator>)`.
 It checks that `--by` is on the authorized list (`<state>/authorized.json`, Slack user_ids; the bot also checks), writes
 `<state>/answers/<id>.json`, and the next poll applies it. `--org` and `--lab` also add a map entry.
@@ -104,9 +107,13 @@ client `capture-watcher`, scope `identity.volumes.create`. The WebApi base URL c
   unit (idempotent, safe to retry); 409 URL registered under another unit; 403 unit not allowed; 422 the VikingXML
   could not be fetched or parsed (publish first, then retry).
 - `GET {base}/api/volumes?vikingXmlUrl=…` → the same body, or 404.
-- Allowed units are an Identity-side config list (all current lab units except the test lab). A new lab approved in
-  Slack is added there by hand on the Identity side; the watcher holds the capture (`needs_org`) until its unit shows
-  up as allowed.
+- Allowed units are an Identity-side config list (all current lab units except the test lab).
+- New lab (proposed, being agreed with Viking Server): `POST {base}/api/organizationalUnits` `{"name", "ownerEmail"}`
+  → 201 created / 200 exists (idempotent on name); the unit is added to the allowed list and the owner becomes its
+  admin; 422 `unknown_owner` → ask again in Slack. Called only after an authorized person's `--new-lab ... --owner-email`
+  answer. Volumes created under it are readable by the owner. A unit created by hand also works: the watcher waits in
+  `needs_org` until the unit shows up as allowed.
+- The owner's email is kept only in the state file on srv, never in the repo, logs or Slack posts beyond the thread.
 - A new volume is registered only after its VikingXML URL answers 200 (publish first, then register).
 - The client secret lives only in srv `Run/capture-watcher/secrets.env`; it is never written into messages or logs.
 
