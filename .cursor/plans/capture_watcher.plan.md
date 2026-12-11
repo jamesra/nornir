@@ -30,11 +30,14 @@ each capture and asks a person only when the lab or the target volume is unclear
    have to keep a map"): a person's answer is remembered per capture parent folder (`<state>/folder_map.json`: folder →
    organization and volume), so later captures in that folder (e.g. `Dominic/<capture>`, a dataset) go to the same
    volume with no question. The folder map is checked before the lab map.
-   For a serial volume the prompt may offer a section number other than the next free one (default: next free).
-7. **Core-facility captures are 2-D:** each capture is the next free section number of its volume; Block is ignored for
-   numbering. The build stops after the per-section mosaic and VikingXML: no TEMAlign.
+   The prompt offers the default section below; a person may answer another.
+7. **Core-facility captures are 2-D; section = block number** (James, 2026-12-11, after Dominic__2616568 was given
+   section 1): a capture's section is its metadata `Block` number when that is free in the volume; when the block
+   is already in the volume (imported by hand), the bot asks; with no numeric Block, the next free number. Used
+   numbers come from the volume's and its blocks' `VolumeData.xml` (`Section_Link`). The build stops after the
+   per-section mosaic and VikingXML: no TEMAlign.
 8. **Only new captures:** captures present when the watcher first starts are recorded as `ignored` and never imported.
-9. **Exclude list** of volumes, empty at start. No live-volume check.
+9. **Exclude list** of volumes, empty at start. No live-volume check. An answer reopens an excluded capture; it is excluded again if its volume still is.
 
 ## Parts and owners
 
