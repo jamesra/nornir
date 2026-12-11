@@ -335,7 +335,28 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   and after. Open: at very low texture (median NCC about 0.1) the existing cut already admits flat-peak false matches
   (ratio about 1.05); rejecting those would change the long-stable path and is left separate. Where:
   `nornir-imageregistration/nornir_imageregistration/arrange_mosaic.py` (`_FindTileOffsets`,
-  `MATCH_CLEAN_PEAK_RATIO`, 38f411f).
+  `MATCH_CLEAN_PEAK_RATIO`, 38f411f; held, then re-applied as 4e87df2 after James confirmed the clean peaks are real
+  row slips, q001414 and q001415).
+- **2026-12-11 Translate places a warped pair by the centre third of its overlap and reports the warping.** On the
+  Dominic organoid capture (2616562) the two halves of SerialEM's centre-outward capture, about 82 min apart, meet
+  along a join where the tissue has warped between captures: the overlap's centre aligns while its ends are offset in
+  opposite directions (James: the tissue may be undercooked). The whole overlap's best match then follows whichever
+  end matches best; on 13-258 it lay 77 px from the centre third, and James placed the pair at (-85, 3490) where the
+  centre third measured (-81, 3491). Each pair is now also measured in thirds along the overlap's long axis (at ds8,
+  for cost). A pair counts as warped when all three thirds pass the NCC cut (a clean peak alone is not enough: RC1
+  0004 thirds with NCC 0.15-0.25 had clean false peaks 1,800-2,700 px away); when its end thirds, after removing the
+  section's median end-minus-centre shift per axis, differ by more than 40 full-res px and point in opposite
+  directions; and when the whole overlap's match lies more than 32 px from the centre third. The median removal is
+  needed because lens distortion alone gives every side-by-side Dominic pair ends about 50 px apart. Calibration after
+  removal: within one capture half p99 42, max 51 (430 pairs); across the join p50 71, p90 90 (27 pairs); RC1 0004
+  pairs with three matching thirds max 52, but their whole match sat within 26 px of the centre, so the second test
+  keeps them out. Result: RC1 0004 and RPC3 0400 translate byte-identically with 0 warped pairs; Dominic has 22
+  warped pairs, all on the join, and 13-258 lands 39 px from James's placement (124 px before). Warping is reported
+  (TranslateReport v4 `warped_pairs`, a `capture_warnings` line, and a magenta/green `<OutputTransform>_Warp.png` of
+  the worst pair for Slack) but does not by itself ask for review. Cost: Dominic 214 to 229 s; RC1 0004 224 to 257 s.
+  Where: `nornir-imageregistration/nornir_imageregistration/arrange_mosaic.py` (`overlap_is_warped`,
+  `WARP_MIN_END_SHIFT_PX`, `WARP_MIN_CENTRE_SHIFT_PX`, `THIRDS_DOWNSAMPLE`, 6a2e8a6),
+  `nornir-buildmanager/nornir_buildmanager/operations/registration.py` (a1978ad).
 
 ## Discussion points
 
