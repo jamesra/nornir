@@ -134,6 +134,12 @@ for Viking, no TEMAlign filter-regex changes, no extra storage. Leveled, Blob an
   out right after the gain (`noise_crush.apply_unit_shading`, 1/f cached per tile shape). Registration, diagnostics,
   raw-tile pyramids and LM ShadeCorrect never set `value_scale` and are unchanged. Library parameters only; no CLI or
   pipeline option.
+- **Superseded 2026-12-12 (imageregistration 871ce15):** James: "All image loading should go through one function in
+  nornir-imageregistration, and that function should recognize the meta-data and apply it." `LoadImage` now applies a
+  tile's own `nornir_crush` gain and flagged `nornir_shade` field on every float read (`apply_metadata`, default
+  True), so Translate, Grid, Prune and diagnostics see corrected tiles too. Clipped codes (0, max_code) become the
+  corrected tile's min/max so extrema masks still drop them. Existing Translate/Grid are not rebuilt; weak RC3
+  mosaics are recalculated by hand (James).
 - **When:** only if the filter's `TileShadingFlagged` is True (`tile_shading.applied_coefficients`). No threshold
   argument existed; none added.
 - **Rebuilds:** assembled images and tilesets record `TileShadingChecksum` when a field is applied and rebuild when
