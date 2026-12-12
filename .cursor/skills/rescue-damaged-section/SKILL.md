@@ -87,6 +87,11 @@ and more than 128 px (full res) from their best peak. Don't use "NCC at layout <
 narrow that a normally relaxed layout (median 14 px off its peaks) fails it on about 930 of 1,734 pairs (RC3-v2 1231,
 every layout including 2022). Accept a new layout when its counts are no worse than the old layout's.
 
+**Every repair leaves `RepairNotes.md` in the section's folder** (James, q001367, 2026-12-10: "keep notes in that
+section's folder with a summary of the corrections we performed. (Which tiles were removed, overlaps that were
+problematic, etc...)"). Write it whenever a section's mosaic is repaired or recalculated, even when a batch ledger
+also exists; it is the one file allowed beside the volume's normal-form data. Read it first when a section comes back.
+
 ### 4. Ranking methods
 
 Compute is cheap (crosscheck of ~1800 tiles 2.5 min, `layout_merge_batch.py` 1-3 min); James's attention is the cost.
