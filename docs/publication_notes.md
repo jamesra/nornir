@@ -357,6 +357,30 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   Where: `nornir-imageregistration/nornir_imageregistration/arrange_mosaic.py` (`overlap_is_warped`,
   `WARP_MIN_END_SHIFT_PX`, `WARP_MIN_CENTRE_SHIFT_PX`, `THIRDS_DOWNSAMPLE`, 6a2e8a6),
   `nornir-buildmanager/nornir_buildmanager/operations/registration.py` (a1978ad).
+- **2026-12-12 Translate also tries a 256 px window at the centre of every overlap; the warp test is a separate
+  spot check.** James: "use the center 1/3, if it is at least 256px in one dimension, and see if a higher score can be
+  obtained. If it can, use that offset", then "Just take a 256px window from the center if it will fit." Each pair's
+  centre window (256 px of the correlated images along the overlap's long axis, the overlap's full width across it)
+  is measured with the same band-pass and masked NCC. Its offset is used when its NCC r is higher than the whole
+  overlap's. The score is r, not the weight atanh(r)·√n, which grows with area. The section median that sets the
+  match cut still uses the whole overlaps' r. On the Dominic organoid capture (2616562, ds4, 482 tiles) the window
+  won on every pair (915 of 915). The layout's seams went from 70 (7 flagged, 28 misplaced peaks) with whole overlaps
+  only to 18 (1 flagged, 2 misplaced), and pair 13-258 moved from 120 px to 46 px from James's placement. On RC1 0004
+  (Raw8 ds4) the window never won and the layout was identical. The smaller window's maximum r is biased upward
+  (fewer samples), which may explain part of the clean sweep on Dominic. The 2026-12-11 warp test (thirds) left
+  translate. It now runs as its own pipeline (`WarpCheck`) on a translate mosaic, which the capture watcher queues as a
+  job after each import. It measures every overlap on the return seam, where SerialEM's centre-outward capture
+  returns to tiles the beam already exposed (tile numbers at least 25% of the tile count apart), plus 5% of the other
+  overlaps (at least 32, fixed seed). Those supply the section's lens-distortion pattern. Where:
+  `nornir-imageregistration/nornir_imageregistration/arrange_mosaic.py` (`CENTRE_WINDOW_PX`, `find_warped_pairs`),
+  `nornir-imageregistration/nornir_imageregistration/warp_check.py`,
+  `nornir-buildmanager/nornir_buildmanager/operations/registration.py` (`CheckTranslateWarping`).
+  On the RC2 IDoc test sections (690-697, 4 tiles each) the window also won every pair, moving tiles up to 30 px.
+  Grid seam MAE was unchanged except on 693 (0.105 with the window vs 0.085 without); James judged 693's Grid with
+  the window the better one (q001931). StosBrute16 poses scored the same contrasted masked NCC both ways (±0.01) and
+  James judged five of six usable and better with the window (q001973-q001978); their brute weights (2.4-2.9) fall
+  under the 3.0 ambiguity cutoff while the weight does not separate the one wrong pose (696-695, 2.40) from the
+  usable ones (2.45-2.91), and NCC does (0.01 vs 0.11 and up).
 
 ## Discussion points
 
