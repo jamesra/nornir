@@ -76,7 +76,14 @@ asking about publishing"); a release that resets servers or causes an outage sti
    docker run --rm --entrypoint sh nornir:cupy -c 'grep -c <new symbol> /opt/nornir/nornir-imageregistration/nornir_imageregistration/<file>.py; grep -c x-required /usr/local/bin/mount-network-shares.sh; ls -d /opt/nornir/*/build 2>/dev/null'
    ```
    New code found, `x-required` count 1 or more (offline-share handling, nornir-docker `cdf91d0`+),
-   no `build` folders. In Git Bash prefix `MSYS_NO_PATHCONV=1`; prod prints import warnings on stdout, so
+   no `build` folders. Then **import the packages and run CuPy on the GPU** in each image; the build installs
+   unpinned CUDA wheels, and 1.7.63 shipped with cuda-pathfinder 1.10, which made every
+   `import nornir_imageregistration` fail on build2 (fixed in 1.7.64):
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run --rm --gpus all --entrypoint /opt/venv/bin/python nornir:cupy -c 'import nornir_imageregistration, nornir_buildmanager; import cupy as cp; print(float(cp.fft.fft2(cp.ones((8,8)))[0,0].real))' 2>&1 | tail -n 1
+   MSYS_NO_PATHCONV=1 docker run --rm --entrypoint /opt/venv/bin/python nornir:prod -c 'import nornir_imageregistration, nornir_buildmanager; print("import ok")' 2>&1 | tail -n 1
+   ```
+   cupy must print `64.0`, prod `import ok` (prod has no CuPy). In Git Bash prefix `MSYS_NO_PATHCONV=1`; prod prints import warnings on stdout, so
    do not feed `python -c` output into `grep`.
 6. **Push from the clone:** `& .\nornir-docker\docker-push.ps1 -Images prod,cupy` (`-List` first:
    both `dirty` means GHCR differs). Floating `:prod` / `:cupy` move to the new image;
