@@ -41,11 +41,45 @@ import numpy as np
 import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_buildmanager.volumemanager import VolumeManager
+from nornir_buildmanager.volumemanager.datanode import DataNode
+from nornir_buildmanager.volumemanager.mosaicbasenode import MosaicBaseNode
 from nornir_buildmanager.volumemanager.transformnode import TransformNode
 
 import rescue_images
 
 NEGATIVE_ORIGIN_LIMIT_PX = 64.0  # the same limit Assemble warns at
+
+
+def section_manual_offsets(channel_dir: str, translated_name: str) -> list:
+    """The section's manual offsets (<translated>_ManualOffsets.csv beside the mosaic); [] when it has none."""
+    path = os.path.join(channel_dir, MosaicBaseNode.GetFilename(translated_name, "_ManualOffsets", Ext=".csv"))
+    try:
+        return list(nornir_imageregistration.settings.LoadMosaicOffsets(path) or [])
+    except FileNotFoundError:
+        return []
+
+
+#: Translate's side files (suffix, Data node name) as TranslateTransform names them; copied with the mosaic.
+TRANSLATE_SIDE_FILES = (("_Settings", ".json", "Translate Mosaic Settings"),
+                        ("_TranslateReport", ".json", "Translate Report"),
+                        ("_Graph", ".tsv", "Translate Graph"))
+
+
+def copy_translate_side_files(source_dir: str, channel, translated_name: str) -> None:
+    """Copy the settings, report and graph that sit beside the new Translated mosaic into the channel, with nodes.
+
+    A pipeline run in a scratch volume writes them there; a hand rescue usually has none, and then the channel's
+    own files stay (printed, so the install log says which).
+    """
+    for suffix, ext, node_name in TRANSLATE_SIDE_FILES:
+        name = MosaicBaseNode.GetFilename(translated_name, suffix, Ext=ext)
+        src = os.path.join(source_dir, name)
+        if not os.path.exists(src):
+            print(f"{name}: none beside the new mosaic; the section's own copy is kept")
+            continue
+        shutil.copy2(src, os.path.join(channel.FullPath, name))
+        channel.UpdateOrAddChildByAttrib(DataNode.Create(Name=node_name, Path=name), "Name")
+        print(f"{name}: copied from {src}")
 
 
 def tile_centres(mosaic_path: str, image_dir: str) -> tuple[dict[int, np.ndarray], tuple[float, float]]:
@@ -202,14 +236,18 @@ def main() -> None:
 
         translated.SetTransform(prune)
         translated.ResetChecksum()
+        # Record the section's own manual offsets, as TranslateTransform does: writing an empty list made the
+        # recorded checksum disagree with a section that has ManualOffsets rows (RC3-v2, 2026-12-14).
+        offsets = section_manual_offsets(channel.FullPath, translated_name)
         # Attribute assignment on the node (not .attrib[...]) lets the volume manager mark it changed.
-        translated.ManualOffsetsChecksum = nornir_imageregistration.settings.MosaicOffsetsChecksum([])
-        translated.ManualOffsetsCount = "0"
+        translated.ManualOffsetsChecksum = nornir_imageregistration.settings.MosaicOffsetsChecksum(offsets)
+        translated.ManualOffsetsCount = str(len(offsets))
+        copy_translate_side_files(os.path.dirname(os.path.abspath(args.translated)), channel, translated_name)
         grid.SetTransform(translated)
         grid.ResetChecksum()
-        grid.cmd = ("python:nornir_imageregistration.RefineGridMosaic(per half; cell_size=(128, 128), mesh_shape=(8, 8), "
-                    "iterations=10, displacement_threshold=0.25, imageScale=0.25) on Leveled level 4; "
-                    "hand-rescued, see .cursor/skills/rescue-damaged-section")
+        # Where the mosaic came from, not a refine command: it may be a hand rescue or a pipeline run elsewhere.
+        grid.cmd = (f"installed by install_rescue.py from {os.path.abspath(args.grid)} "
+                    "(built outside this volume; see .cursor/skills/rescue-damaged-section)")
         translated.Locked = True
         grid.Locked = True
         channel.Save()
