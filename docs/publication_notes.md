@@ -325,6 +325,22 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   a header splice that copies IDAT byte for byte and restores the file time: 7.5 ms per 4096² tile against 326 ms to
   re-encode. Where: `nornir-imageregistration/nornir_imageregistration/tile_shading.py` (`SHADE_PNG_TEXT_KEY` spec,
   6b5f8fa), `nornir-buildmanager/nornir_buildmanager/operations/tilegains.py` (`StampShadeChunks`, cd13fce).
+- **2026-12-14 Tiles across a tissue/resin edge are left out of the shade field; every section's field is applied.**
+  On RC2-v2 0011 the correction made tile overlaps worse (median mismatch 1.12% raw, 8.11% corrected). James asked
+  for proof. Refitting without the 18 tiles that straddle the diagonal tissue/resin boundary gave 0.86 q and 1.29%:
+  their shared orientation had printed a 6.06 q ramp into the clipped mean, which per-pixel sigma clipping cannot
+  reject because a third of the tiles agree. Rule: a tile whose own degree-2 surface (divided by its mean) spans more
+  than 3 times the median tile's, and at least 5% of its mean, is left out. Real shading is in every tile, so it raises
+  the median and leaves a shaded section's tiles in. RC2's sweep over 0011, 0033, 0377, 0224 and 1379: a ratio of 4
+  missed 3 of the 18; 3 took all 18 (plus 7) and left 0033 and 0377 corrected as before (0.354%, 1.07%); 2 began to take
+  real tiles (197 of 883 on 1379). 0011 stays flagged at 0.90 q with mismatch at no-field level (1.20%). A residual
+  per-tile alternative (each tile's departure from the median surface) chose identical sets on 0011 and more tiles
+  elsewhere, so it was dropped. James then chose to correct every section (RC2-v2 "Yes", RC3-v2 "Every section"): the
+  flag is kept as a recorded judgement only. TileGains refits fields from the old method once (`FIELD_VERSION` 2 in
+  the checksum). RC2-v2 0224's worst overlaps (p95 16.5%) are tissue-on-tissue in one band of stage positions with or
+  without the field, so they are a registration problem, not shading. Where:
+  `nornir-imageregistration/nornir_imageregistration/tile_shading.py` (`mixed_tiles`, `MIXED_TILE_RANGE_RATIO`,
+  f10ffce), `nornir-buildmanager/nornir_buildmanager/operations/tilegains.py` (`_has_mean_code`, f6d9520).
 - **2026-12-10 Translate keeps a pair below the NCC cut when its peak is clean (peak ratio ≥ 1.5).** The cut
   (0.5 × the section's median masked NCC) measures how much texture two tiles share, not whether their best shift is
   unique. On the Dominic organoid capture (noisy, low texture) true row-to-row matches scored 0.09-0.19 against a cut
