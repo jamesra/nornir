@@ -397,6 +397,18 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   James judged five of six usable and better with the window (q001973-q001978); their brute weights (2.4-2.9) fall
   under the 3.0 ambiguity cutoff while the weight does not separate the one wrong pose (696-695, 2.40) from the
   usable ones (2.45-2.91), and NCC does (0.01 vs 0.11 and up).
+- **A finished log-polar pose is checked by masked NCC; a low score triggers a full brute-force sweep (2026-12-14,
+  James q001990).** Log polar can lock onto a wrong angle with a confident angle peak, so its ambiguity fallback never
+  runs: RC2 IDoc 696-695 returned 174 deg flipped (angle peak ratio 2.23) against a true rotation of about -97 deg.
+  After the flip decision, the pose's masked NCC r (band-passed images, masks applied) is compared with
+  `LOGPOLAR_POSE_MIN_NCC = 0.15`; below it, an upright and flipped brute-force sweep runs and the pose with the
+  highest masked significance (atanh(r)·√n) wins, log-polar pose included. On the six IDoc pairs the right
+  log-polar poses scored r 0.25-0.32 and were kept; the wrong ones scored 0.08-0.09 (696-695; 691-693 in one run)
+  and were replaced (score_stos 0.185 and 0.142), at 56-66 s per checked pair. The 690-691 test fixture's bundled
+  StosBrute16 reference (0.87 deg) turned out not to be the true pose (masked NCC -0.006, misaligned overlay; the
+  81 deg pipeline pose scores 0.133), so the angle test now expects the verified pose.
+  Code: `nornir-imageregistration/nornir_imageregistration/stos_brute.py` (`_brute_force_rescue`); tests
+  `tests/test_logpolar_pose_check.py`.
 
 ## Discussion points
 
