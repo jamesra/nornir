@@ -163,8 +163,7 @@ folder, so mosaics listing tiles in subfolders need that folder as ``-tilepath``
      - Folder holding the tile images the mosaic lists. Must exist.
    * - ``-cuda``, ``-c``
      - off
-     - Use the GPU (CuPy) when available. Not checked by the loop (no GPU in the
-       documentation checks); the default uses NumPy.
+     - Use the GPU (CuPy) when available; the default uses NumPy.
 
 Besides the image, the command writes a mask image next to it, named
 ``<output name>_mask<extension>``, that is white where a tile covers the image.
