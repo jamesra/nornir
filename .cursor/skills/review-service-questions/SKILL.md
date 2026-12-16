@@ -50,7 +50,11 @@ questions (the Pyre `task`, section-pair `image_overlap` with rotation and scale
 
 ## Question types
 
-- `image_overlap`: drag tile B onto tile A, with flicker and one-view-per-version for `versions`;
+- `image_translation_transform` (mosaic tiles and pieces, translation only) and `image_rigid_transform` (section pairs:
+  rotation, scale, translation): drag B onto A, with flicker and one-view-per-version for `versions`. Same payload
+  and answers as `image_overlap`, which is deprecated (agent-hub 06c1fcf); "image_overlap" elsewhere in these skills
+  means these two. Run `review_client.py self-update` and `types` before posting; `choose_one` and `task`
+  descriptions need a `## Background` section;
 - `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
 - `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker (small
   questions only: at most 8 movable pieces of several tiles each; rules in the mosaic skill);

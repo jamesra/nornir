@@ -106,7 +106,7 @@ def main() -> None:
         fb = {"image": "b8", "ds": 8, "tiles": tiles, "origin": [round(float(v), 1) for v in b_org]}
         if 4 in frames:
             fa["hires"], fb["hires"] = {"image": "a4", "ds": 4}, {"image": "b4", "ds": 4}
-        q = env.envelope(spec, "image_overlap", f"Where does {name} go on the main body?", p["description"],
+        q = env.envelope(spec, "image_translation_transform", f"Where does {name} go on the main body?", p["description"],
                          env.subject_items([name], tiles), transform={"kind": "mosaic", "name": layout})
         q |= {"images": images, "payload": {"a": fa, "b": fb, "start": {"translate": start}, "allow": ["translate"]}}
         if p.get("supersedes"):

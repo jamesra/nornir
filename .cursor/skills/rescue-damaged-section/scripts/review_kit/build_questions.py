@@ -177,7 +177,7 @@ class Builder:
             payload["start"] = self.version(q["start"], a, b)["transform"]
         if q.get("versions"):
             payload["versions"] = [self.version(v, a, b) for v in q["versions"]]
-        return {**self.common(q, [f"tile {a}", f"tile {b}"]), "type": "image_overlap",
+        return {**self.common(q, [f"tile {a}", f"tile {b}"]), "type": "image_translation_transform",
                 # the viewer's colour overlay (on by default) tints A magenta and B green: review-kit web/tint.js
                 # TINT_NAME (James, 2026-12-03, q000632: the prompt said blue and orange, he saw magenta and green)
                 "prompt": q.get("prompt", f"How do tiles {a} (magenta) and {b} (green) overlap?"),

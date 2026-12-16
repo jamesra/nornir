@@ -199,6 +199,7 @@ HOLD_PX = 500.0       # full-res px: an old piece placement this far off the cur
 OLD_ITEMS_CAP = 30    # piece questions before 2026-12-03 cut subject.items at 30 entries
 STD_CHANGED = 0.02    # relative change of a tile's crosscheck std that means its image was reimported
 EARLIER = "earlier answer"  # the version label of a pair re-asked after a reimport
+OVERLAP_TYPES = ("image_overlap", "image_translation_transform")  # image_overlap: deprecated name (agent-hub 06c1fcf)
 PLACEMENTS = ("placed", "version")  # answers that place B (a placement wins over a "no overlap": James, #252)
 DUPLICATE_FRAC = 0.8  # a contradicted "no overlap" whose layout overlap covers more than this of the smaller tile is
                       # flagged as a possible duplicate capture (RC3-v2 1506 610|643: 3806 x 3759 px); James decides
@@ -878,7 +879,7 @@ class History:
         latest: dict[str, dict] = {}
         for r in rows:
             s = r.get("subject") or {}
-            if r.get("type") not in ("image_overlap", "layout_merge") or str(s.get("volume")) != self.volume or \
+            if r.get("type") not in (*OVERLAP_TYPES, "layout_merge") or str(s.get("volume")) != self.volume or \
                     self.section not in {int(x) for x in s.get("sections") or []}:
                 continue
             old = latest.get(r.get("id"))
@@ -1180,7 +1181,7 @@ def qnum(qid: str | None) -> int | None:
 def pair_of(q: dict) -> str | None:
     """The pair an image_overlap question asks (its two "tile N" subject items, else payload a/b labels), as a key;
     None for a piece, layout or other question."""
-    if q.get("type") != "image_overlap":
+    if q.get("type") not in OVERLAP_TYPES:
         return None
     tiles, names = tile_items((q.get("subject") or {}).get("items"))
     if not names and len(tiles) == 2:
@@ -1239,7 +1240,7 @@ def guard_history(cfg: dict, answers: dict, layout: dict[int, Box], joins: list[
             continue  # a section-pair (.stos) question, not about this mosaic's tiles
         tiles, names = tile_items((r.get("subject") or {}).get("items"))
         ans = r.get("answer")
-        if r["type"] == "image_overlap" and not names and len(tiles) == 2:
+        if r["type"] in OVERLAP_TYPES and not names and len(tiles) == 2:
             if ans not in ("placed", "version", "no overlap", "remove"):
                 continue  # unsure, not aligned and the like are not answers to the pair
             a, b = tiles
@@ -1684,7 +1685,7 @@ def collect(cfg: dict, lines_path: str) -> None:
     with open(lines_path, encoding="utf-8") as f:
         lines = [json.loads(s) for s in f if s.strip() and not s.startswith("#")]
     for line in sorted(lines, key=lambda x: x.get("cursor", 0)):
-        if line.get("type", "image_overlap") != "image_overlap":
+        if line.get("type", "image_overlap") not in OVERLAP_TYPES:
             continue
         tiles = [int(i.split()[1]) for i in (line.get("subject") or {}).get("items", []) if i.startswith("tile ")]
         if len(tiles) < 2:
