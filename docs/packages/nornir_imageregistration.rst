@@ -32,6 +32,60 @@ FlipWarped semantics aligned. See package design note
 idoc import writes with ``Flip=not Flip`` relative to ``FlipList.txt``.
 Full contract: ``nornir-imageregistration/docs/flip_flop_mosaic_coordinates.md``.
 
+**Command-line tools**
+
+``nornir-blob-filter`` (``scripts/nornir_blob_filter.py``) writes a blob-filtered
+copy of one image; it is the command-line form of ``blob_filter.BlobFilterImageFile``.
+Options (``nornir-blob-filter -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-load <path>``
+     - required
+     - Input image.
+   * - ``-save <path>``
+     - required
+     - Output image, written as 8 bits per pixel.
+   * - ``-mask <path>``
+     - none
+     - Optional mask image. Ignored when the file does not exist.
+   * - ``-r <int>``
+     - 9
+     - Radius of the local variance window, in pixels.
+   * - ``-median <int>``
+     - 7
+     - Radius of the median pre-filter, in pixels.
+   * - ``-max <float>``
+     - 3.0
+     - Maximum blob response before normalization.
+   * - ``-gpu_min_pixels <int>``
+     - 1048576
+     - Minimum image area for auto-enabling CuPy.
+   * - ``-sh``, ``-threads``
+     - 1, 0
+     - Legacy arguments, accepted and ignored.
+
+Example, on the 579 x 580 pixel 8-bit TEM image and mask
+``0017_TEM_Leveled_image__feabinary_Cel64_Mes8_sp4_Mes8.png`` and
+``0017_TEM_Leveled_mask__feabinary_Cel64_Mes8_sp4_Mes8.png`` from the Nornir
+test images (copied to ``tile.png`` and ``tile_mask.png``)::
+
+    nornir-blob-filter -load tile.png -save tile_blob.png -mask tile_mask.png
+
+It prints one line and writes ``tile_blob.png``, an 8-bit image of the same size::
+
+    Wrote: tile_blob.png (backend=numpy, median_variance=77.2687, fallback=False)
+
+``median_variance`` is the median of the local variance of the (masked) input, so
+it changes with the mask and ``-r``. ``backend=numpy`` is expected: the file
+entry point always uses the NumPy reference path, except for the median
+pre-filter (see the ``BlobFilterImageFile`` docstring).
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
