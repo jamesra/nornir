@@ -136,6 +136,58 @@ With the tiles next to the mosaic, ``-tilepath`` can be left out; the output of
 file above and is named ``out.mosaic``. Tile paths are resolved relative to the tile
 folder, so mosaics listing tiles in subfolders need that folder as ``-tilepath``.
 
+``nornir-assemble`` (``scripts/nornir_assemble.py``) renders the tiles of a
+``.mosaic`` file into one image and writes it with a mask image. Options
+(``nornir-assemble -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-input <path>``, ``-i``
+     - required
+     - Input ``.mosaic`` file. Must exist.
+   * - ``-output <path>``, ``-o``
+     - required
+     - Output image, written as 8 bits per pixel. ``.png`` is appended when the
+       name has no extension; an existing folder gets ``<mosaic name>.png``.
+   * - ``-scale <float>``, ``-s``
+     - 1.0
+     - Scale factor applied to the transforms and to the output; ``0.25`` writes
+       an image a quarter of the size on each side.
+   * - ``-tilepath <dir>``, ``-p``
+     - folder of the input mosaic
+     - Folder holding the tile images the mosaic lists. Must exist.
+   * - ``-cuda``, ``-c``
+     - off
+     - Use the GPU (CuPy) when available. Not checked by the loop (no GPU in the
+       documentation checks); the default uses NumPy.
+
+Besides the image, the command writes a mask image next to it, named
+``<output name>_mask<extension>``, that is white where a tile covers the image.
+
+Example, on the two-tile Redmond TEM mosaic ``Stage_two_tiles.mosaic`` and its tiles
+``127.png`` and ``148.png`` from the Nornir test images (``Images/Alignment/Redmond``;
+the tiles are in its ``001`` folder, copied here to ``tiles``)::
+
+    nornir-assemble -input Stage_two_tiles.mosaic -output assembled.png -tilepath tiles
+
+It prints the progress, ending with the two files it wrote (about 17 s on the test
+workstation)::
+
+    Wrote: assembled.png
+    Wrote: assembled_mask.png
+
+``assembled.png`` is an 8-bit grayscale image 7700 pixels wide and 4096 high, and
+``assembled_mask.png`` is a 1-bit image of the same size. With ``-scale 0.25`` the
+two images are 1925 x 1024 pixels. With the tiles next to the mosaic, ``-tilepath``
+can be left out, and ``-output out`` writes ``out.png`` and ``out_mask.png``.
+Assembly is the "closest tile centre wins" compositing, so overlapping tiles are not
+averaged.
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
