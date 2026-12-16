@@ -187,6 +187,48 @@ can be left out, and ``-output out`` writes ``out.png`` and ``out_mask.png``.
 Assembly is the "closest tile centre wins" compositing, so overlapping tiles are not
 averaged.
 
+``nornir-scaletransform`` (``scripts/nornir_scaletransform.py``) multiplies a ``.stos``
+file by a scale factor and writes the result as a new ``.stos`` file, for example to
+reuse a transform made at one downsample level at another. Options
+(``nornir-scaletransform -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-input <path>``, ``-i``
+     - required
+     - Input ``.stos`` file. Must exist.
+   * - ``-output <path>``, ``-o``
+     - required
+     - Output ``.stos`` file. The output folder is created if missing.
+   * - ``-scale <value>``, ``-s``
+     - required
+     - Factor applied to the image dimensions and to the transform's coordinates. A
+       value above 1 enlarges the coordinate space (``2`` doubles it).
+
+Example, on the control-to-mapped transform
+``690-691_ctrl-TEM_Leveled_map-TEM_Leveled.stos`` from the ``StosBrute16`` folder of
+the ``idoc_690_691`` test fixture, copied to ``in.stos``::
+
+    nornir-scaletransform -input in.stos -output out/scaled2.stos -scale 2
+
+It prints ``Wrote: out/scaled2.stos``. Compared with ``in.stos``, the output has:
+
+* both image dimension lines doubled (``1 1 484 482`` becomes ``2 2 967 963``);
+* the translation and the rotation centre of the ``Rigid2DTransform`` doubled
+  (``vp 3 0.015182234046702388 26.324905395507812 -129.3226318359375 fp 2 241.5 240.5``
+  becomes ``vp 3 0.015182234046702388 52.649810791015625 -258.645263671875 fp 2 483.0 481.0``),
+  while the rotation angle (the first ``vp`` value) is unchanged;
+* the image and mask paths rewritten relative to the output file's folder. They were
+  ``../0691/...`` and are ``../../0691/...`` because the output is one folder deeper
+  than the input.
+
+Only the ``.stos`` file changes; the images it names are not touched.
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
