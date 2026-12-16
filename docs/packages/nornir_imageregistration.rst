@@ -86,6 +86,56 @@ it changes with the mask and ``-r``. ``backend=numpy`` is expected: the file
 entry point always uses the NumPy reference path, except for the median
 pre-filter (see the ``BlobFilterImageFile`` docstring).
 
+``nornir-translatemosaic`` (``scripts/nornir_translatemosaic.py``) re-arranges the
+tiles of a ``.mosaic`` file with the translate-only tile alignment and writes a new
+``.mosaic``. Options (``nornir-translatemosaic -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-input <path>``, ``-i``
+     - required
+     - Input ``.mosaic`` file. Must exist.
+   * - ``-output <path>``, ``-o``
+     - required
+     - Output ``.mosaic`` file. ``.mosaic`` is appended when the name has no ``.``;
+       the output folder is created if missing.
+   * - ``-tilepath <dir>``, ``-s``
+     - folder of the input mosaic
+     - Folder holding the tile images the mosaic lists. Must exist.
+
+Example, on the two-tile Redmond TEM mosaic ``Stage_two_tiles.mosaic`` (about 11.5%
+overlap) and its tiles ``127.png`` and ``148.png`` from the Nornir test images
+(``Images/Alignment/Redmond``; the tiles are in its ``001`` folder, copied here to
+``tiles``)::
+
+    nornir-translatemosaic -input Stage_two_tiles.mosaic -output translated.mosaic -tilepath tiles
+
+It prints the alignment progress, ending with ``Wrote: translated.mosaic``, and
+writes ``translated.mosaic`` (about 8 s on the test workstation). The input stored a
+mesh transform per tile; the output stores a translate-only ``Rigid2DTransform`` per
+tile::
+
+    format_version_number: 1
+    number_of_images: 2
+    pixel_spacing: 1
+    use_std_mask: 0
+    image:
+    127.png
+    Rigid2DTransform_double_2_2 vp 3 0.0 0.0 8.5146484375 fp 2 0.0 0.0
+    image:
+    148.png
+    Rigid2DTransform_double_2_2 vp 3 0.0 3633.916259765625 0.0 fp 2 0.0 0.0
+
+With the tiles next to the mosaic, ``-tilepath`` can be left out; the output of
+``nornir-translatemosaic -i Stage_two_tiles.mosaic -o out`` is byte-identical to the
+file above and is named ``out.mosaic``. Tile paths are resolved relative to the tile
+folder, so mosaics listing tiles in subfolders need that folder as ``-tilepath``.
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
