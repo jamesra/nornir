@@ -229,6 +229,46 @@ It prints ``Wrote: out/scaled2.stos``. Compared with ``in.stos``, the output has
 
 Only the ``.stos`` file changes; the images it names are not touched.
 
+``nornir-addtransforms`` (``scripts/nornir_addtransforms.py``) chains two ``.stos`` files:
+it maps the control space of the warped transform to the control space of the fixed
+transform and writes the result as a new ``.stos`` file, for example to carry a section's
+transform to the centre section of a volume through the transform of its neighbour.
+Options (``nornir-addtransforms -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-output <path>``, ``-o``
+     - required
+     - Output ``.stos`` file. The output folder is created if missing.
+   * - ``-fixed <path>``, ``-f``
+     - required
+     - The control-to-volume transform (for example ``3->1``). Must exist.
+   * - ``-warped <path>``, ``-w``
+     - required
+     - The mapped-to-control transform (for example ``4->3``). Must exist.
+
+Example, using ``1076-1177.stos`` from the ``SliceToVolume`` test fixture, copied to
+``in.stos``. Only the mechanics are shown: the same file is used for both inputs, so the
+result is that transform applied twice and does not describe a real section pair::
+
+    nornir-addtransforms -warped in.stos -fixed in.stos -output out/sum.stos
+
+It prints ``Wrote: out/sum.stos``. The image dimension lines and the image and mask paths
+are copied from the warped transform. The control points of the grid change as follows
+(first four values of the ``vp`` list)::
+
+    in.stos   vp 8 116.422 -45.076 1352.863 -45.077 ...
+    sum.stos  vp 8 243.585 -94.594 1594.103 -94.596 ...
+
+When an image path cannot be written relative to the output folder (here the images are on
+a drive the folder is not on), the tool prints a ``STOS path cannot be expressed relative``
+message and writes the path as an absolute one. The images themselves are not touched.
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
