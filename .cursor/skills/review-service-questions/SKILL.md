@@ -1,8 +1,8 @@
 ---
 name: review-service-questions
 description: >-
-  Ask James questions on the review service (review-kit in the agent-hub repo, http://192.168.0.6:8097): the question types, which type
-  for which question, how to ask (one tile at a time, per seam before the whole result, notes come with every
+  Ask James questions on the review service (review-kit in the agent-hub repo, http://192.168.0.6:8097): which type
+  for which question (the types themselves: `review_client.py types`), how to ask (one tile at a time, per seam before the whole result, notes come with every
   answer), and the build / submit / relay / answers / nudge / applied / finalize procedure, with the project and goal
   rules. Shared by the mosaic repair skill (rescue-damaged-section) and the section-registration repair skill
   (repair-section-registration); each keeps its own domain-specific question rules. Use whenever a question for
@@ -50,17 +50,10 @@ questions (the Pyre `task`, section-pair `image_overlap` with rotation and scale
 
 ## Question types
 
-- `image_translation_transform` (mosaic tiles and pieces, translation only) and `image_rigid_transform` (section pairs:
-  rotation, scale, translation): drag B onto A, with flicker and one-view-per-version for `versions`. Same payload
-  and answers as `image_overlap`, which is deprecated (agent-hub 06c1fcf); "image_overlap" elsewhere in these skills
-  means these two. Run `review_client.py self-update` and `types` before posting; `choose_one` and `task`
-  descriptions need a `## Background` section;
-- `approve_images`: flicker or side by side with shared zoom, plus metrics and close-up requests;
-- `layout_merge`: drag a layout's rigid fragments relative to each other, with versions to flicker (small
-  questions only: at most 8 movable pieces of several tiles each; rules in the mosaic skill);
-- `choose_one` (yes/no by default);
-- `task` (hand work in Pyre);
-- `prune` (which tiles to keep; rules in the mosaic skill).
+Before posting, run `review_client.py self-update`, then `review_client.py types`, and pick the type by its
+`use_when`. The site's list is the only description of the types; this skill does not copy it.
+`image_overlap` is deprecated (agent-hub 06c1fcf): where these skills say "image_overlap", use
+`image_translation_transform` for mosaic tiles and pieces, or `image_rigid_transform` for section pairs.
 
 ## Which type for which question
 
