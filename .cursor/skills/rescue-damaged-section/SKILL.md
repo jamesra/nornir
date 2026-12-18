@@ -399,6 +399,23 @@ be registered by correlation**; plan on a manual merge in Pyre.
 
 ## Installing a repair into RC2-mirror (dev container; one section, in order)
 
+**Why we install into the mirror (James, 2026-11-19).** RC2-mirror accumulates repairs until James is ready and makes
+it live; nothing is written to live RC2. Annotations are moved at go-live, not at install: the Viking session exports
+each section's annotations through the OLD mosaic and writes them through the new one then. So an install does not
+wait for the export, but the OLD Grid and Translated files and the backup must be kept until the remap is confirmed.
+**Anchor.** The default for a mirror that accumulates repairs is to install unanchored (`install_rescue.py --no-anchor`).
+Shifting the new mosaic so its centre tile keeps its old coordinates only mattered while annotations were going to
+stay where they were; the remap handles any shift. On a live, annotated volume (RC1) the anchor is James's call:
+read the `--dry-run` and show it to him (on a torn section one anchor fixes only one half, and a shift below zero
+makes Assemble crop the image).
+**Order used on RC1 54** (live volume): rescue copy; annotation transfer (old and new mosaics, remap); James's OK,
+including unlocking the section; backup to `_nornir_backups`; `install_rescue.py` dry run, then install; post-install
+(pyramid, Assemble 16/32/64 + Mask, AssembleTiles, Blob 16/32/64); neighbour scoring; alignment. The old files and
+the backup stay until the remap is confirmed; rescue-folder copies are deleted only when James says (the
+claude-transfer share is James-only too).
+Whatever the install changes, the section's registrations to its neighbours become stale: re-register them once,
+after all the section installs are settled, then run SliceToVolume once.
+
 `NB="/opt/venv/bin/python /workspace/nornir-buildmanager/nornir_buildmanager/__main__.py"`,
 `V=/storage4/RC2-mirror`, scripts from `scripts/`, `NORNIR_COMPUTATIONAL_LIBRARY=numpy` throughout.
 1. Translated pair: if only the Grid changed, move the same tiles of the installed Translated by the same vectors.
