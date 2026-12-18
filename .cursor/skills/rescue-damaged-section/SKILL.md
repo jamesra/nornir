@@ -443,6 +443,53 @@ after all the section installs are settled, then run SliceToVolume once.
 10. Re-register the section's pairs to its neighbours, then SliceToVolume:
     [repair-section-registration](../repair-section-registration/SKILL.md).
 
+## RepairNotes.md: the notes and the accepted files of a section
+
+Each section under repair has two records, each with one job:
+
+| Record | Holds | Maintained by |
+|---|---|---|
+| Channel `VolumeData.xml` | The live state of the transform nodes: path, content `Checksum`, input chain (`InputTransform`, `InputTransformChecksum`), `Locked`, dates, `cmd`, manual-offsets checksum, prune threshold, filter and tileset links | the pipeline and `install_rescue.py`, automatically |
+| `RepairNotes.md` (in `<work>\section<NNNN>\`) | The story of the repair in words, and the table of accepted files with their SHA-256 | the repairing session; `scripts/repair_manifest.py` rewrites the table |
+
+`RepairNotes.md` is the one file a section keeps beside its normal-form data (James, q001367). It has two parts:
+- **Notes:** which tiles were removed, which overlaps were problematic, which methods were tried and which worked.
+- **Accepted files:** a table inside a marked block, with the acceptance, each file's SHA-256, what it replaced and where it was installed.
+
+**What the table holds**
+1. The acceptance: who accepted, on which question id and date, and why (James's answer or the deciding metric).
+2. Every accepted file, including the ones that are not transform nodes: `manual-offsets` (`Translated_*_ManualOffsets.csv`), `settings` (`Translated_*_Settings.json`), `annotation-old` (Grid_old and Translated_old for the remap), `stos-manual` (GridM16/Manual, StosBrute64/Manual), `overlay` (About.xml, 131 taurine), `gain-table`, and the three node files `translated`, `grid`, `prune` as accepted before install.
+3. The file's SHA-256 as accepted, so an install uses exactly the file James approved even though many variants (`Grid_v3`, `Grid_v4`, `Grid_final`) sit in the rescue copy.
+4. What each file replaced (the old Grid's hash) and where and when it was installed.
+5. Known gaps, for example tiles placed at their 2015 position and not confirmed by correlation.
+
+**How it is kept**
+- A file is authoritative when it is in the table. The other files in the rescue copy are candidates; they are deleted, not backed up (`repair_manifest.py unlisted` lists them; delete by exact path).
+- The pre-install backup of the OLD installed files (`backup_section.sh`) stays until the annotation remap is confirmed, then it is deleted too.
+- Derived outputs (Tileset, TilePyramid, Mask, Blob, assembled images) are rebuilt by the pipeline and stay out of the table; the "pixels are right" checks cover them.
+- Whenever an accepted file changes, `repair_manifest.py update` rehashes it, so the table matches the file.
+- Before an install: `repair_manifest.py verify <RepairNotes.md>`. A missing file or a hash mismatch stops the install.
+- After an install: `repair_manifest.py verify <RepairNotes.md> --xml <channel VolumeData.xml>` prints `installed` for each node file whose XML `Checksum` equals nornir's checksum of the accepted file, so the XML stays the single record of node state. Write the installed Grid's SHA-256 and the date on the `Installed in:` line.
+
+**Layout**
+```markdown
+# Section 0075 repair notes
+(the story: tiles removed, problematic overlaps, methods tried)
+
+## Accepted files
+Base: Y:\Volumes\_nornir_work\rescue_rc2\TEM\0075\TEM
+Accepted by: James, rc2-75 q000123, 2026-12-01 (what he approved)
+Installed in: RC2-mirror, 2026-12-02, Grid sha256 <first 12>
+<!-- repair-files:begin -->
+| File | Role | SHA-256 | Updated | Why |
+|---|---|---|---|---|
+| Grid_v4.mosaic | grid | ... | 2026-12-01 | 655 tiles; the 120 unconfirmed fill tiles left out (James 11-05) |
+<!-- repair-files:end -->
+
+## Known gaps
+```
+`scripts/repair_manifest.py` (stdlib; the XML check needs the nornir venv) rewrites only the table block and keeps the file's own line endings: `init <RepairNotes.md> --base <folder>` adds the empty block to an existing notes file, `add <RepairNotes.md> <file> --role grid --why "..."`, `update <RepairNotes.md> [file ...]`, `verify <RepairNotes.md> [--role R] [--installed ROLE=PATH] [--xml <channel VolumeData.xml>]` (exit 1 on MISSING or MISMATCH), `unlisted <RepairNotes.md> <folder>`. Tested on a throwaway section with Windows line endings, and the XML check on section 22 (`installed` in RC2-mirror, `NOT INSTALLED` in live RC2).
+
 ## Review questions for mosaics
 
 How to ask James, the question types, what each answer means, nudging placements, and the build / submit / answers /
