@@ -59,6 +59,26 @@ triage, pick the method from the table, and end every round with the same metric
    layout piles tiles too, and a pitch taken from it was a dead end). Run it before building any question: on 1506, 12
    of 14 kept marks sat where pieces were stacked. `breakdown.py` never trusts a join that stacks two tiles over half
    of each other.
+8. **Classify every flagged seam before asking James.** Align the whole tile against each neighbour (the
+   crosscheck's all-offsets masked NCC at ds16, extrema-masked, sharpened at ds4) and score each candidate placement by
+   the quality of its overlapping region, whatever the size of that region: a small overlap with a strong score counts
+   as much as a large one, and two captures of almost the same field are placed by their peak like any other pair. No
+   overlap size sets a cut-off. A placement is scored when its masked region has textured pixels to correlate. For each
+   pair take the best-scoring placement and the score at the layout. All cut-offs are relative to the section's own
+   noise floor (p95 of the far-pair scores from the crosscheck, step 6, measured over placements of every overlap
+   size, so a small overlap that chance scores highly is judged against a floor that includes such chances), never
+   fixed numbers; the RC2 values in brackets are examples.
+   - **Aligned.** The best placement sits at the layout's offset, or the score at the layout is close to the best and
+     well above the noise floor. Nothing to ask. (RC2: 0.7 or more.)
+   - **Local fix.** The best placement lies elsewhere with a score clearly above the noise floor, and two or more
+     neighbours agree on the same correction for the tile. Move the tile rigidly (placement only, no grid step) with
+     every other tile pinned, then show it. A near-identical capture belongs here, placed by its peak. (RC2: 0.6 or
+     more.)
+   - **Across a tear or capture pass.** No placement scores above the noise floor, or the neighbours disagree. These
+     go to James as one `layout_merge` question per region (rigid fragments he can place), never one question per
+     tile, or to a Pyre merge pack. (RC2: best score below about 0.45.)
+   Report the counts per class with the question. When one tile agrees with its other neighbours and disagrees with
+   one, the piece is what is offset: move or leave the whole piece.
 
 ### 2. Damage type -> method -> tool -> stop check
 
