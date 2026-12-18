@@ -43,7 +43,8 @@ OUT = os.environ.get("RESCUE_WORK_DIR", os.path.dirname(os.path.dirname(os.path.
 DS = rescue_images.score_ds(SECTION)  # 4 for QuantMean, else 16
 IMG = rescue_images.level_dir(SECTION, DS)
 CRUSH = rescue_images.crush(SECTION)  # quantized tiles: codes, code 0 is tissue
-MIN_OVERLAP_PX = rescue_images.min_overlap_px(DS)  # ~4.6% of a tile; smaller overlaps are noise
+MIN_OVERLAP_PX = rescue_images.min_overlap_px(DS)  # ~4.6% of a tile: the main best_* columns, as before
+SMALL_OVERLAP_PX = rescue_images.small_overlap_px(DS)  # ~0.5%: smaller overlaps get their own small_* columns
 TILE_PX = rescue_images.tile_px(DS)  # overlap_frac's unit
 RADIUS = 4.5           # in stage pitches
 NULL_PITCHES = 1.5     # = calibrate.NULL_PITCHES: Stage corners further apart than this never overlapped
@@ -98,12 +99,12 @@ def masked_ncc(ta: int, tb: int):
     sab = inv(fa * np.conj(fb))
     saa = inv(fa2 * np.conj(fmb))
     sbb = inv(fma * np.conj(fb2))
-    safe = np.where(n >= MIN_OVERLAP_PX, n, np.inf)
+    safe = np.where(n >= SMALL_OVERLAP_PX, n, np.inf)
     num = sab - sa * sb / safe
     var_a = saa - sa * sa / safe
     var_b = sbb - sb * sb / safe
     # intensity std below ~2 grey levels in the overlap is flat resin or background: NCC is meaningless there
-    ok = (n >= MIN_OVERLAP_PX) & (var_a > 4.0 * safe) & (var_b > 4.0 * safe)
+    ok = (n >= SMALL_OVERLAP_PX) & (var_a > 4.0 * safe) & (var_b > 4.0 * safe)
     den = np.sqrt(np.where(ok, var_a * var_b, 1.0))
     ncc = np.where(ok, num / den, -np.inf)
     ncc = np.where(ncc > 1.0001, -np.inf, ncc)
@@ -132,7 +133,11 @@ def work(job):
     ta, partners, exp, sd, std, nul = job
     rows = []
     for tb in partners:
-        ncc, n = masked_ncc(ta, tb)
+        every, n = masked_ncc(ta, tb)  # every placement from SMALL_OVERLAP_PX up
+        ncc = np.where(n >= MIN_OVERLAP_PX, every, -np.inf)  # the overlaps the best_* columns have always covered
+        small = np.where(n < MIN_OVERLAP_PX, every, -np.inf)  # the smaller ones, scored since q002240
+        sy, sx = np.unravel_index(int(np.argmax(small)), small.shape)
+        small_best = float(small[sy, sx])
         iy, ix = np.unravel_index(int(np.argmax(ncc)), ncc.shape)
         best = float(ncc[iy, ix])
         dy = iy if iy < N // 2 else iy - N
@@ -141,7 +146,9 @@ def work(job):
         at_expected, _ = at_shift(ncc, n, (ey, ex))
         null_ncc, null_frac = at_shift(ncc, n, nul[tb]) if tb in nul else (float("nan"), float("nan"))
         rows.append((ta, tb, best, dy * DS, dx * DS, float(n[iy, ix]) / TILE_PX, at_expected, ey * DS, ex * DS,
-                     std[ta], std[tb], sd[tb], second_best(ncc, iy, ix), null_ncc, null_frac, DS))
+                     std[ta], std[tb], sd[tb], second_best(ncc, iy, ix), null_ncc, null_frac, DS,
+                     small_best, (sy if sy < N // 2 else sy - N) * DS, (sx if sx < N // 2 else sx - N) * DS,
+                     float(n[sy, sx]) / TILE_PX, at_shift(every, n, (ey, ex))[0]))
     return rows
 
 
@@ -269,7 +276,8 @@ def main() -> None:
             jobs = [(ta, partners, exp, sd, {t: std[t] for t in (ta, *partners)}, nul)
                     for (ta, partners, exp, sd), nul in zip(jobs, nuls)]
             f.write("A\tB\tbest_ncc\tbest_dy\tbest_dx\toverlap_frac\tncc_at_layout\tlayout_dy\tlayout_dx\tstdA\tstdB"
-                    "\tstage_dist\tsecond_ncc\tnull_ncc\tnull_frac\tds\n")
+                    "\tstage_dist\tsecond_ncc\tnull_ncc\tnull_frac\tds"
+                    "\tsmall_ncc\tsmall_dy\tsmall_dx\tsmall_overlap_frac\tlayout_ncc_any\n")
             for k, rows in enumerate(pool.map(work, jobs, chunksize=4)):
                 for r in rows:
                     f.write("\t".join(f"{v:.4f}" if isinstance(v, float) else str(v) for v in r) + "\n")

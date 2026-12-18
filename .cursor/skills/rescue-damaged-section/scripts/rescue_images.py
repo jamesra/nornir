@@ -103,6 +103,63 @@ def min_overlap_px(ds: float) -> float:
     return 3000.0 * (16.0 / ds) ** 2
 
 
+#: The smallest overlap (ds16 px, ~0.5% of a tile) the masked NCC is defined on: it needs enough textured pixels to
+#: correlate. No overlap size above it is excluded (James, q002240, 2026-12-18); a score is judged against the noise
+#: floor of its own overlap size (:func:`band_floors`).
+SMALL_OVERLAP_PX16 = 300.0
+#: Overlap-size bands, as fractions of a tile, the noise floor is measured in; the third edge is the old 3000 px floor.
+OVERLAP_BAND_EDGES = (0.0, 0.02, 3000.0 / 65025.0, 0.15, 2.0)
+
+
+def small_overlap_px(ds: float) -> float:
+    """The smallest overlap the masked NCC is scored on at downsample ds: 300 ds16 px (~0.5% of a tile)."""
+    return SMALL_OVERLAP_PX16 * (16.0 / ds) ** 2
+
+
+def overlap_band(frac: float) -> int:
+    """Index of the overlap-size band (:data:`OVERLAP_BAND_EDGES`) that ``frac`` of a tile falls in."""
+    for band in range(len(OVERLAP_BAND_EDGES) - 1):
+        if frac < OVERLAP_BAND_EDGES[band + 1]:
+            return band
+    return len(OVERLAP_BAND_EDGES) - 2
+
+
+def _finite(value: str | None) -> float | None:
+    """A TSV cell as a finite float, else None (missing column, blank, nan, -inf)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if np.isfinite(number) else None
+
+
+def pair_placements(row: dict) -> list[tuple[float, float]]:
+    """The (score, overlap fraction) placements a crosscheck row records: the best at 4.6% of a tile or more, and the
+    best smaller one (``small_ncc`` columns), whichever the TSV has."""
+    out = []
+    for score, frac in (("best_ncc", "overlap_frac"), ("small_ncc", "small_overlap_frac")):
+        s, f = _finite(row.get(score)), _finite(row.get(frac))
+        if s is not None and f is not None:
+            out.append((s, f))
+    return out
+
+
+def band_floors(rows: list[dict], far_distance: float, percentile: float = 95.0, min_pairs: int = 20) -> list[float]:
+    """The section's noise floor in each overlap-size band: the ``percentile`` of the best scores of unrelated (far)
+    pairs whose placement falls in that band. A band with fewer than ``min_pairs`` samples takes the nearest band
+    that has enough; nan when no band does."""
+    samples: list[list[float]] = [[] for _ in range(len(OVERLAP_BAND_EDGES) - 1)]
+    for row in rows:
+        dy, dx = _finite(row.get("layout_dy")), _finite(row.get("layout_dx"))
+        if dy is None or dx is None or float(np.hypot(dy, dx)) <= far_distance:
+            continue
+        for score, frac in pair_placements(row):
+            samples[overlap_band(frac)].append(score)
+    floors = [float(np.percentile(v, percentile)) if len(v) >= min_pairs else float("nan") for v in samples]
+    valid = [b for b, f in enumerate(floors) if np.isfinite(f)]
+    return [floors[min(valid, key=lambda v: abs(v - b))] if valid else float("nan") for b in range(len(floors))]
+
+
 @functools.cache
 def score_ds(channel_dir: str) -> int:
     """The downsample the correlation scripts read the filter at: QUANTMEAN_DS when its ds4 tiles are QuantMean,

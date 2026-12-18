@@ -31,9 +31,31 @@ import crosscheck_pairs
 import rescue_images
 
 SECTION = rescue_images.section_dir()
-MIN_OVERLAP_FRAC = 0.03
-FLOOR = 0.45          # NCC below this is treated as noise for a repeating-cell tissue at ds16
+MIN_OVERLAP_FRAC = rescue_images.SMALL_OVERLAP_PX16 / 65025.0  # ~0.5% of a ds16 tile: the NCC is defined from here
+FLOOR = 0.45          # Fallback noise floor, used only when no crosscheck TSV names the section's own floors
 AGREE_PX = 48         # full-res px; two neighbour corrections within this agree
+
+
+def _section_floors() -> list[float] | None:
+    """The section's noise floor per overlap-size band from the crosscheck TSV named in CROSSCHECK_TSV, else None."""
+    path = os.environ.get("CROSSCHECK_TSV")
+    if not path:
+        return None
+    import csv
+    with open(path, encoding="utf-8") as f:
+        floors = rescue_images.band_floors(list(csv.DictReader(f, delimiter="\t")), 2.5 * 3590.0)
+    return floors if any(np.isfinite(floors)) else None
+
+
+FLOORS = _section_floors()
+
+
+def floor_for(overlap_frac: float) -> float:
+    """The noise floor a correction's score is judged against: that of its own overlap size when CROSSCHECK_TSV gives
+    the section's floors, else the fixed FLOOR (which the triage rule, SKILL.md Triage step 8, replaces)."""
+    if FLOORS is None:
+        return FLOOR
+    return FLOORS[rescue_images.overlap_band(overlap_frac)]
 
 
 def load(ds: int, tid: int, cache: dict) -> tuple:
@@ -64,7 +86,7 @@ def masked_ncc(a, ma, b, mb):
     va, vb = saa - sa * sa / safe, sbb - sb * sb / safe
     ok = (n >= min_n) & (va > 4.0 * safe) & (vb > 4.0 * safe)
     ncc = np.where(ok, num / np.sqrt(np.where(ok, va * vb, 1.0)), -np.inf)
-    return np.where(ncc > 1.0001, -np.inf, ncc), n_pad
+    return np.where(ncc > 1.0001, -np.inf, ncc), n_pad, n
 
 
 def windowed_peak(ncc, n_pad, centre, radius):
@@ -110,29 +132,31 @@ def neighbours(ts, t, exclude=()):
 
 
 def correction(ts, n, t, window, cache):
-    """(ncc_at_layout, best ncc, correction (dy, dx) in full-res px) for moving t relative to pinned n."""
+    """(ncc_at_layout, best ncc, correction (dy, dx) in full-res px, overlap fraction of the best placement) for
+    moving t relative to pinned n."""
     a, ma = load(16, n, cache)
     b, mb = load(16, t, cache)
-    ncc, n_pad = masked_ncc(a, ma, b, mb)
+    ncc, n_pad, overlap = masked_ncc(a, ma, b, mb)
     e16 = layout_offset(ts[n], ts[t], 16)
     at = ncc[int(round(e16[0])) % n_pad, int(round(e16[1])) % n_pad]
     pk = windowed_peak(ncc, n_pad, e16, window / 16.0)
     if pk is None:
-        return float(at), None, None
+        return float(at), None, None, 0.0
+    frac = float(overlap[pk[1] % n_pad, pk[2] % n_pad]) / a.size  # the best placement's overlap, in tiles
     # sharpen at ds4 around the ds16 peak
     a4, ma4 = load(4, n, cache)
     b4, mb4 = load(4, t, cache)
-    ncc4, n4 = masked_ncc(a4, ma4, b4, mb4)
+    ncc4, n4, _ = masked_ncc(a4, ma4, b4, mb4)
     pk4 = windowed_peak(ncc4, n4, (pk[1] * 4, pk[2] * 4), 6)
     e4 = layout_offset(ts[n], ts[t], 4)
     if pk4 is None:
-        return float(at), pk[0], (np.array(pk[1:]) - e16) * 16
-    return float(at), pk[0], (np.array(pk4[1:]) - e4) * 4
+        return float(at), pk[0], (np.array(pk[1:]) - e16) * 16, frac
+    return float(at), pk[0], (np.array(pk4[1:]) - e4) * 4, frac
 
 
 def consensus(corrs):
     """Largest set of above-floor corrections agreeing within AGREE_PX; returns (vector, members) or (None, [])."""
-    good = [(k, c) for k, nc, c in corrs if c is not None and nc >= FLOOR]
+    good = [(k, c) for k, nc, c, frac in corrs if c is not None and nc >= floor_for(frac)]
     best = (None, [])
     for k, c in good:
         members = [(k2, c2) for k2, c2 in good if np.hypot(*(c2 - c)) <= AGREE_PX]
@@ -148,8 +172,8 @@ def diagnose(layout: str, ids: list[int]) -> None:
     for t in ids:
         rows = []
         for n in neighbours(ts, t):
-            at, nc, c = correction(ts, n, t, 600, cache)
-            rows.append((n, nc if nc is not None else -1, c))
+            at, nc, c, frac = correction(ts, n, t, 600, cache)
+            rows.append((n, nc if nc is not None else -1, c, frac))
             cs = "-" if c is None else f"({c[0]:+.0f}, {c[1]:+.0f})"
             print(f"tile {t} vs {n}: ncc at layout {at:.2f}, windowed peak {nc if nc is not None else float('nan'):.2f}, correction {cs}")
         v, mem = consensus(rows)
@@ -178,8 +202,8 @@ def apply(layout: str, out: str, plan_path: str) -> None:
             rows = []
             for t in group:
                 for n in neighbours(ts, t, exclude=group):
-                    _, nc, c = correction(ts, n, t, window, cache)
-                    rows.append((n, nc if nc is not None else -1, c))
+                    _, nc, c, frac = correction(ts, n, t, window, cache)
+                    rows.append((n, nc if nc is not None else -1, c, frac))
             v, mem = consensus(rows)
             if v is None or len(mem) < 2:
                 report.append(f"group {group}: not moved (fewer than 2 agreeing neighbours)")

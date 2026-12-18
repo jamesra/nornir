@@ -158,7 +158,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `rescue_images.py` | which filter to read and how (Leveled vs crushed Quantized) | imported by the others |
 | `prepass_quantmean.py` | a crushed section's QuantMean filter (ds4/ds16 block means of the level-001 codes) | once per crushed section, before the crosscheck |
 | `crosscheck_pairs.py` | masked NCC of every tile pair within 4 pitches (ds16; ds4 for QuantMean) -> TSV; Stage tiles the layout lacks are left out and listed (removed by James in pair_rounds answers, or other) | triage; end of every round |
-| `crosscheck_summary.py` | median NCC at layout, poor edges, misplaced pairs, culprit tiles | after each crosscheck |
+| `crosscheck_summary.py` | median NCC at layout, poor edges, misplaced pairs, culprit tiles; the noise floor per overlap size and the triage counts (aligned, peak elsewhere, below the noise floor) | after each crosscheck |
 | `tile_overlap_stats.py` | pairs overlapping > 15/25/50/90% | stacking check; after Translate |
 | `prune_check.py` | Prune mosaic vs scores, flat tiles kept, old vs new prune | prune step |
 | `rebuild_leveled_tiles.py` | Leveled tiles for tiles the old prune dropped | before translate/install |
@@ -250,7 +250,8 @@ be registered by correlation**; plan on a manual merge in Pyre.
    (tile pitch against tile size) or its capture notes before reading the threshold.
 4. **Diagnose with an all-pairs NCC** (`scripts/crosscheck_pairs.py`, ds16 (ds4 for QuantMean), every pair within 4 stage
    pitches, about 39k pairs, 3-4 minutes on 16 cores). Run it with `CROSSCHECK_EXTREMA=1`.
-   - Use a **masked** NCC with a minimum overlap (3,000 px at ds16) and a variance floor; without the
+   - Use a **masked** NCC defined from 300 px of overlap at ds16 and a variance floor, judged against the noise floor
+     of its own overlap size (Triage step 8); without the
      floor flat regions return NCC far above 1.
    - Estimate the noise floor from pairs more than 12,000 px apart (their best peak is noise). Then
      "strong peaks that disagree with the layout" should be compared with the count the noise floor predicts:
@@ -293,7 +294,7 @@ be registered by correlation**; plan on a manual merge in Pyre.
    - **Coverage never decides placement.** A torn section can move during capture, leaving regions uncaptured (real
      holes) and others captured twice (duplicate tissue, often rotated). Do not add rules that keep or revert a tile
      because of the hole or overlap it creates; a strong match at a large overlap with a settled tile is a valid
-     placement. crosscheck_pairs.py scores every offset with at least 3,000 px of overlap, large overlaps included.
+     placement. crosscheck_pairs.py scores every offset from about 0.5% of a tile (300 px at ds16) up, large overlaps included: the `best_*` columns cover 4.6% and above as always, and the `small_*` columns and `layout_ncc_any` cover the smaller placements.
    - **Pass order:** pass 1 places loose tiles by translation only (wide search, high overlaps included). Pass 2, only
      for tiles still unplaced, tries rotation: log-polar (StosBrute path, `search_scale=False`, optional +/-5% scale
      only as an off-by-default fallback) against the tile's 2-4 nearest settled tiles, then NCC at that angle, accepted
@@ -398,7 +399,9 @@ be registered by correlation**; plan on a manual merge in Pyre.
 
 ## Placement-only fixes and Pyre merge packs (user, 2026-11-20: no grid step in repairs)
 
-- `scripts/place_tiles.py diagnose <layout> <tiles>` measures each tile against its neighbours within +-600 px;
+- `scripts/place_tiles.py diagnose <layout> <tiles>` measures each tile against its neighbours within +-600 px, judging
+  each score against the noise floor of its own overlap size when `CROSSCHECK_TSV` names the section's crosscheck TSV
+  (otherwise a fixed 0.45);
   `apply <layout> <out> <plan.json>` moves groups rigidly, every other tile pinned: by the neighbours' agreed
   correction (2+ agreeing), or `"fixed"` to the offset a reference tile had in another layout (pairs the user says
   were right before; the group's first tile is the one matched). Section 11 (2026-11-21): the strip 29-31/47-49 above a
