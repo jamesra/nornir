@@ -269,6 +269,59 @@ When an image path cannot be written relative to the output folder (here the ima
 a drive the folder is not on), the tool prints a ``STOS path cannot be expressed relative``
 message and writes the path as an absolute one. The images themselves are not touched.
 
+``nornir-slice-to-mosaic`` (``scripts/nornir_slicetomosaic.py``) renders the warped
+(mapped) image of a ``.stos`` file into the space of the fixed (control) image and writes
+it as one image, for example to look at how well two sections line up. Options
+(``nornir-slice-to-mosaic -h`` prints the same list):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 66
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``-input <path>``, ``-i``
+     - required
+     - Input ``.stos`` file. Must exist.
+   * - ``-output <path>``, ``-o``
+     - required
+     - Output image. The output folder is created if missing.
+   * - ``-fixed <path>``, ``-f``
+     - the ``.stos`` entry
+     - Fixed image; replaces the control image path stored in the ``.stos`` file.
+       Must exist.
+   * - ``-warped <path>``, ``-w``
+     - the ``.stos`` entry
+     - Warped image; replaces the mapped image path stored in the ``.stos`` file.
+       Must exist.
+   * - ``-scale <float>``, ``-s``
+     - 1.0
+     - Factor applied to the transform and to the output, for input images that are
+       a different size than the transform.
+   * - ``-cuda``, ``-c``
+     - off
+     - Use the GPU (CuPy) when available; the default uses NumPy.
+
+The images named inside the ``.stos`` file must exist; when they do not (a ``.stos``
+copied to another machine), pass ``-fixed`` and ``-warped``.
+
+Example, on the control-to-mapped transform
+``690-691_ctrl-TEM_Leveled_map-TEM_Leveled.stos`` from the ``Grid32`` folder of the
+``PlatformRaw/IDOC/RC2_4Square_Aligned/TEM`` test fixture (copied to ``in.stos``), with
+the downsample-32 images ``0691_TEM_Leveled.png`` (the control image, copied to
+``fixed.png``) and ``0690_TEM_Leveled.png`` (the mapped image, copied to
+``warped.png``) from ``0691/TEM/Leveled/Images/032`` and ``0690/TEM/Leveled/Images/032``::
+
+    nornir-slice-to-mosaic -input in.stos -output out/warped_out.png -fixed fixed.png -warped warped.png
+
+It prints ``Wrote: out/warped_out.png`` (about 2 s on the test workstation) and writes
+an 8-bit grayscale image 242 x 242 pixels, the size of the fixed image. With
+``-scale 0.5`` the output is 121 x 121 pixels. Without ``-fixed`` and ``-warped`` the
+command stops with ``Unable to read size from <path>`` when the paths in the ``.stos``
+file do not exist on the machine. Only the output image is created; the ``.stos``
+file and the input images are not touched.
+
 **API reference**
 
 * :doc:`../api/nornir_imageregistration`
