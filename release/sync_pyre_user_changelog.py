@@ -91,6 +91,11 @@ def _md_bullet_to_rst(line: str) -> str:
     return stripped
 
 
+def _without_html_comments(body: str) -> str:
+    """Drop ``<!-- ... -->`` maintainer notes (one or many lines), with the line they end on."""
+    return re.sub(r"^[ \t]*<!--.*?-->[ \t]*\n?", "", body, flags=re.DOTALL | re.MULTILINE)
+
+
 def changelog_to_rst(changelog_path: Path) -> str:
     """Convert the user changelog markdown into an RST page body."""
     text = changelog_path.read_text(encoding="utf-8")
@@ -121,7 +126,7 @@ def changelog_to_rst(changelog_path: Path) -> str:
         lines.append(heading)
         lines.append("-" * len(heading))
         lines.append("")
-        for raw in body.splitlines():
+        for raw in _without_html_comments(body).splitlines():
             if not raw.strip():
                 lines.append("")
                 continue
