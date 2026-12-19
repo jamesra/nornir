@@ -90,10 +90,10 @@ A name found only in its own definition and in tests is a candidate; a name foun
 In real code paths, not test-only or dead code:
 
 - mutable default arguments;
-- bare `except:` or `except Exception: pass` hiding failures; `assert` used for runtime validation;
+- bare `except:` or `except Exception: pass` hiding failures. An `assert` that validates input is not a defect here: nornir never runs with `-O` or `PYTHONOPTIMIZE`, so it already raises;
 - late-binding closures in loops (lambdas or inner functions capturing the loop variable), including tasks queued to pools;
 - unclosed files, sockets, SQLite connections, or pool handles; missing `with`;
-- `open()` without explicit `encoding` for text that may be non-ASCII (locale-dependent reads are invisible on a UTF-8 host);
+- `open()` without explicit `encoding` for text that real data fills with non-ASCII (user-chosen paths, notes, settings); files holding only tile paths, numbers or nornir-written XML are ASCII in practice (locale-dependent reads are invisible on a UTF-8 host);
 - numpy integer overflow (products of `uint8`/`uint16`/`int32` dimensions or pixel counts) and unsigned subtraction wrap-around;
 - exact `float ==`, and absolute epsilons that do not scale;
 - `%` and `//` on negative coordinates; `round()` banker's rounding where away-from-zero is meant;
