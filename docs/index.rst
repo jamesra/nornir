@@ -38,6 +38,7 @@ Nornir takes large sets of overlapping images in 2D and produces registered (ali
    :caption: Agents and contributors
 
    agents
+   decisions/index
 
 .. toctree::
    :maxdepth: 2
