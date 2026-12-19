@@ -104,7 +104,7 @@ Enforced rules
 --------------
 
 The contracts are in ``.importlinter`` at the monorepo root, each with a one-line reason. They run through
-``architecture.py check`` (not plain ``lint-imports``, which needs every package installed). All four held when the
+``architecture.py check`` (not plain ``lint-imports``, which needs every package installed). All five held when the
 page was written.
 
 .. list-table::
@@ -123,6 +123,10 @@ page was written.
      - ``nornir_shared`` imports no other package of the monorepo.
    * - ``pools-below-apps``
      - ``nornir_pools`` imports no application and no library other than ``nornir_shared``.
+   * - ``shared-acyclic``
+     - The modules of ``nornir_shared`` form no import cycle. ``mqtt_transport`` holds the MQTT client under both
+       ``prettyoutput`` and ``mqtt_telemetry``, and ``prettyoutput`` imports ``mqtt_telemetry``, never the reverse
+       (:doc:`decisions/0005-break-shared-cycle-first`).
 
 Rules not yet enforced
 ----------------------
@@ -130,7 +134,6 @@ Rules not yet enforced
 These rules fail against the code today, so they are not in ``.importlinter`` and carry no exemption. The decision
 records under :doc:`decisions/index` say what happens to each.
 
-- ``arch-acyclic-nornir_imageregistration``, ``arch-acyclic-nornir_buildmanager``, ``arch-acyclic-pyre``,
-  ``arch-acyclic-nornir_shared``: each package has cycles between its own subpackages (the graph's
-  ``subpackageCycles``). Decided: break the cycles first, then add the ``acyclic_siblings`` contract (records
-  0002-0005).
+- ``arch-acyclic-nornir_imageregistration``, ``arch-acyclic-nornir_buildmanager``, ``arch-acyclic-pyre``: each
+  package has cycles between its own subpackages (the graph's ``subpackageCycles``). Decided: break the cycles first,
+  then add the ``acyclic_siblings`` contract (records 0002-0004).
