@@ -124,11 +124,13 @@ page was last updated.
    * - ``pools-below-apps``
      - ``nornir_pools`` imports no application and no library other than ``nornir_shared``.
    * - ``shared-acyclic``
-     - The modules of ``nornir_shared`` form no import cycle. ``mqtt_transport`` holds the MQTT client under both
+     - No cycle between sibling modules of ``nornir_shared`` (imports of a parent package ``__init__`` are not
+       counted). ``mqtt_transport`` holds the MQTT client under both
        ``prettyoutput`` and ``mqtt_telemetry``, and ``prettyoutput`` imports ``mqtt_telemetry``, never the reverse
        (:doc:`decisions/0005-break-shared-cycle-first`).
    * - ``imageregistration-acyclic``
-     - The subpackages and modules of ``nornir_imageregistration`` form no import cycle at any depth. The
+     - No cycle between sibling modules or subpackages of ``nornir_imageregistration`` (imports of a parent
+       package ``__init__`` are not counted). The
        ``BoundingBox`` builders live in ``spatial.boundingbox``, which imports ``spatial.converters``, never the
        reverse (:doc:`decisions/0002-break-imageregistration-cycles-first`).
 

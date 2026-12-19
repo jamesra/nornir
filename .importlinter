@@ -92,7 +92,7 @@ forbidden_modules =
     nornir_web
     pyre
 
-# nornir_shared's modules form no import cycle: mqtt_transport holds the MQTT client under both
+# No cycle between sibling modules of nornir_shared (imports of a parent package __init__ are not counted): mqtt_transport holds the MQTT client under both
 # prettyoutput and mqtt_telemetry, and prettyoutput imports mqtt_telemetry, never the reverse
 # (docs/decisions/0005-break-shared-cycle-first.md).
 [importlinter:contract:shared-acyclic]
@@ -101,7 +101,7 @@ type = acyclic_siblings
 ancestors =
     nornir_shared
 
-# nornir_imageregistration's subpackages and modules form no import cycle at any depth; A4 wakes broke the
+# nornir_imageregistration's sibling modules and subpackages form no cycle (imports of a parent package __init__ are not counted); A4 wakes broke the
 # cycles listed in docs/decisions/0002-break-imageregistration-cycles-first.md, the last one by moving the
 # BoundingBox builders from spatial.converters into spatial.boundingbox.
 [importlinter:contract:imageregistration-acyclic]
