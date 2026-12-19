@@ -8,8 +8,8 @@
 # Only rules the import graph satisfies today are here, one-line reason each. A rule that fails today
 # is a decision, never a contract with a silent exemption; an exemption is added only with the decision
 # record that accepted it, cited beside it. Not here yet: acyclic_siblings for
-# nornir_imageregistration, nornir_buildmanager and pyre (each has cycles between its subpackages;
-# decisions 0002-0004 under docs/decisions/ say to break them first).
+# nornir_buildmanager and pyre (each has cycles between its subpackages; decisions 0003-0004 under
+# docs/decisions/ say to break them first).
 
 [importlinter]
 root_packages =
@@ -100,3 +100,12 @@ name = nornir_shared modules form no import cycle
 type = acyclic_siblings
 ancestors =
     nornir_shared
+
+# nornir_imageregistration's subpackages and modules form no import cycle at any depth; A4 wakes broke the
+# cycles listed in docs/decisions/0002-break-imageregistration-cycles-first.md, the last one by moving the
+# BoundingBox builders from spatial.converters into spatial.boundingbox.
+[importlinter:contract:imageregistration-acyclic]
+name = nornir_imageregistration subpackages form no import cycle
+type = acyclic_siblings
+ancestors =
+    nornir_imageregistration
