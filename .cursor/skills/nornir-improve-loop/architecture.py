@@ -52,7 +52,10 @@ def build_graph(packages: dict[str, Path]) -> dict[str, Any]:
     """Return nodes, package-level edges with referencing files, and package and subpackage cycles."""
     import grimp
 
-    graph = grimp.build_graph(*packages, include_external_packages=False, cache_dir=None)
+    # Runtime imports only, matching exclude_type_checking_imports in .importlinter: an import under
+    # `if TYPE_CHECKING:` never runs, so it cannot form a runtime cycle.
+    graph = grimp.build_graph(*packages, include_external_packages=False, exclude_type_checking_imports=True,
+                              cache_dir=None)
     counts: Counter[tuple[str, str]] = Counter()
     files: dict[tuple[str, str], set[str]] = defaultdict(set)
     sub_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)

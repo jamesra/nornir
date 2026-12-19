@@ -26,6 +26,8 @@ root_packages =
     nornir_web
     pyre
 include_external_packages = False
+# Imports under `if TYPE_CHECKING:` never run, so they cannot form a runtime cycle; count runtime imports only.
+exclude_type_checking_imports = True
 
 # Each application ships and deploys on its own (Pyre installer, nornir-build image, web, dashboard),
 # so none may pull in another.
