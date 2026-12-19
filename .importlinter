@@ -7,10 +7,9 @@
 #
 # Only rules the import graph satisfies today are here, one-line reason each. A rule that fails today
 # is a decision, never a contract with a silent exemption; an exemption is added only with the decision
-# record that accepted it, cited beside it. Not here yet, open as decisions on 2026-12-05:
-#   arch-pools-layer (nornir_pools below nornir_imageregistration; one guarded import in
-#   nornir_pools/__init__.py breaks it) and acyclic_siblings for nornir_imageregistration,
-#   nornir_buildmanager, pyre and nornir_shared (each has cycles between its subpackages).
+# record that accepted it, cited beside it. Not here yet: acyclic_siblings for
+# nornir_imageregistration, nornir_buildmanager, pyre and nornir_shared (each has cycles between its
+# subpackages; decisions 0002-0005 under docs/decisions/ say to break them first).
 
 [importlinter]
 root_packages =
@@ -42,7 +41,7 @@ modules =
     cherrypyhost
 
 # Libraries never reach up into applications, the middle libraries stay independent of each other,
-# and nornir_shared sits under everything. nornir_pools is left out until arch-pools-layer is decided.
+# and nornir_shared sits under everything. nornir_pools is covered by pools-below-apps.
 [importlinter:contract:package-layers]
 name = Applications above libraries above nornir_shared
 type = layers
@@ -71,10 +70,11 @@ forbidden_modules =
     nornir_web
     pyre
 
-# nornir_pools is a low-level library: it imports no application and no sibling library. Its one
-# nornir_imageregistration import is the open decision arch-pools-layer and is deliberately not listed.
+# nornir_pools is a low-level library: it imports no application and no other library but
+# nornir_shared. Higher packages configure its workers through register_worker_init instead
+# (docs/decisions/0001-pools-worker-init-hook.md).
 [importlinter:contract:pools-below-apps]
-name = nornir_pools imports no application or sibling library except nornir_imageregistration (open decision)
+name = nornir_pools imports no application or library except nornir_shared
 type = forbidden
 source_modules =
     nornir_pools
@@ -84,6 +84,7 @@ forbidden_modules =
     dm4
     nornir_buildmanager
     nornir_dashboard
+    nornir_imageregistration
     nornir_volumecontroller
     nornir_volumemodel
     nornir_web

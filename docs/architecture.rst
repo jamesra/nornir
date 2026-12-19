@@ -87,7 +87,8 @@ Each row is one package and the packages it imports, taken from the graph's edge
    * - ``nornir_imageregistration``
      - ``nornir_pools``, ``nornir_shared``
    * - ``nornir_pools``
-     - ``nornir_shared``, ``nornir_imageregistration`` (one guarded lazy import; see the open decision below)
+     - ``nornir_shared`` (``nornir_imageregistration`` configures pool workers through
+       ``nornir_pools.register_worker_init``, so the dependency points down; :doc:`decisions/0001-pools-worker-init-hook`)
    * - ``nornir_volumemodel``
      - ``nornir_shared``
    * - ``nornir_shared``
@@ -96,7 +97,8 @@ Each row is one package and the packages it imports, taken from the graph's edge
      - none of the other packages
 
 The applications are at the top, ``nornir_imageregistration`` and the other libraries sit in the middle, and
-``nornir_shared`` is the base.
+``nornir_shared`` is the base. ``nornir_pools`` sits below ``nornir_imageregistration``; the package graph has no
+cycles.
 
 Enforced rules
 --------------
@@ -120,19 +122,15 @@ page was written.
    * - ``shared-is-base``
      - ``nornir_shared`` imports no other package of the monorepo.
    * - ``pools-below-apps``
-     - ``nornir_pools`` imports no application and no sibling library other than ``nornir_imageregistration``.
+     - ``nornir_pools`` imports no application and no library other than ``nornir_shared``.
 
-Open decisions
---------------
+Rules not yet enforced
+----------------------
 
-These rules fail against the code today, so they are not in ``.importlinter`` and carry no exemption. Each is waiting
-for a decision (no decision records exist yet under ``docs/decisions/``).
+These rules fail against the code today, so they are not in ``.importlinter`` and carry no exemption. The decision
+records under :doc:`decisions/index` say what happens to each.
 
-- ``arch-pools-layer``: ``nornir_pools`` should sit below ``nornir_imageregistration``. One guarded lazy import in
-  ``nornir-pools/nornir_pools/__init__.py`` (``ConfigureForkPoolWorker``, for forked workers) points back up. It is
-  the only package-level cycle (``nornir_imageregistration`` and ``nornir_pools``). Options: an exemption cited by its
-  decision record, a worker-init hook in ``nornir_pools`` that ``nornir_imageregistration`` registers, or no rule.
 - ``arch-acyclic-nornir_imageregistration``, ``arch-acyclic-nornir_buildmanager``, ``arch-acyclic-pyre``,
   ``arch-acyclic-nornir_shared``: each package has cycles between its own subpackages (the graph's
-  ``subpackageCycles``). Options per package: break the cycles first, then add the ``acyclic_siblings`` contract, or
-  no rule.
+  ``subpackageCycles``). Decided: break the cycles first, then add the ``acyclic_siblings`` contract (records
+  0002-0005).
