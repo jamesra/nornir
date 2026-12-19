@@ -87,12 +87,11 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
 }
 
-# Viking owns its deployment pages (Viking repo: Documentation/source/deployment/).
+# Viking owns its deployment pages (Viking repo: Documentation/source/deployment/),
+# published on the umbrella site under reference/viking/server/deployment/.
 # Usage: :viking:`TLS <tls.html>`.
-# TODO verify URL: Viking's Documentation/README.md names the publish repo "connectomes.github.io";
-# change this base if the Viking site is published there instead.
 extlinks = {
-    "viking": ("https://jamesra.github.io/Viking/deployment/%s", "%s"),
+    "viking": ("https://connectomes.pitt.edu/reference/viking/server/deployment/%s", "%s"),
 }
 
 # -- HTML -------------------------------------------------------------------
