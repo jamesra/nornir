@@ -76,7 +76,7 @@ triage, pick the method from the table, and end every round with the same metric
      more.)
    - **Across a tear or capture pass.** No placement scores above the noise floor, or the neighbours disagree. These
      go to James as one `layout_merge` question per region (rigid fragments he can place), never one question per
-     tile, or to a Pyre merge pack. (RC2: best score below about 0.45.)
+     tile. (RC2: best score below about 0.45.)
    Report the counts per class with the question. When one tile agrees with its other neighbours and disagrees with
    one, the piece is what is offset: move or leave the whole piece.
 
@@ -211,7 +211,7 @@ Section 1240: the tissue tore into two halves that moved apart, plus a white tea
 wedges and a flat resin hole. Translate treated the tear-strip tiles as real tissue and scrunched them
 onto each other (13 tile pairs overlapped by more than 50%); pruning left 77 dead tiles in and 33 live
 tiles out; and no tile pair across the tear shares any tissue. Tiles on either side of a tear **cannot
-be registered by correlation**; plan on a manual merge in Pyre.
+be registered by correlation**; they need James's placement (`layout_merge`).
 
 ## Procedure
 
@@ -407,11 +407,8 @@ be registered by correlation**; plan on a manual merge in Pyre.
   were right before; the group's first tile is the one matched). Section 11 (2026-11-21): the strip 29-31/47-49 above a
   crack and tile 148 went back to their 2015 offsets against 46 and 131. Check whether to move the small side or the
   large one from the per-tile displacement (new minus old) relative to each side of the crack.
-- `scripts/pyre_merge_pack.py <layout> 8 <out> pieceB=<tiles> ...` writes main.png and one image per loose piece on one
-  canvas (mosaic origin, as Assemble draws), masks, and an identity rigid `.stos` per piece, for the user to align in
-  Pyre. Pieces across a tear (no correlation) go here instead of being moved by guess. For questions to James this is
-  superseded: James rejected Pyre for placement (515), and a tile or fragment inside one mosaic is an `image_overlap`
-  or `layout_merge` question, never Pyre (James, 2026-12-02, q000280; review-service-questions).
+- Pieces across a tear (no correlation) are never moved by guess: a tile or fragment inside one mosaic is an
+  `image_overlap` or `layout_merge` question for James, never Pyre (James, 2026-12-02, q000280).
 - Sections whose Grid names a Translated_Prune node the channel lacks (510, 1034): `install_rescue.py
   --create-translated-node` adds it (input Prune).
 - `remap_mosaic_points.py` needs `NORNIR_COMPUTATIONAL_LIBRARY=numpy` (on CuPy, `mosaic_remap` hits an implicit
@@ -533,10 +530,7 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   the piece's edge, scored as for kept pieces. Before posting, check each question against his earlier answers,
   pieces included. A `layout_merge` piece must not split what his answers already join: join those tiles into one
   piece, or leave out a piece his answer ties to another. Re-ask only when the pair's images changed (a reimport),
-  and then say so in the question and start from his earlier offset. RC3-v2 1506, 2026-12-08: his q000590 piece
-  placement (Dec 3) was applied to a layout but never written as CSV rows. Pair rounds then asked across its edge
-  (q001181, q001184, q001185) and were withdrawn. His q000591 piece was re-placed by 11 later pair answers, about
-  7.4 kpx away from his first answer.
+  and then say so in the question and start from his earlier offset.
 - **"No overlap" answers are kept too** (James, 2026-12-08: "I want those kept _unless_ a new layout relaxation shows
   there should be overlap"). A pair's "no overlap", or a piece's (every Stage pair across its edge), becomes a
   `nan nan no overlap` CSV row and is never asked again. Leave out only the edge pairs that he answered again later.
@@ -546,8 +540,6 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   crosscheck `ncc_at_layout` passes the section's calibrated threshold. Overlap alone isn't enough, because Translate
   places tiles near their Stage neighbours whatever the rows say. Then re-ask with the text "you answered no overlap
   in qNNN; the relaxed layout overlaps them by H x W px and the texture matches (NCC n)", starting at the layout.
-  RC3-v2, 2026-12-08: all 106 pair answers were applied. One was contradicted (1506 537-538, q000673, NCC 0.79). The
-  piece-level q000462/q000475 had never been written: they became 24 rows, and 5 of their edge pairs were re-asked.
 - **A tile fits partly in each candidate place, or two layouts (e.g. installed and first repair) are each partly
   right**, and only a few multi-tile fragments are involved (at most 8 movable, no single tiles; anything bigger goes
   to adjacent-pair rounds below): `layout_merge`, not a "which place" question (James, 2026-12-02: the merge of the tiles underneath is
