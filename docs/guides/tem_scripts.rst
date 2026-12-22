@@ -50,6 +50,8 @@ TEMBuild
 
 There is no Histogram or AdjustContrast stage: the import stores the code histogram and display range.
 
+On a crushed filter, ``AssembleTiles`` and ``BuildTilePyramids`` end each section with a tile check of the levels they wrote in that run. Per level they read the four corner tiles, the four edge-midpoint tiles, the centre tile and 10 random tiles (a tile pyramid has no grid: 9 tiles evenly spaced by name, then 10 random). Each must exist under the metadata's names, be written by this run, decode at the tileset's tile size and carry a ``nornir_crush`` chunk whose step and offset equal the level's ``CrushStep``/``CrushOffset``; above level 1 its mean must agree with the finer tiles it was built from within one step, and it must not be constant where they hold tissue. ``BuildTilePyramids`` also confirms that level 1 holds ``NumberOfTiles`` tiles. The first failing tile fails the section's stage with the file and the metadata values it was compared with. Uncrushed filters are not checked.
+
 ``TEMBuildLegacy`` builds sections whose tiles are in ``Raw8`` (``-NoCrush`` imports and volumes imported before crushing). It is the chain of the VS Code launch configuration "TEM Build: full sequence (sequential)":
 
 * ``Prune -InputFilter Raw8 -Downsample 4 -Channels TEM -DefaultThreshold 10.0`` — drop tiles that do not have enough texture to align.
