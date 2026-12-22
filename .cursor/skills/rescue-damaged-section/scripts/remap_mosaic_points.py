@@ -76,8 +76,9 @@ def run_csv(args) -> None:
 
 
 def run_sample(args) -> None:
-    remapper = MosaicPointRemapper(args.old, args.new)
-    forward_back = MosaicPointRemapper(args.new, args.old)
+    tile_shape = tuple(args.tile_shape) if args.tile_shape else None
+    remapper = MosaicPointRemapper(args.old, args.new, tile_shape=tile_shape)
+    forward_back = MosaicPointRemapper(args.new, args.old, tile_shape=tile_shape)
     pts = np.concatenate([remapper._centre, remapper._lo, remapper._hi])
     grid_y = np.linspace(remapper._lo[:, 0].min(), remapper._hi[:, 0].max(), 40)
     grid_x = np.linspace(remapper._lo[:, 1].min(), remapper._hi[:, 1].max(), 40)
@@ -111,7 +112,9 @@ def main() -> None:
     parser.add_argument("out", nargs="?")
     parser.add_argument("--sample", action="store_true")
     parser.add_argument("--order", choices=("xy", "yx"), default="xy")
-    parser.add_argument("--tile-shape", nargs=2, type=float)
+    parser.add_argument("--tile-shape", nargs=2, type=float,
+                        help="H W of the section's full-size tiles (first tile's header); needed for translated "
+                             "or rigid mosaics, whose transforms carry no tile box")
     args = parser.parse_args()
     if args.sample:  # usage: old new --sample <out prefix>; argparse puts the prefix in `points`
         args.out = args.points

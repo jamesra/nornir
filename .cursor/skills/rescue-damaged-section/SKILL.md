@@ -349,7 +349,8 @@ be registered by correlation**; they need James's placement (`layout_merge`).
    finished, whether or not it will be installed soon, build the map from the section's *current production*
    Translated and Grid mosaics (the old mosaics) to the repaired ones: keep a copy of both old mosaics next to the
    new ones (`Translated_old.mosaic`, `Grid_old.mosaic`), run `remap_mosaic_points.py <old> <new> --sample <prefix>`
-   for each pair, and deliver the folder `Y:\Volumes\_nornir_work\<section>\annotation_transfer\` with the old and new
+   for each pair (add `--tile-shape H W` for the Translated pair: the section's full-size tile shape from its first
+   tile's header, since translations carry no tile box), and deliver the folder `Y:\Volumes\_nornir_work\<section>\annotation_transfer\` with the old and new
    mosaics, the sample reports and a short `README.txt` (tile counts, shared tiles, points with no shared tile).
    Applying the map to real annotations later needs only those files. Do this before asking to install. The
    sample reports show the map is sound; `install_rescue.py --annotation-rescue-report` takes the VikingAU
@@ -440,7 +441,7 @@ after all the section installs are settled, then run SliceToVolume once.
 `V=/storage4/RC2-mirror`, scripts from `scripts/`, `NORNIR_COMPUTATIONAL_LIBRARY=numpy` throughout.
 1. Translated pair: if only the Grid changed, move the same tiles of the installed Translated by the same vectors.
 2. Annotation map: copy the new pair to `<work>\section<NNNN>\annotation_transfer\{Grid,Translated}_new.mosaic` (keep
-   the previous as `*_new_<tag>.mosaic`) and run `remap_mosaic_points.py <old> <new> --sample <prefix>` for each.
+   the previous as `*_new_<tag>.mosaic`) and run `remap_mosaic_points.py <old> <new> --sample <prefix>` for each (`--tile-shape H W` for Translated).
 3. `backup_section.sh $V <NNNN>` (refuses to overwrite; checks sizes).
 4. Missing Leveled tiles: `RESCUE_PRODUCTION_SECTION_DIR=$V/TEM/<NNNN>/TEM RESCUE_MINMAX=<min,max> RESCUE_GAMMA=<g>
    rebuild_leveled_tiles.py $V/TEM/<NNNN>/TEM <tiles>`, with the values from `Leveled/VolumeData.xml`. James (#167,

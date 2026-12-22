@@ -2,6 +2,7 @@
 
 usage: pose_check.py <old_mosaic> <new_mosaic> <old.stos> <old_ds> <new.stos> <new_ds> <new_mapped_mask.png> <mask_ds>
            [--write-carried <out.stos> <control.png> <mapped.png> <control_mask.png> <mapped_mask.png>]
+           [--tile-shape H W]  (the section's full-size tile shape; needed when the mosaics are translated or rigid)
 
 A mosaic repair moves tiles but does not rotate the section, so the old registration (trusted, e.g. the old Grid32)
 composed with the new->old mosaic mapping predicts where each point of the repaired section belongs in the control
@@ -34,7 +35,11 @@ def main() -> None:
     yy, xx = np.mgrid[step // 2:m.shape[0]:step, step // 2:m.shape[1]:step]
     keep = m[yy, xx]
     pts_full = np.stack([yy[keep], xx[keep]], 1).astype(np.float64) * mask_ds
-    res = MosaicPointRemapper(new_m, old_m).remap(pts_full)  # new mosaic frame -> old mosaic frame
+    tile_shape = None
+    if "--tile-shape" in sys.argv:
+        at = sys.argv.index("--tile-shape")
+        tile_shape = (float(sys.argv[at + 1]), float(sys.argv[at + 2]))
+    res = MosaicPointRemapper(new_m, old_m, tile_shape=tile_shape).remap(pts_full)  # new mosaic frame -> old mosaic frame
     ok = res.status == RemapStatus.MAPPED
     old_pts = res.new_points[ok]
     pred = np.asarray(stos_transform(old_s).Transform(old_pts / old_ds))
