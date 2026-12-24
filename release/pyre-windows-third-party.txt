@@ -2,6 +2,8 @@
 # Monorepo packages are installed separately from pyre-windows-constraints.txt.
 dependency-injector>=4.45.0
 six>=1.16
+# nornir_pools caps BLAS threads per pool worker with it; floor from nornir-pools/pyproject.toml.
+threadpoolctl>=3.1
 numpy>=2.2.0
 matplotlib>=3.10
 rtree>=1.3
