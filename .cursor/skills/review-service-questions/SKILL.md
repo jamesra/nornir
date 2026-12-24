@@ -1,7 +1,7 @@
 ---
 name: review-service-questions
 description: >-
-  Ask James questions on the review service (review-kit in the agent-hub repo, http://192.168.0.6:8097): which type
+  Ask James questions on the review service (review-kit in the agent-hub repo, https://review.codepharm.net): which type
   for which question (the types themselves: `review_client.py types`), how to ask (one tile at a time, per seam before the whole result, notes come with every
   answer), and the build / submit / relay / answers / nudge / applied / finalize procedure, with the project and goal
   rules. Shared by the mosaic repair skill (rescue-damaged-section) and the section-registration repair skill
@@ -14,8 +14,8 @@ description: >-
 James: "If you want me to consider only specific tiles instead of the entire mini-mosaic, just have a version with
 only those two tiles." Put every question for James that needs images or a click on the review service instead of a
 static page answered in chat:
-- an internal-only container on the workstation, http://192.168.0.6:8097/ (LAN and VPN; `review.codepharm.net` once
-  it resolves);
+- a container on the workstation, https://review.codepharm.net/ (`REVIEW_KIT_URL` overrides it; build2 uses the
+  storage2 relay);
 - formats, types and API: https://github.com/jamesra/agent-hub/blob/main/review-kit/README.md
   (`D:\src\git\agent-hub\review-kit\README.md`);
 - the service itself (code, container, deploy, watcher, adding a question type) is in the agent-hub repo since
@@ -32,7 +32,7 @@ open questions only, so close an answered one that a repost replaces with `appli
 ([agent-hub](https://github.com/jamesra/agent-hub/tree/main/review-kit), owner Agent Hub RC). The site serves it, and
 each host keeps one copy in `$REVIEW_CLIENT` (the RC2 dev container sets it to a mounted folder), or else in
 `~/.review-kit`. Install once:
-`python -c "import os,urllib.request as u;d=os.environ.get('REVIEW_CLIENT') or os.path.expanduser('~/.review-kit');os.makedirs(d,exist_ok=True);u.urlretrieve('http://192.168.0.6:8097/client/review_client.py',os.path.join(d,'review_client.py'))"`.
+`python -c "import os,urllib.request as u;d=os.environ.get('REVIEW_CLIENT') or os.path.expanduser('~/.review-kit');os.makedirs(d,exist_ok=True);u.urlretrieve('https://review.codepharm.net/client/review_client.py',os.path.join(d,'review_client.py'))"`.
 Then `RC=${REVIEW_CLIENT:-$HOME/.review-kit}`, run it as `python $RC/review_client.py <cmd>`, and keep it current
 with `python $RC/review_client.py self-update`.
 The builders live with the mosaic skill, in
