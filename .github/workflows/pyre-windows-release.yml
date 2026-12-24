@@ -34,6 +34,10 @@ permissions:
 jobs:
   build-installer:
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      # The tag names this commit's Pyre version, so its release is (or is now) published: announce it.
+      announce: ${{ steps.guard.outputs.announce }}
     steps:
       - name: Checkout monorepo
         uses: actions/checkout@v5
@@ -73,10 +77,13 @@ jobs:
           $ver = "${{ steps.ver.outputs.version }}"
           $tag = "${{ steps.ver.outputs.tag }}"
           $skip = $false
+          $announce = $true
           if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}".StartsWith("pyre-") -and "${{ github.ref_name }}" -ne $tag) {
             Write-Host "::notice::Tag ${{ github.ref_name }} is on a commit whose pyproject says Pyre $ver; not building."
             $skip = $true
+            $announce = $false
           }
+          "announce=$($announce.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           if (-not $skip -and "${{ github.event_name }}" -ne "workflow_dispatch") {
             $assets = gh release view $tag --repo ${{ github.repository }} --json assets --jq '.assets[].name' 2>$null
             if ($LASTEXITCODE -eq 0 -and ($assets -contains "Pyre-$ver-Setup.exe")) {
@@ -157,3 +164,35 @@ jobs:
           gh workflow run docs.yml --repo ${{ github.repository }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # James, 2026-12-24: every Pyre release is announced in Slack by the nornir bot: a brief top-level post (new
+  # Pyre, version, link) and one threaded reply with the changelog. Runs for local publishes too (their tag push
+  # lands here and the build is skipped); release/announce_pyre_release.py does not post a release twice.
+  announce-slack:
+    needs: build-installer
+    if: needs.build-installer.outputs.announce == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Announce in Slack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.NORNIR_SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.PYRE_RELEASE_SLACK_CHANNEL }}
+          TAG: ${{ needs.build-installer.outputs.tag }}
+        run: |
+          if [ -z "$SLACK_BOT_TOKEN" ] || [ -z "$SLACK_CHANNEL" ]; then
+            echo "::warning::Pyre $TAG not announced: secret NORNIR_SLACK_BOT_TOKEN or variable PYRE_RELEASE_SLACK_CHANNEL is not set."
+            exit 0
+          fi
+          gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          python release/announce_pyre_release.py --tag "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --channel "$SLACK_CHANNEL"
