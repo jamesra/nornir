@@ -77,6 +77,13 @@ The shell is a Linux container with Python, the test tools and a GPU. It mounts 
 The first start installs the Nornir packages from `/workspace` (a minute or two of `pip` output) and leaves you at a
 `bash` prompt in `/workspace`.
 
+To run one command without a prompt (for scripts and agents), pass it with `-Command`. The script runs it after the
+same setup, without a TTY, and returns its exit code:
+
+```powershell
+.\nornir-docker\run-cursor-dev.ps1 -Command 'pytest nornir-shared/tests -q'
+```
+
 ## 3. Run the tests before you change anything
 
 You will change the `AdjustAssembledContrast` pipeline, which makes 8-bit images from a section's assembled images
