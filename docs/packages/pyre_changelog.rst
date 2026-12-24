@@ -12,9 +12,15 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.19 — not yet released
+1.8.20 — not yet released
 -------------------------
 
+
+1.8.19 — 2026-12-23
+-------------------
+
+* **Fix: Ctrl+Z steps back one change per press, including Spacebar registrations.** Each **Ctrl+Z** now undoes the next older change instead of repeating the newest one. Pressing **Ctrl+Z** while Spacebar alignments are still queued cancels the rest and undoes the whole batch, so no queued alignment moves points after the undo. **Ctrl+Y** reapplies undone changes, except the most recent change.
+* **Pyre stays responsive while Spacebar registers many points.** Each point alignment now reads only its own alignment window instead of the whole section, which cut the time per point about five-fold and stopped the out-of-memory errors that made some points fail on large sections. Pyre also skips repeated mesh rebuilds and transform solves that a newer edit had already replaced.
 * **Fix: arrow keys nudge control points while you drag them.** Pressing an arrow key during a control-point drag raised an error instead of moving the points. It now moves them one pixel per press, five with **Shift** and 25 with **Ctrl**, as the rigid translate does, and all open panels show the move at once.
 * **Fix: Settings with accented or non-Latin folder names are kept.** When a remembered folder or image path held a character such as **ü**, **μ** or **顕**, saving the settings failed or wrote a file Pyre could not read back, so Pyre started with default settings. Settings are now saved as UTF-8, and a save that fails part way keeps the previous settings file.
 * **Stos Directory: = and - step the list, Shift steps ten.** **=** loads the previous transform and **-** the next; with **Shift** they move ten rows (**Shift+=** is the **+** key). Before, the **+** key moved only one row up and could not jump ten. Numeric keypad **+** / **-** still step one row up / down, ten with **Shift**.
