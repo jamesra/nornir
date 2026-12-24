@@ -192,7 +192,7 @@ AGREE_PX = 150.0      # full-res px: placements on one boundary agree when their
 JOINED_SAME_PX = 1.0  # a joined offset this close to Stage's is asked as a Stage neighbour
 MARGIN_FLOOR = 0.1    # NCC: the phase-correlation peak must beat stage by at least this (see the docstring)
 PC_DS = 16            # phase correlation and scoring downsample when the crosscheck TSV has no ds column
-REVIEW_URL = "http://192.168.0.6:8097"  # review_client.py's default when REVIEW_KIT_URL is unset
+REVIEW_URL = "https://review.codepharm.net"  # review_client.py's default when REVIEW_KIT_URL is unset
 USER_AGENT = "nornir-pair-rounds/1"     # Cloudflare (review.codepharm.net) 403s Python-urllib's default agent
 HOLD_PX = 500.0       # full-res px: an old piece placement this far off the current layout, under newer pair answers,
                       # is held for James
