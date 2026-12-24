@@ -12,9 +12,14 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.20 — not yet released
+1.8.21 — not yet released
 -------------------------
 
+
+1.8.20 — 2026-12-24
+-------------------
+
+* **Fix: M centers Source and Composite on the same tissue as the panel you pressed it in.** **M** keeps the view's center, but Source and Composite could land a few to over a hundred pixels away where the alignment bends. They now center on the point that the Composite actually draws there.
 
 1.8.19 — 2026-12-23
 -------------------
