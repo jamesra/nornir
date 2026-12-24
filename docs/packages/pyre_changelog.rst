@@ -12,9 +12,16 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.21 — not yet released
+1.8.22 — not yet released
 -------------------------
 
+
+1.8.21 — 2026-12-24
+-------------------
+
+* **Fix: Space keeps the point selected when you work in the Composite window.** After Space aligns a single selected point, that point is selected again when the alignment finishes, if you haven't picked another point and it is still on screen, so you can press Space again. The on-screen check measured the Composite window in the wrong coordinates, so where the two sections sit far apart in their images the point was treated as off screen and left unselected.
+* **M centers every view on the selected point.** With exactly one control point selected, **M** centers Source, Target, and Composite on that point at the current zoom. With no point or several points selected it keeps the view's center, as before.
+* **Fix: the Composite image no longer streaks off to infinity past the edge of a mesh.** Beyond the outermost control points the image continues smoothly from the nearby points instead of stretching into long bands.
 
 1.8.20 — 2026-12-24
 -------------------
