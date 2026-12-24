@@ -79,13 +79,15 @@ git push origin pyre-X.Y.Z
 
 Docs always link the latest installer, `https://github.com/jamesra/nornir/releases/latest/download/Pyre-Setup.exe`; versioned installers stay on prior `pyre-*` releases.
 
-**Slack announcement (automatic).** The `announce-slack` job of `pyre-windows-release.yml` runs after every new
-`pyre-*` release, local or CI (the local publish's tag push reaches it too). It posts as the nornir Slack bot
-(James, 2026-12-24): a brief top-level post (new Pyre, version, release link), then one threaded reply holding the
-release notes (`release/announce_pyre_release.py`; maintainer `<!-- -->` comments are dropped). It needs the
-repository secret `NORNIR_SLACK_BOT_TOKEN` (the bot's token, entered by James) and the variable
-`PYRE_RELEASE_SLACK_CHANNEL`; without them it warns and skips. A release already announced is not posted again.
-Preview a post with `python release/announce_pyre_release.py --tag pyre-X.Y.Z --notes-file <notes> --channel x --dry-run`.
+**Slack announcement.** Every published Pyre release is announced by the nornir Slack bot, which posts on the
+publisher's behalf (James, 2026-12-24): a brief top-level post (new Pyre, version, release link), then one threaded
+reply holding the release notes. After the release is live:
+
+1. `gh release view pyre-X.Y.Z --json body -q .body > <scratch>/notes.md`
+2. `python release/announce_pyre_release.py --tag pyre-X.Y.Z --notes-file <scratch>/notes.md` prints the top post,
+   a `--- thread reply ---` line, and the reply (maintainer `<!-- -->` comments dropped, Slack mrkdwn).
+3. Send that output to the bot's session (the environment map names it) and ask it to post the release
+   announcement. The bot posts both messages and replies with where it posted.
 
 ## Cut a monorepo release
 
