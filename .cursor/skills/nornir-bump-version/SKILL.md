@@ -79,9 +79,9 @@ git push origin pyre-X.Y.Z
 
 Docs always link the latest installer, `https://github.com/jamesra/nornir/releases/latest/download/Pyre-Setup.exe`; versioned installers stay on prior `pyre-*` releases.
 
-**Slack announcement.** Every published Pyre release is announced by the nornir Slack bot, which posts on the
-publisher's behalf (James, 2026-12-24): a brief top-level post (new Pyre, version, release link), then one threaded
-reply holding the release notes. After the release is live:
+**Slack announcement, only when James asks for it for that release** (James, 2026-12-24). Approval to publish does not
+include it. The nornir Slack bot posts on the publisher's behalf: a brief top-level post (new Pyre, version, release
+link), then one threaded reply holding the release notes. When he asks, after the release is live:
 
 1. `gh release view pyre-X.Y.Z --json body -q .body > <scratch>/notes.md`
 2. `python release/announce_pyre_release.py --tag pyre-X.Y.Z --notes-file <scratch>/notes.md` prints the top post,
