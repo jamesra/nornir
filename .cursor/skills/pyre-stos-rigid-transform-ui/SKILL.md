@@ -48,6 +48,10 @@ Composite overlay shader colors: **magenta = source**, **green = target**.
 | Composite target FBO | Static quads | `Space.Target` |
 | Composite source FBO | Deformable CP mesh (`warp_into_target_display`) | `Space.Source` (tween 0 → TargetPoints) |
 
+**Tears** (`TransformController.mesh_display`, display only): while the user has drawn tear lines, the Composite
+source FBO uses `views/cut_tiles.py` instead of the deformable CP mesh. It draws the control-point triangles left by
+`mesh_tears.cut_mesh`, and every window's mesh lines show those same triangles. The transform model never changes.
+
 During control-point drag, patch existing tile-mesh **Target XY** from live `TargetPoints` (grid: bilinear lattice; mesh: source Delaunay). Do **not** call `Transform()` / rebuild interpolators / Delaunay on mouse-move; full remesh runs on mouse-up.
 
 Texture shader: `mix(target_pos, source_pos, tween)` with packed `(TargetPoints, SourcePoints)`. **Do not** draw the Target image with a CP warp mesh: moving `TargetPoints` folds Delaunay and shatters the green layer.
