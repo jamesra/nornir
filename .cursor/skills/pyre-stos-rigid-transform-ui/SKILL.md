@@ -56,6 +56,9 @@ Caching: `MeshDisplayState.cut_mesh` answers from its cache until `tile_mesh_cac
 clipped tiles are cached against that object. Tears are saved beside the `.stos` (`tears_file.py`), so every code path
 that opens a `.stos` calls `mesh_display.open_stos` before installing its transform.
 
+The installed Pyre has no CuPy, and host meshes gain virtual corner points at the end of the point array during a drag
+(`_inject_virtual_boundary_points`). Test display changes with `cupy` and `cupyx` blocked as well as with a GPU.
+
 During control-point drag, patch existing tile-mesh **Target XY** from live `TargetPoints` (grid: bilinear lattice; mesh: source Delaunay). Do **not** call `Transform()` / rebuild interpolators / Delaunay on mouse-move; full remesh runs on mouse-up.
 
 Texture shader: `mix(target_pos, source_pos, tween)` with packed `(TargetPoints, SourcePoints)`. **Do not** draw the Target image with a CP warp mesh: moving `TargetPoints` folds Delaunay and shatters the green layer.
