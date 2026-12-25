@@ -12,9 +12,17 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.24 — not yet released
+1.8.25 — not yet released
 -------------------------
 
+
+1.8.24 — 2026-12-24
+-------------------
+
+* **Fix: the view updates smoothly again while you drag a point.** With a tear line or a highlighted mesh line on screen, every repaint was slow enough that the view could stop following the mouse.
+* **Click a tear vertex to draw from it.** The vertex under the cursor gets a ring; clicking it starts a new tear line there, without pressing **T**. Where a control point is in the same place, the control point is used.
+* **Right-click erases the last tear vertex you placed.** When none are left, the command ends. Right-drag still pans.
+* **You can see when a tear line is being placed.** The cursor turns into an orange crosshair as soon as **T** is pressed, and back when the line ends.
 
 1.8.23 — 2026-12-24
 -------------------
