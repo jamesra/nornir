@@ -12,9 +12,18 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.22 — not yet released
+1.8.23 — not yet released
 -------------------------
 
+
+1.8.22 — 2026-12-24
+-------------------
+
+* **Draw over tears to stop the image smearing across them.** Press **T**, then drag a line along a tear or damaged area in any window. The Composite no longer draws the mesh triangles the line crosses, and keeps the tissue on each side as far as it can. **Shift+T** over a line removes it. This changes only what you see: the transform and the saved file stay the same. The lines are remembered for each file until you close Pyre, and are not saved.
+* **Click a mesh line to find it in every window.** With mesh lines shown (**L**), click a line to draw it blue at one end and red at the other in all windows, so you can match places and directions in difficult sections. Click away from the lines to clear it.
+* **Fix: mesh lines in the Composite window match the image.** One of the two sets of lines was drawn at the source image's own coordinates, away from the tissue it belongs to. Mesh lines now also appear in the Source window for grid and RBF transforms.
+* **Ctrl+Z now undoes scaling and rotating with the scroll wheel.** Shift+scroll and Ctrl+scroll change the whole transform, and until now an accidental one could not be undone. One Ctrl+Z reverts the whole gesture.
+* **Fix: saving a mesh no longer shifts its points.** Each save stretched the source points by up to one pixel, and repeated saves added up. Files saved by older versions keep the shift they already have.
 
 1.8.21 — 2026-12-24
 -------------------
