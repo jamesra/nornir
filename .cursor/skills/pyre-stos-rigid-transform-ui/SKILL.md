@@ -51,6 +51,10 @@ Composite overlay shader colors: **magenta = source**, **green = target**.
 **Tears** (`TransformController.mesh_display`, display only): while the user has drawn tear lines, the Composite
 source FBO uses `views/cut_tiles.py` instead of the deformable CP mesh. It draws the control-point triangles left by
 `mesh_tears.cut_mesh`, and every window's mesh lines show those same triangles. The transform model never changes.
+Caching: `MeshDisplayState.cut_mesh` answers from its cache until `tile_mesh_cache.generation` changes, then
+`MeshCutter` re-tests only what the edit can affect and returns the same `CutMesh` object when the result is the same;
+clipped tiles are cached against that object. Tears are saved beside the `.stos` (`tears_file.py`), so every code path
+that opens a `.stos` calls `mesh_display.open_stos` before installing its transform.
 
 During control-point drag, patch existing tile-mesh **Target XY** from live `TargetPoints` (grid: bilinear lattice; mesh: source Delaunay). Do **not** call `Transform()` / rebuild interpolators / Delaunay on mouse-move; full remesh runs on mouse-up.
 
