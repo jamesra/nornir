@@ -12,9 +12,14 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.26 — not yet released
+1.8.27 — not yet released
 -------------------------
 
+
+1.8.26 — 2026-12-24
+-------------------
+
+* **Fix: control points near a tear keep their triangles.** A point on a narrow piece of tissue, for example between two branches of a tear, could be left with no triangles, so the image around it was not drawn. Every triangle that can be drawn without crossing a tear now is.
 
 1.8.25 — 2026-12-24
 -------------------
