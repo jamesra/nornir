@@ -12,9 +12,15 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.27 — not yet released
+1.8.28 — not yet released
 -------------------------
 
+
+1.8.27 — 2026-12-25
+-------------------
+
+* **Fix: images are visible when Pyre opens a .stos from a link.** With **Open in Pyre** on the review site, or a .stos opened from the command line, noise-crushed (Quantized) images were drawn almost black on a computer that had not opened them before. They now start at Auto contrast, as with File > Open.
+* **Fix: Pyre shows its own version after an update.** The title bar and What's New could show an older version, because an update left files of the previous one behind.
 
 1.8.26 — 2026-12-24
 -------------------
