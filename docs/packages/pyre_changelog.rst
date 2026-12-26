@@ -12,9 +12,14 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.28 — not yet released
+1.8.29 — not yet released
 -------------------------
 
+
+1.8.28 — 2026-12-25
+-------------------
+
+* **Restore Orientation leaves a closed STOS browser closed.** **View → Restore Orientation** used to open the STOS folder browser and make room for it every time. Now the browser gets a place only when it is already open; when it is closed or minimized, the image windows use the whole screen. Open it with **File → Open STOS Folder Browser**.
 
 1.8.27 — 2026-12-25
 -------------------
