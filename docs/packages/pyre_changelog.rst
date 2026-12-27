@@ -12,9 +12,14 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.29 — not yet released
+1.8.30 — not yet released
 -------------------------
 
+
+1.8.29 — 2026-12-27
+-------------------
+
+* **Submit to Review works on any computer.** When you are signed in to the review site, its **Open in Pyre** link carries a sign-in for that one question, so Pyre needs no sign-in file. Pyre keeps that sign-in out of its log and messages. If the link has expired, Pyre says where your registration is kept and how to submit it with a new link.
 
 1.8.28 — 2026-12-25
 -------------------
