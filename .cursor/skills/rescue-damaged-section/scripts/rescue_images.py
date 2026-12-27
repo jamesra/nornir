@@ -98,6 +98,15 @@ def tile_px(ds: float) -> float:
     return (255.0 * 16.0 / ds) ** 2
 
 
+def position_pitch(positions: dict[int, np.ndarray]) -> float:
+    """The tile pitch (full-res px) of a layout: the median distance from a tile's origin to its nearest neighbour's."""
+    p = np.array(list(positions.values()), dtype=np.float64)
+    if len(p) < 2:
+        raise ValueError("a tile pitch needs at least two tiles")
+    nearest = [np.partition(np.linalg.norm(p - q, axis=1), 1)[1] for q in p]  # [0] is the tile itself
+    return float(np.median(nearest))
+
+
 def min_overlap_px(ds: float) -> float:
     """The smallest overlap the masked NCC scores at downsample ds: 3000 ds16 px (~4.6% of a tile)."""
     return 3000.0 * (16.0 / ds) ** 2

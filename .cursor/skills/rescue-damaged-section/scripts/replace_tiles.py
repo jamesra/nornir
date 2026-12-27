@@ -10,7 +10,7 @@ usage:
       correlation peaks to their settled neighbours: each pair gives an estimate of the tile's position; the largest
       cluster of estimates (within the tolerance, at least two) wins; a single estimate also counts when it beats the noise
       floor's maximum by 0.05 (and is at least 0.85). Peaks below the noise floor's 95th percentile are ignored: the floor
-      is the best NCC of pairs more than 12,000 px apart, which is noise by construction. Moves over a quarter pitch (~900 px) need independent agreement (2026-11-05, after
+      is the best NCC of pairs more than calibrate.FAR_PAIR_PITCHES apart (12,000 px on RC2), which is noise by construction. Moves over a quarter pitch (~900 px) need independent agreement (2026-11-05, after
       515 and 1034, where single 0.93 peaks on fold/tear texture threw tiles thousands of px): 3+ different settled tiles
       agreeing above the floor with a margin, or two confirming the new spot from opposite sides. Settled tiles (every immediate-neighbour
       edge above the noise floor at the layout, no misplaced pair) never move; every other tile is a suspect. Coverage and
@@ -21,6 +21,7 @@ usage:
 
 The TSV is crosscheck_pairs.py output: best_dy/best_dx is where tile B sits relative to tile A, in full-resolution pixels.
 Run with RESCUE_SECTION_DIR set to the channel folder of the isolated copy. See ../SKILL.md."""
+import functools
 import os
 import sys
 
@@ -28,12 +29,13 @@ import numpy as np
 
 import nornir_imageregistration
 
+import breakdown
+import calibrate
 import rescue_images
 
 SECTION = rescue_images.section_dir()
-PITCH = 3590.0
 STRONG_NCC = 0.85  # a single match this strong places a tile on its own (1240's 805/806 matched at 0.93)
-FAR_MOVE = 0.25 * PITCH  # ~900 px; shorter moves need only 2 agreeing edges, longer ones several independent tiles
+FAR_MOVE_PITCHES = 0.25  # of the section's tile pitch (~900 px on RC2); shorter moves need only 2 agreeing edges, longer ones several independent tiles
 FAR_CLUSTER = 3  # agreeing settled tiles needed for a far move
 FAR_MARGIN = 0.05  # each of their peaks this far above the noise floor's p95
 TILE_PX = 4080.0
@@ -84,18 +86,25 @@ def plus(base_name: str, prune_name: str, out_name: str) -> None:
         f.write(" ".join(str(t) for t in sorted(set(stage_pos) - set(base_pos))))
 
 
-def median_edge_ncc(t: int, pos: dict[int, np.ndarray]) -> float:
-    """Median masked NCC (ds16, extrema masked) of tile t with its immediate neighbours at the given positions."""
+@functools.lru_cache(maxsize=256)  # tiles; a moved tile and its neighbours are read again as the check repeats
+def scored_tile(t: int) -> tuple[np.ndarray, np.ndarray]:
+    """A tile and its mask as crosscheck_pairs.py scores them, extrema masked."""
     os.environ.setdefault("CROSSCHECK_EXTREMA", "1")
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import crosscheck_pairs as cc
+    image, mask, _ = cc.masked_tile(t)
+    return image, mask
+
+
+def median_edge_ncc(t: int, pos: dict[int, np.ndarray], pitch: float) -> float:
+    """Median masked NCC (crosscheck's downsample, extrema masked) of tile t with its immediate neighbours at the given
+    positions; -inf when no neighbour overlaps it enough to score."""
+    ds = rescue_images.score_ds(SECTION)
     values = []
     for u, p in pos.items():
         d = p - pos[t]
-        if u == t or np.linalg.norm(d) >= 1.3 * PITCH or np.abs(d / cc.DS).max() >= cc.N // 2 - 1:
-            continue  # beyond half the FFT size the index would wrap to a different shift
-        ncc, _ = cc.masked_ncc(t, u)
-        v = float(ncc[int(round(d[0] / cc.DS)) % cc.N, int(round(d[1] / cc.DS)) % cc.N])
+        if u == t or np.linalg.norm(d) >= 1.3 * pitch:
+            continue
+        v, _ = calibrate.masked_ncc_at(*scored_tile(t), *scored_tile(u), d, ds)
         if np.isfinite(v):
             values.append(v)
     return float(np.median(values)) if values else -np.inf
@@ -103,14 +112,16 @@ def median_edge_ncc(t: int, pos: dict[int, np.ndarray]) -> float:
 
 def solve(layout_name: str, tsv: str, out_name: str, min_ncc: float, tol: float, added: set[int]) -> None:
     """Re-place the suspect tiles from correlation peaks to their settled neighbours."""
-    import csv
     mosaic = load(layout_name)
     pos = positions(mosaic)
-    rows = [{k: (float(v) if k not in ("A", "B") else int(v)) for k, v in r.items()} for r in csv.DictReader(open(tsv), delimiter="\t")]
-    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * PITCH]
-    # Noise floor: the best peak of pairs far apart (over 12,000 px) is noise. Repeating textures (11's cell pattern) push
+    rows = breakdown.read_joins(tsv)
+    pitch = calibrate.section_pitch(rows)
+    far_move = FAR_MOVE_PITCHES * pitch
+    print(f"tile pitch {pitch:.0f} px")
+    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * pitch]
+    # Noise floor: the best peak of pairs far apart (over FAR_PAIR_PITCHES) is noise. Repeating textures (11's cell pattern) push
     # it to 0.8+, so the acceptance thresholds come from this section's own floor, not fixed numbers.
-    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > 12000 and np.isfinite(r["best_ncc"])])
+    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > calibrate.FAR_PAIR_PITCHES * pitch and np.isfinite(r["best_ncc"])])
     if far.size >= 50:
         min_ncc = max(min_ncc, float(np.percentile(far, 95)))
         strong = max(STRONG_NCC, float(far.max()) + 0.05)
@@ -154,7 +165,7 @@ def solve(layout_name: str, tsv: str, out_name: str, min_ncc: float, tol: float,
     print("suspect tiles:", sorted(suspects))
 
     def far_move_supported(t: int, cluster: list[tuple[np.ndarray, float, int]]) -> bool:
-        """Evidence rule for moves over FAR_MOVE (James, 2026-11-05): tearing sections really do leave holes and duplicate
+        """Evidence rule for moves over FAR_MOVE_PITCHES (James, 2026-11-05): tearing sections really do leave holes and duplicate
         tissue, so coverage never decides; independent agreement does. Accept when FAR_CLUSTER or more different settled
         tiles agree (each peak at least FAR_MARGIN above the floor's p95; tiles confirmed earlier in the same solve count), or when two agreeing tiles confirm the new spot
         from opposite sides. A large overlap with the agreeing tiles is allowed: a torn section can be captured twice
@@ -206,16 +217,16 @@ def solve(layout_name: str, tsv: str, out_name: str, min_ncc: float, tol: float,
                 return float(np.linalg.norm(np.mean([c[0] for c in cluster], axis=0) - pos[t]))
 
             best = largest_cluster(firm)
-            if len(best) >= 2 and shift(best) > FAR_MOVE and not far_move_supported(t, best):
+            if len(best) >= 2 and shift(best) > far_move and not far_move_supported(t, best):
                 best = []
             if len(best) < 2:
                 # Rule (a): a short move needs only two neighbours' edges agreeing on the new place, whether or not those
                 # neighbours are themselves suspects (515's 1688: 1687 and 1730 agree on 706 px, but 1687 never settled)
                 short = largest_cluster(est)
-                best = short if len(short) >= 2 and shift(short) <= FAR_MOVE else []
+                best = short if len(short) >= 2 and shift(short) <= far_move else []
             if len(best) < 2 and est:  # one very strong match is enough for a short move (a tear-edge tile may have one neighbour)
                 k = max(range(len(est)), key=lambda i: est[i][1])
-                if est[k][1] >= strong and np.linalg.norm(est[k][0] - pos[t]) <= FAR_MOVE:
+                if est[k][1] >= strong and np.linalg.norm(est[k][0] - pos[t]) <= far_move:
                     best = [est[k], est[k]]
             if len(best) >= 2:
                 new = np.mean([b[0] for b in best], axis=0)
@@ -243,7 +254,7 @@ def solve(layout_name: str, tsv: str, out_name: str, min_ncc: float, tol: float,
             if np.linalg.norm(pos[t] - original[t]) <= CHECK_MIN_MOVE:
                 continue  # a few-pixel correction cannot be measured at ds16; the grid refine settles those
             old = float(np.median(edges[t])) if edges.get(t) else -np.inf
-            new = median_edge_ncc(t, pos)
+            new = median_edge_ncc(t, pos, pitch)
             if new < old - CHECK_TOL:
                 back.append(t)
                 undone.append(f"  tile {t}: move undone, median edge NCC {old:.2f} at the old place, {new:.2f} at the new")

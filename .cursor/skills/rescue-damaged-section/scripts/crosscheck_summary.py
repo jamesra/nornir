@@ -17,9 +17,10 @@ import sys
 
 import numpy as np
 
+import breakdown
+import calibrate
 import rescue_images
 
-PITCH = 3590.0  # TSV offsets are full-resolution pixels
 TILE_FULL_PX = 4080.0  # a ds16 tile (255 px) at full resolution; the unit of overlap_frac
 AGREE_PX = 64.0  # a placement within this of the layout offset counts as at the layout
 
@@ -54,7 +55,8 @@ def triage_counts(near: list[dict], floors: list[float]) -> collections.Counter:
 def summarise(path: str) -> None:
     """Print the layout-agreement summary for one TSV."""
     rows = list(csv.DictReader(open(path), delimiter="\t"))
-    near = [r for r in rows if np.hypot(float(r["layout_dy"]), float(r["layout_dx"])) < 1.3 * PITCH]
+    pitch = calibrate.section_pitch(breakdown.read_joins(path))  # full-res px, as the TSV's offsets
+    near = [r for r in rows if np.hypot(float(r["layout_dy"]), float(r["layout_dx"])) < 1.3 * pitch]
     at_layout = np.array([float(r["ncc_at_layout"]) for r in near])
     at_layout = at_layout[np.isfinite(at_layout)]
     bad = [r for r in near if np.isfinite(float(r["ncc_at_layout"])) and float(r["ncc_at_layout"]) <= 0.3]
@@ -64,7 +66,7 @@ def summarise(path: str) -> None:
     print(f"{path}: {len(near)} neighbour pairs, median NCC at layout {np.median(at_layout):.2f}, "
           f"{len(bad)} at or below 0.3, {len(misplaced)} misplaced (best NCC > 0.6, peak > 640 px from layout)")
     print("  tiles in most misplaced pairs:", count.most_common(12))
-    floors = rescue_images.band_floors(rows, 2.5 * PITCH)
+    floors = rescue_images.band_floors(rows, 2.5 * pitch)
     edges = rescue_images.OVERLAP_BAND_EDGES
     print("  noise floor (p95 of unrelated pairs) by overlap size: " + ", ".join(
         f"{100 * edges[b]:.1f}-{min(100 * edges[b + 1], 100):.1f}%: {floors[b]:.2f}" for b in range(len(floors))))

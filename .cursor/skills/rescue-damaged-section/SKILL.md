@@ -273,7 +273,7 @@ be registered by correlation**; they need James's placement (`layout_merge`).
    - **Settled tiles never move.** A tile whose edges with its immediate neighbours all correlate above the noise floor's
      p95 at the layout, and which is in no misplaced pair, is aligned; no far peak overrides that. Every other tile
      (poor edges, misplaced pairs, not placed) is a suspect and goes through the wide search.
-   - **Short moves (under a quarter pitch, ~900 px) need edge confirmation only:** two or more neighbours' peaks
+   - **Short moves (under a quarter of the section's own pitch, measured from the crosscheck; ~900 px on RC2) need edge confirmation only:** two or more neighbours' peaks
      agreeing on the new place above the noise floor (or one very strong peak).
    - **Far moves need independent agreement:** three or more different tiles agreeing within the tolerance, each peak
      at least 0.05 above the floor's p95, or two agreeing tiles that confirm the new spot from opposite sides. Tiles

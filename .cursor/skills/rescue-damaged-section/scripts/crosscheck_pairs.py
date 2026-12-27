@@ -30,6 +30,7 @@ pair_rounds answers file whose config names this Stage mosaic, in RESCUE_WORK_DI
 import glob
 import os
 import time
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -78,21 +79,36 @@ def masked_tile(tid: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return a * m, m, valid
 
 
+def spectra(a: np.ndarray, m: np.ndarray, size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """FFTs of a masked tile, its square and its mask, padded to size."""
+    return fft.rfft2(a, (size, size)), fft.rfft2(a * a, (size, size)), fft.rfft2(m, (size, size))
+
+
 def fill(tid: int) -> float:
     """Write FFT of a*m, a^2*m and m for one tile into the shared array; return the tile's intensity std."""
     a, m, valid = masked_tile(tid)
-    row = _ffts[_slot[tid]]
-    row[0] = fft.rfft2(a, (N, N))
-    row[1] = fft.rfft2(a * a, (N, N))
-    row[2] = fft.rfft2(m, (N, N))
+    for row, spectrum in zip(_ffts[_slot[tid]], spectra(a, m, N)):
+        row[:] = spectrum
     return float(a[valid].std()) if valid.any() else 0.0
 
 
-def masked_ncc(ta: int, tb: int):
-    """NCC for every placement of tile b relative to tile a; shift s means b sits at +s in a's frame."""
-    fa, fa2, fma = _ffts[_slot[ta]]
-    fb, fb2, fmb = _ffts[_slot[tb]]
-    inv = lambda x: fft.irfft2(x, (N, N))
+def masked_ncc(ta: int, tb: int) -> tuple[np.ndarray, np.ndarray]:
+    """masked_ncc_spectra of two tiles in the shared array, which exists only in main's workers."""
+    return masked_ncc_spectra(_ffts[_slot[ta]], _ffts[_slot[tb]], N)
+
+
+def masked_ncc_images(a: np.ndarray, ma: np.ndarray, b: np.ndarray, mb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """masked_ncc_spectra of two masked tiles (image * mask, mask), for callers without the shared array."""
+    size = fft.next_fast_len(2 * max(a.shape + b.shape))  # no wrap-around, as main pads
+    return masked_ncc_spectra(spectra(a, ma, size), spectra(b, mb, size), size)
+
+
+def masked_ncc_spectra(sa3: Sequence[np.ndarray], sb3: Sequence[np.ndarray], size: int) -> tuple[np.ndarray, np.ndarray]:
+    """NCC and overlap (px) for every placement of tile b relative to tile a; shift s means b sits at +s in a's
+    frame. Each tile is given as its spectra() at size."""
+    fa, fa2, fma = sa3
+    fb, fb2, fmb = sb3
+    inv = lambda x: fft.irfft2(x, (size, size))
     n = np.maximum(inv(fma * np.conj(fmb)), 0)
     sa = inv(fa * np.conj(fmb))
     sb = inv(fma * np.conj(fb))

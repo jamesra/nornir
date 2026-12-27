@@ -28,11 +28,12 @@ import nornir_imageregistration
 from nornir_imageregistration.stos_brute import SliceToSliceRigidRegistration, SliceToSliceMethod
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I does not add the script folder
+import breakdown  # noqa: E402
+import calibrate  # noqa: E402
 import crosscheck_pairs as cc  # noqa: E402
 import rescue_images  # noqa: E402
 
 SECTION = rescue_images.section_dir()
-PITCH = 3590.0
 ROT_MARGIN = 0.1
 ANGLE_AGREE = 1.0
 MAX_NEIGHBOURS = int(os.environ.get("ROTATION_NEIGHBOURS", "3"))  # log-polar at ds8 takes 15-130 s per pair
@@ -54,25 +55,22 @@ def load(level: str, t: int) -> np.ndarray:
 
 def rotated_best_ncc(t: int, n: int, angle: float) -> float:
     """Best masked NCC of tile t rotated by angle against tile n, over every translation (ds16)."""
-    a, m, *_ = cc.tile_ffts(t)
+    a, m, _ = cc.masked_tile(t)
     ra = ndimage.rotate(a, angle, reshape=False, order=1)
     rm = ndimage.rotate(m, angle, reshape=False, order=0)
-    ra = ra * rm
-    key = -(t * 1000 + int(round(angle * 10)) % 1000) - 1
-    cc._cache[key] = (ra, rm, cc.fft.rfft2(ra, (cc.N, cc.N)), cc.fft.rfft2(ra * ra, (cc.N, cc.N)), cc.fft.rfft2(rm, (cc.N, cc.N)))
-    ncc, _ = cc.masked_ncc(n, key)
-    cc._cache.pop(key, None)
-    return float(ncc.max())
+    ncc, overlap = cc.masked_ncc_images(*cc.masked_tile(n)[:2], ra * rm, rm)
+    return float(ncc[overlap >= cc.MIN_OVERLAP_PX].max())  # the overlaps best_ncc covers, which it is compared with
 
 
 def main() -> None:
     layout, tsv, report, out = sys.argv[1:5]
     max_tiles = int(sys.argv[5]) if len(sys.argv) > 5 else 40
     pos = positions(layout)
-    rows = [{k: (float(v) if k not in ("A", "B") else int(v)) for k, v in r.items()} for r in csv.DictReader(open(tsv), delimiter="\t")]
-    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > 12000 and np.isfinite(r["best_ncc"])])
+    rows = breakdown.read_joins(tsv)
+    pitch = calibrate.section_pitch(rows)
+    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > calibrate.FAR_PAIR_PITCHES * pitch and np.isfinite(r["best_ncc"])])
     p95, fmax = float(np.percentile(far, 95)), float(far.max())
-    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * PITCH]
+    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * pitch]
     edges: dict[int, list[float]] = {}
     for r in near:
         if np.isfinite(r["ncc_at_layout"]):
@@ -99,7 +97,7 @@ def main() -> None:
         w = csv.writer(f, delimiter="\t")
         w.writerow(["tile", "neighbour", "angle", "rotated_ncc", "translation_ncc", "seconds", "verdict"])
         for t in loose:
-            cands = sorted((u for u in settled if u != t and np.linalg.norm(pos[u] - pos[t]) < 1.6 * PITCH),
+            cands = sorted((u for u in settled if u != t and np.linalg.norm(pos[u] - pos[t]) < 1.6 * pitch),
                            key=lambda u: np.linalg.norm(pos[u] - pos[t]))[:MAX_NEIGHBOURS]
             if len(cands) < 2:  # fall back to the strongest translation partners among settled tiles
                 cands = sorted((u for u in settled if (t, u) in best_trans), key=lambda u: -best_trans[(t, u)])[:MAX_NEIGHBOURS]

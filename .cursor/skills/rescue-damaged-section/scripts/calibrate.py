@@ -50,6 +50,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import breakdown
 import rescue_images
 
+# Layout distance, in pitches, beyond which a pair's best peak is noise for the layout repairs (replace_tiles, islands,
+# rotation_study): the 12,000 px chosen on RC2's 3590 px pitch, inside crosscheck_pairs' RADIUS of 4.5.
+FAR_PAIR_PITCHES = 12000.0 / 3590.0
 NULL_PITCHES = 1.5         # Stage corners further apart than this many pitches: never neighbours in the capture
 QUANTILE = 99.0            # percentile of the null a trusted join must reach
 BIN_EDGES = (0.07, 0.10, 0.15)  # overlap_frac bin edges; minimum overlap is ~0.046, capture neighbours ~0.10-0.12
@@ -154,6 +157,13 @@ def stage_pitch(joins: list[dict]) -> float:
         for t in (j["A"], j["B"]):
             nearest[t] = min(nearest.get(t, j["stage_dist"]), j["stage_dist"])
     return float(np.median(list(nearest.values())))
+
+
+def section_pitch(joins: list[dict]) -> float:
+    """The section's tile pitch (full-res px) from its crosscheck rows: the Stage pitch, or the layout's for a TSV
+    older than the stage_dist column. Volumes differ (3590 px on RC2, 2712 on others), so it is always measured."""
+    staged = [j for j in joins if math.isfinite(j.get("stage_dist", math.nan))]
+    return stage_pitch(staged) if staged else breakdown.tile_pitch(joins)
 
 
 def from_joins(joins: list[dict]) -> Calibration:

@@ -27,6 +27,8 @@ import nornir_imageregistration
 import nornir_imageregistration.mosaic_tileset
 from nornir_imageregistration import Mosaic
 
+import breakdown
+import calibrate
 import crosscheck_pairs
 import rescue_images
 
@@ -43,7 +45,8 @@ def _section_floors() -> list[float] | None:
         return None
     import csv
     with open(path, encoding="utf-8") as f:
-        floors = rescue_images.band_floors(list(csv.DictReader(f, delimiter="\t")), 2.5 * 3590.0)
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    floors = rescue_images.band_floors(rows, 2.5 * calibrate.section_pitch(breakdown.read_joins(path)))
     return floors if any(np.isfinite(floors)) else None
 
 

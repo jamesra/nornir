@@ -29,6 +29,8 @@ from scipy import fft
 
 import nornir_imageregistration
 
+import breakdown
+import calibrate
 import rescue_images
 
 SECTION = rescue_images.section_dir()
@@ -37,7 +39,6 @@ CRUSH = rescue_images.crush(SECTION)
 DS = 16
 N = 512
 MIN_OVERLAP_PX = 3000
-PITCH = 3590.0
 TILE_PX = 4080.0
 RADIUS = 4.5
 TOL = 64.0           # px; ds16 peaks are quantised to 16 px
@@ -109,13 +110,14 @@ def ncc_at(ta: int, tb: int, d: np.ndarray) -> float:
     return float((sab - sa * sb / n) / np.sqrt(va * vb))
 
 
-def group_edge_ncc(comp: list[int], where: dict[int, np.ndarray], main: dict[int, np.ndarray]) -> float:
+def group_edge_ncc(comp: list[int], where: dict[int, np.ndarray], main: dict[int, np.ndarray],
+                   pitch: float) -> float:
     """Median NCC of an island's members with the main-body tiles next to them (within 1.3 pitches)."""
     values = []
     for u in comp:
         for b, p in main.items():
             d = where[u] - p
-            if np.linalg.norm(d) < 1.3 * PITCH:
+            if np.linalg.norm(d) < 1.3 * pitch:
                 v = ncc_at(b, u, d)
                 if np.isfinite(v):
                     values.append(v)
@@ -156,12 +158,13 @@ def main() -> None:
     layout_name, tsv, report, out_name, islands_tsv = sys.argv[1:6]
     workers = int(sys.argv[6]) if len(sys.argv) > 6 else 6
     pos, stage = positions(layout_name), positions("Stage.mosaic")
-    rows = [{k: (float(v) if k not in ("A", "B") else int(v)) for k, v in r.items()} for r in csv.DictReader(open(tsv), delimiter="\t")]
-    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > 12000 and np.isfinite(r["best_ncc"])])
+    rows = breakdown.read_joins(tsv)
+    pitch = calibrate.section_pitch(rows)
+    far = np.array([r["best_ncc"] for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) > calibrate.FAR_PAIR_PITCHES * pitch and np.isfinite(r["best_ncc"])])
     p95, fmax = float(np.percentile(far, 95)), float(far.max())
     accept = max(0.6, p95) + MARGIN
     strong = max(0.85, fmax + MARGIN)
-    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * PITCH]
+    near = [r for r in rows if np.hypot(r["layout_dy"], r["layout_dx"]) < 1.3 * pitch]
     edges: dict[int, list[float]] = {}
     for r in near:
         if np.isfinite(r["ncc_at_layout"]):
@@ -210,9 +213,9 @@ def main() -> None:
     # 2. islands among the rest
     link: dict[tuple[int, int], tuple[float, float, float]] = {}
     for (u, b, ncc, dy, dx) in peaks:
-        if b in rest and u < b and np.linalg.norm(stage[b] - stage[u]) <= RADIUS * PITCH:
+        if b in rest and u < b and np.linalg.norm(stage[b] - stage[u]) <= RADIUS * pitch:
             exp = stage[b] - stage[u]
-            if ncc >= strong or (ncc >= accept and np.linalg.norm(np.array([dy, dx]) - exp) <= 0.5 * PITCH):
+            if ncc >= strong or (ncc >= accept and np.linalg.norm(np.array([dy, dx]) - exp) <= 0.5 * pitch):
                 link[(u, b)] = (ncc, dy, dx)
     parent = {u: u for u in rest}
 
@@ -255,7 +258,7 @@ def main() -> None:
     final = {t: (resolved[t][0] if t in resolved else pos[t]) for t in main_tiles}
     lo = np.min([final[t] for t in main_tiles], axis=0)
     hi = np.max([final[t] for t in main_tiles], axis=0) + TILE_PX
-    y = hi[0] + PITCH
+    y = hi[0] + pitch
     x = lo[1]
     row_h = 0.0
     place: dict[int, np.ndarray] = {}
@@ -263,17 +266,17 @@ def main() -> None:
         pts = np.array([local[t] for t in comp])
         cmin, cmax = pts.min(0), pts.max(0) + TILE_PX
         if x + (cmax[1] - cmin[1]) > hi[1] and x > lo[1]:
-            y, x, row_h = y + row_h + PITCH, lo[1], 0.0
+            y, x, row_h = y + row_h + pitch, lo[1], 0.0
         for t in comp:
             place[t] = np.array([y, x]) + local[t] - cmin
-        x += cmax[1] - cmin[1] + PITCH
+        x += cmax[1] - cmin[1] + pitch
         row_h = max(row_h, cmax[0] - cmin[0])
-    y, x = y + row_h + PITCH, lo[1]
+    y, x = y + row_h + pitch, lo[1]
     for t in singles:
         if x + TILE_PX > hi[1] and x > lo[1]:
-            y, x = y + TILE_PX + PITCH, lo[1]
+            y, x = y + TILE_PX + pitch, lo[1]
         place[t] = np.array([y, x])
-        x += TILE_PX + PITCH
+        x += TILE_PX + pitch
 
     write_review(layout_name, out_name, {**{t: resolved[t][0] for t in resolved}, **place})
 
@@ -297,10 +300,10 @@ def main() -> None:
             spread = max(float(np.linalg.norm(local[a[1]] - local[b[1]])) for a in best for b in best)
             offset = np.mean([c[0] for c in best], axis=0)
             new_pos = {u: offset + local[u] for u in comp}
-            e_new = group_edge_ncc(comp, new_pos, final)
-            e_old = group_edge_ncc(comp, {u: pos[u] for u in comp}, final)
+            e_new = group_edge_ncc(comp, new_pos, final, pitch)
+            e_old = group_edge_ncc(comp, {u: pos[u] for u in comp}, final, pitch)
             info.update(offset=offset, spread=spread, ncc=float(np.median([c[2] for c in best])), edge_new=e_new, edge_old=e_old)
-            if spread >= PITCH and e_new >= e_old:
+            if spread >= pitch and e_new >= e_old:
                 placed.update(new_pos)
                 info["placed"] = True
         group[i] = info
