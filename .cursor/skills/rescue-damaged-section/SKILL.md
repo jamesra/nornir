@@ -591,9 +591,8 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   balanced with all neighbors"): it goes to adjacent-pair rounds (below), and so does any single loose tile.
 - **Which pairs James is asked about.** Three numbers appear in this section and only the first decides that:
   1. *Accepted without asking, checked after registration:* a clean pair (best >= 0.40 and best - second >= 0.10), or
-     a pair whose peak agrees with the layout (within `breakdown.MAX_PEAK_SHIFT` of it, best >= 0.50). James, RC1
-     repair, 2026-12-27: "1. Yes" to each. He has not said whether this holds for every repair: ask him at the start
-     of another one until he does.
+     a pair whose peak agrees with the layout (within `breakdown.MAX_PEAK_SHIFT` of it, best >= 0.50). This holds
+     for every repair (James, 2026-12-27: "9. Yes, there should already be a skill/rule that says exactly that").
   2. *Trust floor* (the placement null's p99, never below 0.5): which joins hold a fragment together. A pair below it
      is not proven; it is not bad.
   3. *Peak-start bar* (the best-over-map null's p99): whether a question opens at the peak or at the Stage position.
