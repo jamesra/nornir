@@ -170,7 +170,6 @@ import os
 import re
 import sys
 import urllib.parse
-import urllib.request
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -193,7 +192,6 @@ JOINED_SAME_PX = 1.0  # a joined offset this close to Stage's is asked as a Stag
 MARGIN_FLOOR = 0.1    # NCC: the phase-correlation peak must beat stage by at least this (see the docstring)
 PC_DS = 16            # phase correlation and scoring downsample when the crosscheck TSV has no ds column
 REVIEW_URL = "https://review.codepharm.net"  # review_client.py's default when REVIEW_KIT_URL is unset
-USER_AGENT = "nornir-pair-rounds/1"     # Cloudflare (review.codepharm.net) 403s Python-urllib's default agent
 HOLD_PX = 500.0       # full-res px: an old piece placement this far off the current layout, under newer pair answers,
                       # is held for James
 OLD_ITEMS_CAP = 30    # piece questions before 2026-12-03 cut subject.items at 30 entries
@@ -833,11 +831,17 @@ def csv_line(sec: Section) -> str:
 
 
 def fetch_json(path: str) -> object:
-    """GET a review-service path (REVIEW_KIT_URL, as review_client.py) as JSON, with this script's User-Agent."""
-    base = os.environ.get("REVIEW_KIT_URL", REVIEW_URL).rstrip("/")
-    req = urllib.request.Request(base + path, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    """GET a review-service path as JSON through the installed review_client.py, which signs in (the service answers
+    401 to anonymous reads). Its errors stop the run with their message."""
+    folder = os.environ.get("REVIEW_CLIENT") or os.path.expanduser("~/.review-kit")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    try:
+        import review_client
+    except ImportError as e:
+        raise SystemExit(f"no review_client.py in {folder}: install it (review-service-questions skill, Scripts) or "
+                         "set REVIEW_CLIENT to its folder") from e
+    return review_client.call(path)
 
 
 def tile_items(items: list) -> tuple[list[int], list[str]]:

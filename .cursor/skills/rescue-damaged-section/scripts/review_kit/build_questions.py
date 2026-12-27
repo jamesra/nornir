@@ -30,7 +30,7 @@ spec:
   ]
 }
 - A frame's "mosaic" (a label in "mosaics" or a .mosaic path) is the layout the frame image shows; the frame then
-  carries tile_centres and tile_boxes (each tile's centre and outline, full-res px in the frame), so James's marks and
+  (with the spec's tile_image and image_ds, which give the tile sizes) carries tile_centres and tile_boxes (each tile's centre and outline, full-res px in the frame), so James's marks and
   cut lines resolve to tile joins (approve_images cut_convention; breakdown.py seams). "origin" [y, x] is the mosaic
   point at the image's top-left (default [0, 0]: assemble_mosaic.py renders the whole mosaic from the origin).
 - "start" and each entry of "versions" name a mosaic in "mosaics", or give {"label", "offset": [dy, dx]}: tile b's
@@ -109,10 +109,15 @@ class Builder:
         return self.tiles[tid]
 
     def _tileset(self, label: str) -> dict:
+        """The tiles of a mosaic (a label in the spec's "mosaics", or a path), sized from their images: a translated
+        or stage mosaic file does not hold the tile size."""
         if label not in self._mosaic_tiles:
             import nornir_imageregistration.mosaic_tileset
             from nornir_imageregistration import Mosaic
-            path = self.spec["mosaics"][label]
+            path = self.spec.get("mosaics", {}).get(label, label)
+            if "tile_image" not in self.spec:
+                raise SystemExit(f"mosaic '{label}' needs the spec's tile_image and image_ds: the tile sizes come from "
+                                 "the images")
             # The tileset keeps only tiles whose images exist, so point it at the pyramid level the tiles come from.
             self._mosaic_tiles[label] = nornir_imageregistration.mosaic_tileset.CreateFromMosaic(
                 Mosaic.LoadFromMosaicFile(path), image_folder=os.path.dirname(self.spec["tile_image"]),
@@ -154,7 +159,7 @@ class Builder:
                 shutil.copyfile(f["src"], os.path.join(self.out, name))
                 images[f"f{i}"] = {"file": name}
                 frames.append({"label": f["label"], "image": f"f{i}", "ds": float(f.get("ds", 1)),
-                               **(frame_tiles(self.spec.get("mosaics", {}).get(f["mosaic"], f["mosaic"]), f.get("origin", (0, 0)))
+                               **(frame_tiles(self._tileset(f["mosaic"]), f.get("origin", (0, 0)))
                                   if f.get("mosaic") else {})})
             payload = {"frames": frames}
             for key in ("choices", "metrics"):
@@ -184,18 +189,16 @@ class Builder:
                 "images": images, "payload": payload}
 
 
-def frame_tiles(mosaic_path: str, origin=(0, 0)) -> dict:
+def frame_tiles(tileset: dict, origin: tuple[float, float] = (0, 0)) -> dict:
     """tile_centres {id: [y, x]} (where each tile's image centre lands) and tile_boxes {id: [min y, min x, max y,
-    max x]} of a mosaic, full-res px in a frame whose image top-left is the mosaic point *origin*."""
+    max x]} of a mosaic's tileset, full-res px in a frame whose image top-left is the mosaic point *origin*."""
     import nornir_imageregistration
-    from nornir_imageregistration import Mosaic
     oy, ox = float(origin[0]), float(origin[1])
     centres, boxes = {}, {}
-    for name, t in Mosaic.LoadFromMosaicFile(mosaic_path).ImageToTransform.items():
-        stem = os.path.splitext(os.path.basename(name))[0]
-        tid = str(int(stem)) if stem.isdigit() else stem
-        cy, cx = nornir_imageregistration.EnsureNumpyArray(t.Transform([t.MappedBoundingBox.Center]))[0]
-        fb = t.FixedBoundingBox
+    for number, t in tileset.items():
+        tid = str(number)
+        cy, cx = nornir_imageregistration.EnsureNumpyArray(t.Transform.Transform([t.SourceSpaceBoundingBox.Center]))[0]
+        fb = t.TargetSpaceBoundingBox
         centres[tid] = [round(float(cy) - oy, 1), round(float(cx) - ox, 1)]
         boxes[tid] = [round(float(v), 1) for v in (fb.MinY - oy, fb.MinX - ox, fb.MaxY - oy, fb.MaxX - ox)]
     return {"tile_centres": centres, "tile_boxes": boxes}

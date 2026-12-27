@@ -129,6 +129,11 @@ def box(ts: dict, tiles: list[int]) -> tuple[np.ndarray, np.ndarray]:
     return b[:, :2].min(0), b[:, 2:].max(0)
 
 
+def in_region(b: object, lo: np.ndarray, hi: np.ndarray) -> bool:
+    """Whether a tile's target box touches the region (lo, hi corners [y, x])."""
+    return bool(np.all([b.MaxY, b.MaxX] >= lo) and np.all([b.MinY, b.MinX] <= hi))
+
+
 def region_box(ts: dict, pieces: list[dict], margin: float) -> tuple[np.ndarray, np.ndarray]:
     """The region: the box of the movable pieces where the layout has them and where their `offset` starts them,
     plus the margin.
@@ -235,14 +240,14 @@ def build(spec_path: str) -> None:
             layout_origin = [round(float(v), 1) for v in origin]
             start = [round(layout_origin[k] + float((p.get("offset") or [0, 0])[k]), 1) for k in (0, 1)]
             # layout_origin in the payload too: an answer can be applied from the service alone (answers --context)
-            piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": tiles,
+            # A fixed body shows only its tiles in the region, so the page gets only those; pieces.json keeps them all.
+            shown = [t for t in tiles if not p.get("fixed") or in_region(ts[t].TargetSpaceBoundingBox, lo, hi)]
+            piece = {"label": p["name"], "image": f"{p['name']}{piece_ds}", "ds": piece_ds, "start": start, "tiles": shown,
                      "layout_origin": layout_origin}
-            # tile centres (full-res offsets from the piece origin): a click picks the nearest tile's piece
+            # tile centres (full-res offsets from the piece origin), one per tile: a click picks the nearest tile's piece
             piece["tile_centres"] = [[round((ts[t].TargetSpaceBoundingBox.MinY + ts[t].TargetSpaceBoundingBox.MaxY) / 2 - origin[0], 1),
                                       round((ts[t].TargetSpaceBoundingBox.MinX + ts[t].TargetSpaceBoundingBox.MaxX) / 2 - origin[1], 1)]
-                                     for t in tiles
-                                     if not p.get("fixed") or (np.all([ts[t].TargetSpaceBoundingBox.MaxY, ts[t].TargetSpaceBoundingBox.MaxX] >= lo)
-                                                               and np.all([ts[t].TargetSpaceBoundingBox.MinY, ts[t].TargetSpaceBoundingBox.MinX] <= hi))]
+                                     for t in shown]
             if hires:
                 piece["hires"] = {"image": f"{p['name']}4", "ds": 4}
             if p.get("fixed"):

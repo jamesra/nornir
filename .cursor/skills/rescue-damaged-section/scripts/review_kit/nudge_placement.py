@@ -34,7 +34,7 @@ from scipy import fft
 
 # The review site's client is installed once per host (review-service-questions skill, "Scripts"), not kept here.
 sys.path.insert(0, os.environ.get("REVIEW_CLIENT") or os.path.expanduser("~/.review-kit"))
-from review_client import SERVER, call  # noqa: E402
+from review_client import SERVER, USER_AGENT, bearer, call  # noqa: E402
 
 MIN_OVERLAP_FRACTION = 0.02  # of the smaller image's area; smaller overlaps are noise
 MIN_NCC_GAIN = 0.005  # absolute floor on the NCC gain over James's placement
@@ -46,7 +46,8 @@ def load_frame(q: dict, frame: dict) -> tuple[np.ndarray, float]:
     use = frame.get("hires") or frame
     ref = q["images"][use["image"]]
     url = ref["url"] if "url" in ref else f"{SERVER}/blobs/{ref['blob']}"
-    with urllib.request.urlopen(url, timeout=60) as r:
+    headers = {"User-Agent": USER_AGENT, **(bearer() if url.startswith(SERVER + "/") else {})}  # the site's token stays there
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
         im = Image.open(io.BytesIO(r.read())).convert("L")
     return np.asarray(im, dtype=np.float32), float(use["ds"])
 
