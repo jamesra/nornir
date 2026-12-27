@@ -589,6 +589,19 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
   merge is never one layout question** (James, 2026-12-03, on q000645: "too many tiles to align ... Don't show the
   question type above with a large number of individual tiles. It is too hard for me to get all of the offsets
   balanced with all neighbors"): it goes to adjacent-pair rounds (below), and so does any single loose tile.
+- **Which pairs James is asked about.** Three numbers appear in this section and only the first decides that:
+  1. *Accepted without asking, checked after registration:* a clean pair (best >= 0.40 and best - second >= 0.10), or
+     a pair whose peak agrees with the layout (within `breakdown.MAX_PEAK_SHIFT` of it, best >= 0.50). James, RC1
+     repair, 2026-12-27: "1. Yes" to each. He has not said whether this holds for every repair: ask him at the start
+     of another one until he does.
+  2. *Trust floor* (the placement null's p99, never below 0.5): which joins hold a fragment together. A pair below it
+     is not proven; it is not bad.
+  3. *Peak-start bar* (the best-over-map null's p99): whether a question opens at the peak or at the Stage position.
+     It says nothing about whether the pair is right.
+  A pair that is neither clean nor in agreement, and is needed to connect a fragment, is asked. After registration, a
+  pair more than 150 px from its accepted offset, or below the trust floor, goes back to James (the RC1 session's
+  check; PROVISIONAL, not surveyed). Report how many far pairs pass the clean test: they are its false positives
+  (RC1 0120: 480 of 34,234, 1.4%).
 - **Adjacent-pair rounds for misjoined or fragmented sections** (James, 2026-12-03: "broken down into adjacent pairs.
   Keep collecting offsets (or no overlaps) until you can build a relaxation grid that is run as part of the
   translation step"). `scripts/pair_rounds.py` (rules and config in its docstring) asks two-tile `image_overlap`
