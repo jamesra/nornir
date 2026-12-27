@@ -159,6 +159,10 @@ without images.
 - **Show what you ask about** (James, 2026-12-10, q001346: "I asked for examples. The images need to be posted to this
   question."): a question about results James has seen as images (a threshold, a method choice) carries those images
   itself, in `images`, with `payload.images` labels for `choose_one`. Links in the text are not enough.
+- **Write the label on the image** (James, 2026-12-26, q002344: "I need better labels on images"). Draw into the
+  pixels the section, the variant and what it means in plain words ("Section 33 - per-tile correction applied",
+  "Section 33 - no correction"), the tile count when it is not the whole section, and the measured number that
+  differs. A caption beside the image is extra. When two variants look the same by eye, say so in the text.
 - **Each image under 64 MB**, or the server refuses it and the page shows "This question's view failed" (q001343:
   117 MB level-8 PNGs). Before submitting, check the sizes; reduce both frames of a pair alike (`Image.reduce(2)`,
   8-bit kept) and update `ds` and the level in the text. After submitting, check
