@@ -116,18 +116,8 @@ def test_rotation_study_scores_an_unrotated_tile(section, monkeypatch):
     assert rs.rotated_best_ncc(1, 0, 0.0) > 0.98
 
 
-def test_summary_and_fill_gaps_use_the_measured_pitch(section, tmp_path, monkeypatch, capsys):
+def test_summary_uses_the_measured_pitch(section, tmp_path, capsys):
     true, layout = section
     write_tsv(tmp_path / "pairs.tsv", true, layout, np.zeros(2))
     importlib.import_module("crosscheck_summary").summarise(str(tmp_path / "pairs.tsv"))
     assert f"{2 * SIDE * (SIDE - 1)} neighbour pairs" in capsys.readouterr().out
-    import nornir_imageregistration as nir
-    holed = nir.Mosaic.LoadFromMosaicFile(str(tmp_path / "in.mosaic"))
-    del holed.ImageToTransform["010.png"]
-    holed.SaveToMosaicFile(str(tmp_path / "holed.mosaic"))
-    monkeypatch.delitem(sys.modules, "fill_gaps", raising=False)
-    fg = importlib.import_module("fill_gaps")
-    monkeypatch.setattr(fg, "TILE", float(TILE * DS))
-    monkeypatch.setattr(sys, "argv", ["fill_gaps.py", "holed.mosaic", "in.mosaic", "filled.mosaic", "0.6", "4"])
-    fg.main()  # tile 10 has exactly four immediate neighbours, so a pitch too small would leave the hole
-    assert "filled 1 tiles: [10]" in capsys.readouterr().out

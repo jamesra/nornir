@@ -93,7 +93,7 @@ All moves are placement-only on the Translated layout (James, 2026-11-20: no gri
 | Two-half capture join (one straight line of tiles where two separately shot halves meet; can look like a white stripe while gains and raw counts are flat; translate bends the join, so residuals to the best peaks ramp along it) | pin the join's clean crosscheck peaks (best ≥ 0.40, best − second ≥ 0.10, on the line of peaks) as ManualOffsets, then Translate; **stop there**: pinning interior peaks too made it worse, because the halves need a rotation or deformation translation-only can't express; let James choose old vs new (rigid rotation of one half is unbuilt method work) | `crosscheck_pairs.py` -> `<OutputTransform>_ManualOffsets.csv` -> Translate; `approve_images` question | join mean NCC (RC3-v2 1231: 0.09 -> 0.43) plus the distance counts below, judged against the old layout's counts, not against zero |
 | Tear with no shared tissue (loose pieces across a tear) | James's placement, or placement from the adjacent sections (147, 825) | `piece_overlap_batch.py` / `layout_merge_batch.py`; **adjacent-section placement tool not built yet** | James's answer; crosscheck |
 | Prune wrong (blank tiles in, live tiles out; translate piles tiles) | re-prune (step 2 below), or a `prune` question | `prune_check.py`, `rebuild_leveled_tiles.py` | Prune mosaic = "score >= cutoff"; `tile_overlap_stats.py` |
-| Holes from tiles correlation could not place | put them back where neighbours agree | `replace_tiles.py plus` / `solve`, `fill_gaps.py`, `islands.py` | crosscheck; no unconfirmed fill tiles |
+| Holes from tiles correlation could not place | put them back where neighbours agree | `replace_tiles.py plus` / `solve`, `islands.py` | crosscheck; no unconfirmed fill tiles |
 | Grid refine "converged" with large max vertex moves (850: mean displacement converged while max vertex moves were 59-85 px) | flag it; choose per seam between the old and the repaired layout | `seam_table.py` on both mosaics; per-seam questions | the seams where the old layout beat the repair are fixed |
 
 ### 3. Every round ends with crosscheck + hole-area metric
@@ -167,7 +167,6 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `seam_table.py` | seam NCC before/after for a tile set | hard check of every move |
 | `replace_tiles.py` | `plus` (add missing Prune tiles) and `solve` (re-place suspects above the noise floor) | full poor-edge check |
 | `islands.py` | wide search for unresolved tiles; islands laid out below the section | after `solve` |
-| `fill_gaps.py` | fill interior holes with tiles at their `plus` place | holes inside tissue |
 | `rotation_study.py` | detection-only rotation check for loose tiles (log-polar) | pass 2 study |
 | `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment; `seams`: cut where James marked | misjoined sections |
 | `mosaic_parts.py` | connected parts of a layout (disconnected parts move on their own) | used by the builders |
