@@ -68,7 +68,7 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   shading constant per overlap direction and a ramp across columns give identical overlap ratios, and chaining the
   ratios without that rule bent clean sections by 15-20%. James was told of the limit once, in chat; the pipeline help
   and guides called the step a beam-drift correction, so it was taken as done. Measured on 22 sections (stored
-  `import_gain` put back on ds32 tiles): the smooth trend is unchanged on 19 (RC3-v2 0800 23.8% to 23.9%, 1148 17.7%
+  `import_gain` put back on ds32 tiles): the smooth trend is within 3 points of raw on 18 (RC3-v2 0800 23.8% to 23.9%, 1148 17.7%
   to 17.7%), while the step where the second capture pass starts is removed (0800). The rule also failed to hold on
   RC2-v2 0792 and 1034 (sections in two or more pieces): even raw tiles got gains 0.46-1.68 and 0.49-4.78, a trend of
   111% and 134%. A stored-gain trend above about 2% therefore marks a solve that ran away or a beam that really failed
