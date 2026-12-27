@@ -62,6 +62,21 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
 
 ## Algorithmic decisions
 
+- **2026-12-27 Tile gains: what they do and do not correct, measured on built volumes.** James's requirement
+  (2026-11-01, 2026-11-06): correct brightness that drifts with the filament during capture, at import, from the
+  overlaps. As built (21f9eb3, 2026-11-05) the solve gives the gains no degree-2 trend over the section, because a
+  shading constant per overlap direction and a ramp across columns give identical overlap ratios, and chaining the
+  ratios without that rule bent clean sections by 15-20%. James was told of the limit once, in chat; the pipeline help
+  and guides called the step a beam-drift correction, so it was taken as done. Measured on 22 sections (stored
+  `import_gain` put back on ds32 tiles): the smooth trend is unchanged on 19 (RC3-v2 0800 23.8% to 23.9%, 1148 17.7%
+  to 17.7%), while the step where the second capture pass starts is removed (0800). The rule also failed to hold on
+  RC2-v2 0792 and 1034 (sections in two or more pieces): even raw tiles got gains 0.46-1.68 and 0.49-4.78, a trend of
+  111% and 134%. A stored-gain trend above about 2% therefore marks a solve that ran away or a beam that really failed
+  (RC3-v2 0360, 56%); `.cursor/issue-handoff/gain_scan.py` measures it from PNG headers. Tried on RC2 0600 and not
+  adopted: one shade field per capture pass with the trend rule removed lowers the overlap mismatch on held-out
+  overlaps (1.80% to 0.52%) and follows the raw drift along the capture direction, but adds a 15% bowl across it that
+  the raw tiles lack. Overlap mismatch alone therefore cannot accept a gain solve; the trend must be compared with the
+  raw tiles in both directions. Open: a correction of the smooth drift.
 - **2026-12-09 Within-tile shading: clipped per-pixel mean, degree-2 surface, flag above about 2 quanta.** A pattern
   repeated inside every tile (beam-centering gradient, vignetting) is not removed by per-tile gains. Per-pixel max and
   min across a section's tiles were set by single tiles' debris, knife lines and holes (RC3-v2 1103's min shard is one
