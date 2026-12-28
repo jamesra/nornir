@@ -12,7 +12,8 @@ wait for the export, but the OLD Grid and Translated files and the backup must b
 Shifting the new mosaic so its centre tile keeps its old coordinates only mattered while annotations were going to
 stay where they were; the remap handles any shift. On a live, annotated volume (RC1) the anchor is James's call:
 read the `--dry-run` and show it to him (on a torn section one anchor fixes only one half, and a shift below zero
-makes Assemble crop the image).
+makes Assemble crop the image). The body's tiles keep their original coordinates
+(SKILL.md, "The body of an annotated section").
 **Order used on RC1 54** (live volume): rescue copy; annotation transfer (old and new mosaics, remap); James's OK,
 including unlocking the section; backup to `_nornir_backups`; `install_rescue.py` dry run, then install; post-install
 (pyramid, Assemble 16/32/64 + Mask, AssembleTiles, Blob 16/32/64); neighbour scoring; alignment. The old files and

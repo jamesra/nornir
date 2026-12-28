@@ -399,6 +399,24 @@ be registered by correlation**; they need James's placement (`layout_merge`).
    Pyre; slice-to-volume follows from that. Re-registering the section to its neighbours (stale pairs, hand fixes in
    `Grid32/Manual`, scoring poses) is [repair-section-registration](../repair-section-registration/SKILL.md).
 
+## The body of an annotated section (James, 2026-12-28, q002548)
+
+"The ground truth for the body is it is formed by the tiles that can retain the same coordinates as the original
+.mosaic. So once you identify the largest layout of tiles that do not need to be adjusted, that identification needs to
+flow through all subsequent steps." Use this when annotations sit on the section's installed mosaic.
+
+1. **Identify it once, from the original mosaic** (the installed one the annotations were drawn on), before any repair
+   step: the largest set of tiles joined by good overlaps at their original coordinates, so none of them needs to move.
+2. **Write the tile list and the original mosaic's sha256 to `body_tiles.json`** in the rescue copy. Every later step
+   (pair rounds, merge questions, placement, install) reads that list.
+3. **The body keeps its original coordinates throughout.** Pieces are placed onto it. A placed piece is linked to the
+   body and does not join the list: a body that grows with each merge drifts from the original.
+   "Linked to the body" in `pair_rounds.py` is that wider group, counted afresh each round; it is not the body.
+4. **Move pieces with `place_tiles.py apply`**, which pins every other tile. Translate relaxes all tiles together, so
+   its output is a measurement of the pieces' offsets here, not the layout to install.
+5. **Check before install:** each body tile's transform in the new mosaic equals the original's. When a body tile turns
+   out to need moving, take it off the list and check again from the original mosaic; the list only shrinks.
+
 ## Placement-only fixes and Pyre merge packs (user, 2026-11-20: no grid step in repairs)
 
 - `scripts/place_tiles.py diagnose <layout> <tiles>` measures each tile against its neighbours within +-600 px, judging
