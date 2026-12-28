@@ -35,6 +35,8 @@ each host keeps one copy in `$REVIEW_CLIENT` (the RC2 dev container sets it to a
 `python -c "import os,urllib.request as u;d=os.environ.get('REVIEW_CLIENT') or os.path.expanduser('~/.review-kit');os.makedirs(d,exist_ok=True);u.urlretrieve('https://review.codepharm.net/client/review_client.py',os.path.join(d,'review_client.py'))"`.
 Then `RC=${REVIEW_CLIENT:-$HOME/.review-kit}`, run it as `python $RC/review_client.py <cmd>`, and keep it current
 with `python $RC/review_client.py self-update`.
+The site needs a sign-in: each host has its own client id (`REVIEW_KIT_CLIENT_ID`) and secret file; the client's
+docstring names the settings, and James enters the secret.
 The builders live with the mosaic skill, in
 [`../rescue-damaged-section/scripts/review_kit/`](../rescue-damaged-section/scripts/review_kit/): `build_questions.py`
 (tile-pair batches), `nudge_placement.py` (imports the installed client), and `envelope.py` (the question envelope

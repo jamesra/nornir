@@ -16,7 +16,8 @@ an earlier session (session-handoff).
 **How:**
 
 1. Your session name is the one `ListAgents` shows for this session ("This session is ..."). Questions carry it as
-   `owner`; check the name of the session you replaced too.
+   `owner`; check the name of the session you replaced too. After a rename, also run `mine` with each earlier name
+   (it matches the exact name).
 2. On the workstation or in the RC2 container (they reach 192.168.0.6):
    `python "${REVIEW_CLIENT:-$HOME/.review-kit}/review_client.py" mine "<session name>"` (installed once per host:
    review-service-questions skill, "Scripts").

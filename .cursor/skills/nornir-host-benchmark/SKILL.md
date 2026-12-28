@@ -49,6 +49,17 @@ out-of-memory) is never recommended. Treat a recommendation as valid for that ho
 After an image upgrade that touches Mosaic/prewarp, Assemble, StosBrute, Refine or the crush import; on a new host; after a
 GPU or RAM change. Do not rerun for unrelated image upgrades.
 
+## Comparing a GPU change before and after
+
+For one code change instead of a host profile, run the same script on both versions:
+
+1. Baseline: `git -C <submodule> archive <commit>^ | tar -x -C <scratch>`. The shared checkout stays on its branch.
+2. Run with `PYTHONPATH=<scratch>` and the current folder set to `<scratch>`, so the editable install and the root
+   `conftest.py` do not shadow it. Print `nornir_imageregistration.__file__` to confirm which copy ran.
+3. Import `nornir_imageregistration` before `cupy`.
+4. Report the largest and 95th-percentile difference per point, the time at about 1M points, and the same tests on both.
+5. Delete the scratch copy.
+
 ## Limits
 
 - One run per variant by default (`--repeat N` for more). Wall times on a shared NAS vary; use local scratch.

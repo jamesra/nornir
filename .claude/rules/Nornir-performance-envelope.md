@@ -37,3 +37,5 @@ Execution locality and transfer cost: [Numpy-CuPy-compatibility.mdc](../../.curs
   memory for hours: cap its pool, retry after `free_all_blocks`, then finish that unit on NumPy rather than fail
   the batch (`tile._optimized_tiles_with_numpy_fallback`). Size per-worker budgets from a measured pool peak on
   the current scorer (`stos_brute_pairs.GPU_WORKER_DEVICE_BYTES`), and re-measure when the scorer changes.
+  A pool limit derived from free memory has a named floor taken from a measured strip, and floor x lane count fits
+  the card.

@@ -115,6 +115,10 @@ specific to mosaics. Section-pair (`.stos`) questions, the Pyre task included, a
      a layout newer than the answer overlaps the tiles and `ncc_at_layout` passes the calibrated threshold; honours
      pairs the answers file marks `"held"`; and prints one decision line per piece-edge pair (with its px off the
      layout). An open pair re-ask makes only its pair wait; an overlap above 80% of a tile is flagged "possible duplicate".
+     Post each pair question as soon as it is ready, at most 24 open, and keep the old questions open until their
+     replacements are posted (James, 2026-12, relayed by Build2 RC RC1).
+     When he answers an approval "needs work" and marks overlaps, ask exactly those pairs, also ones his earlier
+     marks cut: the newer answer wins.
   3. `review_client.py answers --batch <batch>-rNN > answers.jsonl`, then `pair_rounds.py collect <config.json>
      answers.jsonl` (placed or version → offset; no overlap; remove → the tile is left out; unsure and the rest are
      asked again later, at most twice). Read every note it prints.

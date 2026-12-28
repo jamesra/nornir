@@ -230,6 +230,8 @@ be registered by correlation**; they need James's placement (`layout_merge`).
      1,535-1,710, but a kept tile at 2,416 and a cut tile at 1,920 put the line between them; 2200 (old
      10 on the new scale is 2,169) matched the user's judgement. Score-only does not catch every blank
      tile: add the **flat-tile rule** (intensity std below 8 over non-zero pixels on Leveled ds16).
+     On RC3-v2 quantized sections the scores do not separate blank tiles from tissue (Build2, 2026-12-02): choose the
+     tile set with a `prune` question.
    - `nornir-build SetPruneCutoff <volume> -Sections N -Channels TEM -Filters Raw8 -Value 2200`, then
      `nornir-build Prune <volume> -Sections N -Channels TEM -InputFilter Raw8 -Downsample 4 -DefaultThreshold 2200 -overlap 0.1`.
      Check that the written `Prune_Thr2200.0.mosaic` equals "score >= cutoff".
