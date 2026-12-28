@@ -62,6 +62,31 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
 
 ## Algorithmic decisions
 
+- **2026-12-27 Even brightness at import: shading, then beam, then a touch-up, per tile.** James's requirements
+  (2026-12-27): remove the beam's warm-up over hours, then the shading all tiles share, in separate steps; handle
+  sections with near-random exposures; scale every tile up to the one with the strongest signal, never down. Method
+  (`nornir_imageregistration/section_brightness.py`), each step run once on tiles block-averaged to 128 px:
+  1. *Shading*, fitted inside the tiles (degree-2 surface per 100 tiles of a capture pass, tilt interpolated over
+     capture time, round part one median for the section).
+  2. *Beam*: with $r_{ij}$ the median over the shared pixels of $\log b_j - \log b_i$ after step 1, solve
+     $\min_g \sum_{ij} \rho(g_j - g_i - r_{ij}) + 10^{-3} \sum_t (g_{t+1} - g_t)^2$, $\rho$ Huber's at three robust sigmas.
+     The slow part of $g$ is replaced by what it and the tiles' own median brightness $m$ both show,
+     $\mathrm{sign}(g) \min(|g|, |m|)$ where the signs agree, else 0: first smoothed over capture time within a pass,
+     then across the section. Overlaps alone cannot tell a slow drift from accumulated error; the tiles can.
+  3. *Touch-up*: the tilt left in the overlaps, a weighted median over capture time (sigma 40 tiles).
+
+  Each tile is divided by its gain and field before it is quantized, so readers need no correction. Order: measured on
+  known drift put on real tiles, shading first left 0.3-2.3% error, beam first 5.2-5.4% (uncorrected 8.7%); shading
+  measured from the overlaps absorbs the warm-up in either order. Results on 62 RC2-v2 sections, stored before against
+  this method: median neighbour mismatch 0.77% to 0.41%, 95th percentile 2.16% to 1.27%, smooth left-right trend 10.0%
+  to 1.6%; no section worse in tissue by eye. Areas without tissue: a tear is black in both overlapping tiles and is
+  left out; a tile black in one only was exposed too dim and is measured. Overlaps are compared pixel by pixel, because
+  the ratio of two strip medians jumps when a tear's edge is displaced between the tiles (RC2-v2 1428, 1399).
+  Quantization: the step comes from the strongest tile's noise, $\sigma_t / \sqrt{g_t}$ over the sampled tiles (counting
+  noise), so scaling dim tiles up costs the best tiles nothing. Rejected: one shade field per section (RC2-v2 224 drifts
+  from +8% to -4%); dropping overlaps that disagree (131 dropped along one line in 224 left a visible step); accepting
+  a result on overlap mismatch alone (it accepted a false 15% bowl on RC2-v2 0600). A section imported with the older
+  method keeps it until its Quantized filter is removed.
 - **2026-12-27 Tile gains: what they do and do not correct, measured on built volumes.** James's requirement
   (2026-11-01, 2026-11-06): correct brightness that drifts with the filament during capture, at import, from the
   overlaps. As built (21f9eb3, 2026-11-05) the solve gives the gains no degree-2 trend over the section, because a
@@ -76,7 +101,7 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   adopted: one shade field per capture pass with the trend rule removed lowers the overlap mismatch on held-out
   overlaps (1.80% to 0.52%) and follows the raw drift along the capture direction, but adds a 15% bowl across it that
   the raw tiles lack. Overlap mismatch alone therefore cannot accept a gain solve; the trend must be compared with the
-  raw tiles in both directions. Open: a correction of the smooth drift.
+  raw tiles in both directions. The smooth drift is corrected by the entry above this one, for sections imported since.
 - **2026-12-09 Within-tile shading: clipped per-pixel mean, degree-2 surface, flag above about 2 quanta.** A pattern
   repeated inside every tile (beam-centering gradient, vignetting) is not removed by per-tile gains. Per-pixel max and
   min across a section's tiles were set by single tiles' debris, knife lines and holes (RC3-v2 1103's min shard is one
