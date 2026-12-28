@@ -12,9 +12,16 @@ Older installers remain on the repository
 `Releases page <https://github.com/jamesra/nornir/releases>`_
 (look for tags ``pyre-*``).
 
-1.8.30 — not yet released
+1.8.31 — not yet released
 -------------------------
 
+
+1.8.30 — 2026-12-28
+-------------------
+
+* **Relax Exterior Grid Points settles in one press.** **Registration → Relax Exterior Grid Points**, and the settling after each grid registration, now move the free grid points straight to where their springs balance. Before, each press relaxed every point once, so the points kept moving a little with every press and never reached a stable state.
+* **Fix: Composite pan no longer sticks past the edge of a grid.** Right-drag in the Composite window could stop moving the images once the view centre left the area the grid covers, while Source and Target still panned. The view now keeps following the mouse there.
+* **Spacebar settings have their own tab.** **Registration → Transform Settings… → Spacebar** holds the image size Spacebar registers around each point (the box drawn while it registers) and its angle search. They were on the Point / Mesh tab, next to display options.
 
 1.8.29 — 2026-12-27
 -------------------
