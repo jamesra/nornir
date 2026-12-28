@@ -87,6 +87,18 @@ $n < 0.25 \min(|m_f|, |m_g|)$ or either variance is flat. The peak is found on $
   from +8% to -4%); dropping overlaps that disagree (131 dropped along one line in 224 left a visible step); accepting
   a result on overlap mismatch alone (it accepted a false 15% bowl on RC2-v2 0600). A section imported with the older
   method keeps it until its Quantized filter is removed.
+
+  Film that moves or tears during the capture (added 2026-12-28; RC2-v2 1132, 1428, RC3-v2 0360): the next column of
+  tiles can show another place, and the overlap's ratio is then not the beam's. An overlap is *confirmed* when its two
+  strips correlate, over shifts of up to 2 reduced pixels, better than 99% of unrelated strips of the section. An
+  unconfirmed one whose ratio is unusual (three robust sigmas of the confirmed) gets a tenth of the weight, and any
+  overlap still off by more than that range after the solve is dropped as a contradiction and the rest solved again.
+  Dropping unconfirmed overlaps outright was rejected: in RC3-v2 0360 the film drifted about 450 px and blurred, the
+  tissue is alike and the exposure really changed. The agreement with the tiles' own brightness stays within one piece
+  of tissue (neighbours whose own brightness less the solved one differs by no more than three robust sigmas), each
+  piece's level by the same agreement; tiles without tissue take the level of the nearest. Known answer: half of
+  RC2-v2 1190 replaced by 1227 at 0.25 or 0.6 of its brightness beyond a black gap, or by empty film; the untouched
+  tiles were off by at most 18% before and 3.4% (median 0.16%, 95th percentile 1.15%) after.
 - **2026-12-27 Tile gains: what they do and do not correct, measured on built volumes.** James's requirement
   (2026-11-01, 2026-11-06): correct brightness that drifts with the filament during capture, at import, from the
   overlaps. As built (21f9eb3, 2026-11-05) the solve gives the gains no degree-2 trend over the section, because a
