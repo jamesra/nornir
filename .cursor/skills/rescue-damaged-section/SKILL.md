@@ -414,7 +414,8 @@ flow through all subsequent steps." Use this when annotations sit on the section
    "Linked to the body" in `pair_rounds.py` is that wider group, counted afresh each round; it is not the body.
 4. **Move pieces with `place_tiles.py apply`**, which pins every other tile. Translate relaxes all tiles together, so
    its output is a measurement of the pieces' offsets here, not the layout to install.
-5. **Check before install:** each body tile's transform in the new mosaic equals the original's. When a body tile turns
+5. **Check before install:** each body tile's transform in the new mosaic equals the original's, after removing the
+   one uniform whole-section shift when James chose one for the install (annotations then move by that shift). When a body tile turns
    out to need moving, take it off the list and check again from the original mosaic; the list only shrinks.
 
 ## Placement-only fixes and Pyre merge packs (user, 2026-11-20: no grid step in repairs)
