@@ -1,11 +1,12 @@
-"""Read-only test of the tile brightness correction: which order, shading or beam first, on real sections.
+"""Read-only test of the tile brightness correction on real sections.
 
-usage: brightness_order_test.py <volume TEM folder> <out folder> <section> [section ...]
+usage: brightness_test.py <volume TEM folder> <out folder> <section> [section ...]
 
 Reads each section's Quantized tiles (level 016, else 004), puts the import gain back so the tiles are as captured, and
-compares: as captured; as stored today; shading then beam; beam then shading. Each step runs once, on its own.
-Writes <out>/results.tsv (one row per section and version) and <out>/<section>.jpg (four labelled panels, one contrast).
-Nothing in the volume is written.
+compares three versions: as captured; as stored today; new. New is three steps, each run once, on its own: shading,
+then beam brightness, then a shading touch-up. Writes <out>/results.tsv (one row per section and version) and
+<out>/<section>.jpg (three labelled panels, one contrast). Nothing in the volume is written. The order was settled on
+2026-12-27 with 32 RC2-v2 sections (shading first; beam first leaves the slow warm-up in).
 
 Columns: mismatch_median / mismatch_p95: brightness difference between neighbouring tiles where they overlap, percent.
 worst_step: the largest jump along a row or column of tiles (median of 5 neighbouring overlaps), percent.
@@ -76,6 +77,11 @@ def passes(x: np.ndarray) -> np.ndarray:
     return lab
 
 
+def agreed(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """What two log brightnesses both show: the smaller where they have the same sign, else nothing."""
+    return np.where(np.sign(a) == np.sign(b), np.sign(a) * np.minimum(abs(a), abs(b)), 0.)
+
+
 class Section:
     """One section's tiles, their neighbours and the separate correction steps."""
 
@@ -92,8 +98,15 @@ class Section:
     def overlaps(self, tiles: np.ndarray) -> list:
         return tile_gains.measure_overlaps(self.place, lambda k: tiles[k], SIDE, .5, float("inf"))[0]
 
+    def _windows(self, capture_pass: int) -> list[np.ndarray]:
+        """The tiles of a pass in runs of about WINDOW, those with enough tiles for a fit."""
+        t = np.flatnonzero(self.lab == capture_pass)
+        return [p for p in np.array_split(t, max(1, round(len(t) / WINDOW))) if len(p) >= 25]
+
     def shading(self) -> np.ndarray:
-        """Step: divide each tile by a shade map fitted inside the tiles and following capture time."""
+        """Step: divide each tile by a shade map fitted inside the tiles. Its tilt (left-right, top-bottom) follows
+        capture time; its round part is one for the section, the median of the fits, because tiles with dark corners
+        (RC2 224's last ones, over 20% at the bottom) otherwise bend it for every tile captured with them."""
         a, n = self.tiles, self.n
         level = np.nanmedian(a, (1, 2))
         level = np.where(np.isfinite(level), level / np.nanmedian(level), 1.)
@@ -105,11 +118,12 @@ class Section:
         basis = np.stack([tile_shading.evaluate(np.eye(6)[k], *a.shape[1:]) for k in range(6)])
         whole = fit(np.arange(n))
         whole = np.eye(6)[0] if whole is None else whole
+        every = [c for k in np.unique(self.lab) for p in self._windows(k) if (c := fit(p)) is not None]
+        round_part = (np.median(every, 0) if every else whole)[3:]
         out = np.empty_like(a)
         for k in np.unique(self.lab):
             t = np.flatnonzero(self.lab == k)
-            parts = [p for p in np.array_split(t, max(1, round(len(t) / WINDOW))) if len(p) >= 25]
-            fits = [(p.mean(), c) for p in parts if (c := fit(p)) is not None]
+            fits = [(p.mean(), c) for p in self._windows(k) if (c := fit(p)) is not None]
             if not fits:
                 out[t] = np.tensordot(whole, basis, 1)
                 continue
@@ -118,12 +132,14 @@ class Section:
             if len(fits) > 1:  # past the outer window centres, carry on along the last slope
                 for side, i, j in ((t < at[0], 0, 1), (t > at[-1], -1, -2)):
                     coef[side] = c[i] + (t[side] - at[i])[:, None] * (c[j] - c[i]) / (at[j] - at[i])
+            coef[:, 3:] = round_part
             out[t] = np.tensordot(coef, basis, 1)
         return a / out
 
     def beam(self, tiles: np.ndarray, ms: list) -> np.ndarray:
-        """Step: log brightness of each tile from the overlaps; its smooth part kept only where the tiles' own
-        brightness shows the same change."""
+        """Step: log brightness of each tile from the overlaps; its slow part kept only as far as the tiles' own
+        brightness shows the same change: first the beam's change over capture time, a white stripe's jump included,
+        then what is left across the section."""
         n, m = self.n, len(ms)
         i, j = np.array([q.tile_i for q in ms]), np.array([q.tile_j for q in ms])
         d = np.array([q.log_ratio for q in ms])
@@ -147,8 +163,19 @@ class Section:
         w = np.exp(-.5 * (dist / (AGREE_PITCHES * pitch)) ** 2) * ok
         den = w.sum(1)
         den = np.where(den > 1e-6, den, np.inf)
-        smooth, own = w @ a / den, w @ np.where(ok, raw, 0.) / den
-        return a - smooth + np.where(np.sign(smooth) == np.sign(own), np.sign(own) * np.minimum(abs(smooth), abs(own)), 0.)
+        raw = np.where(ok, raw, 0.)
+        in_time = self._over_time(a, raw, ok)
+        smooth, own = w @ (a - in_time) / den, w @ (raw - in_time * ok) / den
+        return a + w @ (agreed(smooth, own) - smooth) / den  # smoothed again, so the rule adds no edges of its own
+
+    def _over_time(self, a: np.ndarray, raw: np.ndarray, ok: np.ndarray) -> np.ndarray:
+        """The change over capture time, within each pass and smoothed over about a column, that both a and raw show."""
+        t = np.arange(self.n)
+        lab = np.maximum(self.lab, 1) if self.lab.max() == 2 else self.lab  # the first column belongs to the pass it starts
+        column = np.median(np.unique(np.round((self.x - self.x.min()) / 500), return_counts=True)[1])
+        w = np.exp(-.5 * ((t[:, None] - t) / column) ** 2) * (lab[:, None] == lab) * ok
+        w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+        return agreed(w @ a, w @ raw)
 
     def overlap_shading(self, tiles: np.ndarray, ms: list, log_gain: np.ndarray) -> np.ndarray:
         """Step: shading left in the overlaps after log_gain, smoothed over capture time (the touch-up)."""
@@ -217,17 +244,14 @@ def run(job: tuple[str, str, str]) -> tuple[str, list[str], str]:
         start = time.perf_counter()
         touched = s.overlap_shading(shaded, ms, g)
         touch_s = time.perf_counter() - start
-        first = s.beam(s.tiles, m0)
-        after = s.overlap_shading(s.tiles, m0, first)
         versions = [("as captured", s.tiles, m0, none), ("stored today", today, s.overlaps(today), stored),
-                    ("beam then shading", after, s.overlaps(after), first), ("shading then beam", shaded, ms, g),
-                    ("shading then beam, touch-up", touched, s.overlaps(touched), g)]
+                    ("new", touched, s.overlaps(touched), g)]
         rows = ["\t".join([section, str(s.n), str(data["listed"]), name] + [f"{v:.2f}" for v in s.score(t, m, q)]
                           + [f"{touch_s:.1f}"]) for name, t, m, q in versions]
-        ims = [panel(s, t, q, f"{section}: {name}") for name, t, _, q in versions[:4]]
-        page = Image.new("L", (2 * 710, 2 * ims[0].height))
+        ims = [panel(s, t, q, f"{section}: {name}") for name, t, _, q in versions]
+        page = Image.new("L", (710 * len(ims), ims[0].height))
         for k, im in enumerate(ims):
-            page.paste(im, (k % 2 * 710, k // 2 * ims[0].height))
+            page.paste(im, (k * 710, 0))
         page.save(os.path.join(out, f"{section}.jpg"), quality=88)
         return section, rows, ""
     except (OSError, ValueError, KeyError, IndexError, np.linalg.LinAlgError) as e:
