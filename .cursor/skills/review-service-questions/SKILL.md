@@ -44,7 +44,7 @@ for section pairs (`similarity.py`) is in [repair-section-registration](../repai
 
 **Domain rules live with the repair skills.** Mosaic questions (`layout_merge`, disconnected parts, one layout
 question per section, adjacent-pair rounds, the breakdown loop, `prune`, translated layout never Grid, the mismerge
-follow-up): [rescue-damaged-section](../rescue-damaged-section/SKILL.md), "Review questions for mosaics". Section-pair
+follow-up): [Review questions for mosaics](../rescue-damaged-section/references/mosaic-review-questions.md). Section-pair
 questions (the Pyre `task`, section-pair `image_overlap` with rotation and scale):
 [repair-section-registration](../repair-section-registration/SKILL.md), "Review questions for section pairs".
 

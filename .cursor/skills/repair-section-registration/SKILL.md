@@ -156,7 +156,7 @@ How to ask in general: [review-service-questions](../review-service-questions/SK
 - SliceToVolume left stray Transform nodes for hops it skipped; fixed in image 1.7.22 (`ScaleVolumeTransforms` now
   cleans inputs whose `.stos` is missing). Run SliceToVolume on 1.7.22 or later.
 - Two pipelines on one CIFS volume collide (`BlockingIOError`, exit 0); run one pipeline per volume (mosaic skill,
-  "Installing a repair into RC2-mirror").
+  `../rescue-damaged-section/references/install-and-notes.md`).
 
 ## Toolset
 

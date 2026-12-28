@@ -155,3 +155,14 @@ scripts, dead ends, "would do differently".
   (515-516); 0.307 (11-13). 850-849: 0.319 vs production 0.307.
 - **Scoring:** cut tool + pair rounds is the method that converged on 11 after placement fixes and relaxation did not;
   Translate dropping isolated tiles is a recurring loss (11, 515) to fix in code, not by hand.
+
+## Record of the 1240 run (2026-11-04)
+
+Prune cutoff 2200 plus the flat-tile rule; 1,363 tiles of 1,441. Translated: two groups (699 and 664),
+0 failed pairs, median NCC 0.914, no overlaps over 15%. Grid: both halves converged. Installed and locked
+in `RC2\TEM\1240\TEM\` **at the new coordinates, not anchored** (that run predates the anchor step; a dry run
+of the anchor afterwards gave a shift of -75,325 px in Y, so annotations on 1240 would need to be translated
+from the old mosaic coordinates); backup in `Y:\_nornir_backups\RC2\2026-11-04-section1240-rescue\`; working files
+and images in `Y:\Volumes\_nornir_work\section1240\`. `Blob` regenerated at levels 16/32/64 with the TEMAlign values.
+Open: manual merge of the two halves in Pyre, stos to the neighbours (a manual StosBrute, so the Blob images
+matter less).
