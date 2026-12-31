@@ -166,6 +166,7 @@ Scripts in [`scripts/`](scripts/) (run from there with `RESCUE_SECTION_DIR` and 
 | `place_tiles.py` | per-neighbour corrections; rigid group moves with the rest pinned | single tile off |
 | `seam_table.py` | seam NCC before/after for a tile set | hard check of every move |
 | `replace_tiles.py` | `plus` (add missing Prune tiles) and `solve` (re-place suspects above the noise floor) | full poor-edge check |
+| `find_missing_tiles.py` | read-only: names the tiles the mosaics hold but the level lacks (a short import) and finds them in earlier imports of the same section, marking a hit USABLE only when its quantization and gains equal this filter's; installs nothing (James, 2026-12-31: warn, and look for the tiles) | an import left tiles out |
 | `islands.py` | wide search for unresolved tiles; islands laid out below the section | after `solve` |
 | `rotation_study.py` | detection-only rotation check for loose tiles (log-polar) | pass 2 study |
 | `breakdown.py` | split into trusted fragments; propose merges; split a "not aligned" fragment; `seams`: cut where James marked | misjoined sections |
