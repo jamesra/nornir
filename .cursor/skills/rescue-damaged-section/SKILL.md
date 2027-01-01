@@ -364,7 +364,14 @@ be registered by correlation**; they need James's placement (`layout_merge`).
       `Leveled` and `Mask` metadata and `Images`. Verify sizes against the source.
    2. Generate the missing Leveled tiles in the volume at every level (new files only). Use a drive-letter path.
    3. Move the old `Raw8\PruneScores_*` files aside, then `SetPruneCutoff` and `Prune` as above.
-   4. `scripts/install_rescue.py <volume> <section> <translated.mosaic> <grid.mosaic>` (try `--dry-run`
+   4. **Next rescue only: try a plain folder copy first, on one section** (James via the Dispatcher,
+      2027-01-01, q002622). When the repaired copy was built by the pipeline from the same inputs as the target
+      section and its coordinates did not move, copy the section folder, with its `VolumeData.xml`, into the
+      volume. Then check three things: the next pipeline run does not rebuild the Grid, the node checksums
+      match, and sample annotations sit on the same tissue. If all three hold, report it, so
+      `install_rescue.py` can be cut down to the anchor and the annotation gate. Otherwise restore from the
+      backup (step 1) and use `install_rescue.py`; report what failed.
+      `scripts/install_rescue.py <volume> <section> <translated.mosaic> <grid.mosaic>` (try `--dry-run`
       first). It refuses a mosaic that uses a tile missing from the new Prune mosaic, **anchors the centre
       tile** (below), copies the files, re-points each node at its input's current checksum (`SetTransform`),
       recomputes checksums, and locks `Translated_Prune` and `Grid`.
