@@ -299,9 +299,6 @@ it as one image, for example to look at how well two sections line up. Options
      - 1.0
      - Factor applied to the transform and to the output, for input images that are
        a different size than the transform.
-   * - ``-cuda``, ``-c``
-     - off
-     - Use the GPU (CuPy) when available; the default uses NumPy.
 
 The images named inside the ``.stos`` file must exist; when they do not (a ``.stos``
 copied to another machine), pass ``-fixed`` and ``-warped``.

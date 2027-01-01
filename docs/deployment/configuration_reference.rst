@@ -709,12 +709,6 @@ except where a row says it raises.
      - ``0.25``. A float, clamped to 0..1; unparsable text keeps ``0.25``.
      - Fraction of the currently available RAM one pyramid level may hold (0.25 lets four concurrent
        builds share the machine).
-   * - ``NORNIR_TILESET_MAX_IN_FLIGHT``
-     - same file, ``_tileset_max_in_flight_tasks``
-     - Four per logical processor. A positive integer; anything else logs a warning and keeps the
-       default.
-     - Cap on queued ImageMagick tileset tasks (each a ``magick montage | magick convert`` pipeline),
-       so a wide section does not queue thousands of subprocesses.
    * - ``NORNIR_ASSEMBLE_DISTANCE_WARP_ORDER``
      - ``nornir-imageregistration/nornir_imageregistration/assemble.py``
        ``_assemble_distance_warp_order``
